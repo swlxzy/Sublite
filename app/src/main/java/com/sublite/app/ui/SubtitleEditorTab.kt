@@ -762,7 +762,7 @@ fun EditCueDialog(
     onSave: (Long, Long, String) -> Unit,
     onDelete: () -> Unit,
     onNavigateNeighbor: (Int) -> Unit,
-    onAiTranslateSingle: (String, (String) -> Unit) -> Unit,
+    onAiTranslateSingle: (String, (String) -> Unit, (String) -> Unit) -> Unit,
     onJumpToVideo: (Long) -> Unit
 ) {
     val strings = LocalStrings.current
@@ -779,6 +779,8 @@ fun EditCueDialog(
     var endText by remember(cue.id) { mutableStateOf(initialEnd) }
     var bodyText by remember(cue.id) { mutableStateOf(cue.text) }
     var timeError by remember(cue.id) { mutableStateOf(false) }
+    var aiError by remember(cue.id) { mutableStateOf<String?>(null) }
+    var aiLoading by remember(cue.id) { mutableStateOf(false) }
 
     val parsedStart = SubtitleParser.parseFlexibleTime(startText) ?: cue.startMs
     val parsedEnd = SubtitleParser.parseFlexibleTime(endText) ?: cue.endMs
@@ -861,14 +863,44 @@ fun EditCueDialog(
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     )
                     FilledTonalButton(
-                        onClick = { onAiTranslateSingle(bodyText) { translated -> bodyText = translated } },
+                        enabled = !aiLoading,
+                        onClick = {
+                            aiError = null
+                            aiLoading = true
+                            onAiTranslateSingle(
+                                bodyText,
+                                { translated ->
+                                    aiLoading = false
+                                    bodyText = translated
+                                },
+                                { err ->
+                                    aiLoading = false
+                                    aiError = err
+                                }
+                            )
+                        },
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                         modifier = Modifier.height(32.dp)
                     ) {
-                        Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(15.dp))
+                        if (aiLoading) {
+                            CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                        } else {
+                            Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(15.dp))
+                        }
                         Spacer(Modifier.width(4.dp))
                         Text(strings.aiTranslateLine, style = MaterialTheme.typography.labelSmall)
                     }
+                }
+                if (aiError != null) {
+                    Text(
+                        text = aiError.orEmpty(),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.error.copy(alpha = 0.14f), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 8.dp, vertical = 6.dp)
+                    )
                 }
                 if (unsupportedTags.isNotEmpty()) {
                     Text(

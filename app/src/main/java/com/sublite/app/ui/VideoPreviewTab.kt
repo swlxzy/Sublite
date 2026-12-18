@@ -131,6 +131,7 @@ fun VideoPreviewTab(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
+                .clip(RoundedCornerShape(0.dp))
                 .background(Color.Black)
         ) {
             val stageWidthPx = with(density) { maxWidth.toPx() }
@@ -164,7 +165,7 @@ fun VideoPreviewTab(
             // - Once the drawer reaches the video's bottom edge and keeps moving up,
             //   the video moves up ATTACHED to the drawer!
             val effectiveVideoTopPx = if (drawerTopPx < baseVideoBottomPx) {
-                (drawerTopPx - videoBoxHeightPx).coerceAtLeast(0f)
+                drawerTopPx - videoBoxHeightPx
             } else {
                 baseVideoTopPx
             }
@@ -222,8 +223,11 @@ fun VideoPreviewTab(
                         factory = { ctx ->
                             VLCVideoLayout(ctx).apply {
                                 keepScreenOn = true
-                                mediaPlayer.attachViews(this, null, false, false)
+                                mediaPlayer.attachViews(this, null, false, true)
                             }
+                        },
+                        update = {
+                            runCatching { mediaPlayer.updateVideoSurfaces() }
                         },
                         onRelease = {
                             mediaPlayer.detachViews()
@@ -326,10 +330,14 @@ fun VideoPreviewTab(
                     ) {
                         Box(
                             modifier = Modifier
-                                .width(40.dp)
-                                .height(4.dp)
-                                .clip(RoundedCornerShape(2.dp))
-                                .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
+                                .width(48.dp)
+                                .height(5.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(
+                                    MaterialTheme.colorScheme.onSurface.copy(
+                                        alpha = settings.drawerHandleOpacity.coerceIn(0.25f, 1.0f)
+                                    )
+                                )
                         )
                     }
 

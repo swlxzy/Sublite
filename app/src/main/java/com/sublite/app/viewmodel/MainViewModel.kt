@@ -141,8 +141,12 @@ class MainViewModel : ViewModel() {
                 _projects.value = list
                 val lastId = withContext(Dispatchers.IO) { repository.getLastActiveProjectId() }
                 val target = list.find { it.id == lastId } ?: list.firstOrNull()
+                val savedLastVideo = withContext(Dispatchers.IO) { repository.getLastVideoUri() }
                 if (target != null) {
                     openProjectInternal(repository, target)
+                    if (_videoUri.value == null && !savedLastVideo.isNullOrBlank()) {
+                        _videoUri.value = Uri.parse(savedLastVideo)
+                    }
                     if (target.cueCount > 0) {
                         _statusMessage.value = if (loadedSettings.languageCode == "en") {
                             "Session restored: ${target.name} (${target.cueCount} lines)"
@@ -150,6 +154,8 @@ class MainViewModel : ViewModel() {
                             "Oturum kurtarıldı: ${target.name} (${target.cueCount} satır)"
                         }
                     }
+                } else if (!savedLastVideo.isNullOrBlank()) {
+                    _videoUri.value = Uri.parse(savedLastVideo)
                 }
             } catch (e: Exception) {
                 _saveState.value = SaveState.Error("Oturum yüklenemedi: ${e.localizedMessage}")
@@ -328,6 +334,12 @@ class MainViewModel : ViewModel() {
 
     fun setVideoUri(uri: Uri) {
         _videoUri.value = uri
+        val repository = repo
+        if (repository != null) {
+            viewModelScope.launch(Dispatchers.IO) {
+                repository.setLastVideoUri(uri.toString())
+            }
+        }
         val cur = _currentProject.value
         if (cur != null) {
             _currentProject.value = cur.copy(videoUri = uri.toString(), updatedAt = System.currentTimeMillis())
@@ -703,14 +715,20 @@ class MainViewModel : ViewModel() {
         }
     }
 
-    fun translateSingleTextWithAi(text: String, onResult: (String) -> Unit) {
+    fun translateSingleTextWithAi(
+        text: String,
+        onResult: (String) -> Unit,
+        onError: (String) -> Unit = { msg -> _statusMessage.value = msg }
+    ) {
         val s = _settings.value
         if (s.geminiApiKey.isBlank()) {
-            _statusMessage.value = if (s.languageCode == "en") {
-                "Enter a Gemini API key in Settings first"
-            } else {
-                "AI çeviri için Ayarlar'dan Gemini API anahtarı girin"
-            }
+            onError(
+                if (s.languageCode == "en") {
+                    "Enter a Gemini API key in Settings first"
+                } else {
+                    "AI çeviri için Ayarlar'dan Gemini API anahtarı girin"
+                }
+            )
             return
         }
         viewModelScope.launch {
@@ -726,7 +744,7 @@ class MainViewModel : ViewModel() {
             res.fold(
                 onSuccess = { translated -> onResult(translated) },
                 onFailure = { e ->
-                    _statusMessage.value = "AI: ${e.localizedMessage ?: "Translation failed"}"
+                    onError(e.localizedMessage ?: "Translation failed")
                 }
             )
         }

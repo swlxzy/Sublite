@@ -2,6 +2,7 @@ package com.sublite.app.ai
 
 import com.sublite.app.util.CpsCalculator
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -14,12 +15,15 @@ import java.net.URL
 object GeminiTranslator {
 
     private const val BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models"
+    const val DEFAULT_MODEL = "gemini-3.5-flash-lite"
+
+    private val retrySecondsRegex = Regex("retry in ([0-9]+(?:\\.[0-9]+)?)s", RegexOption.IGNORE_CASE)
 
     suspend fun testConnection(apiKey: String, model: String): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             val cleanKey = apiKey.trim()
             require(cleanKey.isNotEmpty()) { "API key is empty" }
-            val cleanModel = model.trim().ifEmpty { "gemini-2.5-flash" }
+            val cleanModel = model.trim().ifEmpty { DEFAULT_MODEL }
             val response = callGemini(
                 apiKey = cleanKey,
                 model = cleanModel,
@@ -45,7 +49,7 @@ object GeminiTranslator {
             val prompt = "Translate the following subtitle line into $targetLanguage. Return ONLY the translated text without quotes or commentary:\n$masked"
             val rawReply = callGemini(
                 apiKey = apiKey.trim(),
-                model = model.trim().ifEmpty { "gemini-2.5-flash" },
+                model = model.trim().ifEmpty { DEFAULT_MODEL },
                 systemInstruction = sys,
                 userPrompt = prompt
             ).trim()
@@ -84,7 +88,7 @@ object GeminiTranslator {
 
             val rawReply = callGemini(
                 apiKey = apiKey.trim(),
-                model = model.trim().ifEmpty { "gemini-2.5-flash" },
+                model = model.trim().ifEmpty { DEFAULT_MODEL },
                 systemInstruction = sys,
                 userPrompt = prompt
             ).trim()
@@ -139,71 +143,110 @@ object GeminiTranslator {
         return trimmed
     }
 
-    private fun callGemini(
+    private fun formatReadableError(code: Int, rawBody: String): String {
+        val errMsg = runCatching {
+            JSONObject(rawBody).optJSONObject("error")?.optString("message").orEmpty()
+        }.getOrDefault("").ifBlank { rawBody.take(180) }
+
+        if (code == 429) {
+            val waitMatch = retrySecondsRegex.find(errMsg)
+            val waitSec = waitMatch?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.toInt()
+            return if (waitSec != null && waitSec > 0) {
+                "HTTP 429: Rate limit exceeded. Try again in ${waitSec}s."
+            } else {
+                "HTTP 429: Rate limit exceeded. Wait a moment and try again."
+            }
+        }
+        if (code == 404) {
+            val short = errMsg.replace(Regex("\\s+"), " ").trim().take(160)
+            return "HTTP 404: $short"
+        }
+        return "HTTP $code: ${errMsg.replace(Regex("\\s+"), " ").trim().take(160)}"
+    }
+
+    private suspend fun callGemini(
         apiKey: String,
         model: String,
         systemInstruction: String,
         userPrompt: String
     ): String {
-        val endpoint = "$BASE_URL/$model:generateContent?key=$apiKey"
-        val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
-            requestMethod = "POST"
-            connectTimeout = 20_000
-            readTimeout = 60_000
-            doOutput = true
-            setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-        }
+        val maxAttempts = 2
+        var lastError: Exception? = null
 
-        val payload = JSONObject().apply {
-            put(
-                "system_instruction",
-                JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemInstruction)))
-            )
-            put(
-                "contents",
-                JSONArray().put(
-                    JSONObject().put("parts", JSONArray().put(JSONObject().put("text", userPrompt)))
+        for (attempt in 1..maxAttempts) {
+            val endpoint = "$BASE_URL/$model:generateContent?key=$apiKey"
+            val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 20_000
+                readTimeout = 60_000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+            }
+
+            val payload = JSONObject().apply {
+                put(
+                    "system_instruction",
+                    JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemInstruction)))
                 )
-            )
-            put(
-                "generationConfig",
-                JSONObject().apply {
-                    put("temperature", 0.3)
+                put(
+                    "contents",
+                    JSONArray().put(
+                        JSONObject().put("parts", JSONArray().put(JSONObject().put("text", userPrompt)))
+                    )
+                )
+                put(
+                    "generationConfig",
+                    JSONObject().apply {
+                        put("temperature", 0.3)
+                    }
+                )
+            }
+
+            try {
+                OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
+                    writer.write(payload.toString())
                 }
-            )
-        }
+                val code = conn.responseCode
+                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                val body = if (stream != null) {
+                    BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { it.readText() }
+                } else {
+                    ""
+                }
 
-        try {
-            OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
-                writer.write(payload.toString())
-            }
-            val code = conn.responseCode
-            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-            val body = BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { it.readText() }
-            if (code !in 200..299) {
-                val errMsg = runCatching {
-                    JSONObject(body).optJSONObject("error")?.optString("message").orEmpty()
-                }.getOrDefault("")
-                throw IllegalStateException("Gemini API HTTP $code: ${errMsg.ifBlank { body.take(180) }}")
-            }
+                if (code !in 200..299) {
+                    val readable = formatReadableError(code, body)
+                    if ((code == 429 || code == 503) && attempt < maxAttempts) {
+                        val headerRetryMs = conn.getHeaderField("Retry-After")?.toLongOrNull()?.times(1000L)
+                        val bodyRetryMs = retrySecondsRegex.find(body)?.groupValues?.getOrNull(1)
+                            ?.toDoubleOrNull()?.times(1000.0)?.toLong()
+                        val waitMs = (headerRetryMs ?: bodyRetryMs ?: 2_500L).coerceIn(1_000L, 6_000L)
+                        delay(waitMs)
+                        lastError = IllegalStateException(readable)
+                        continue
+                    }
+                    throw IllegalStateException(readable)
+                }
 
-            val root = JSONObject(body)
-            val candidates = root.optJSONArray("candidates")
-                ?: throw IllegalStateException("Gemini API returned no candidates")
-            if (candidates.length() == 0) {
-                throw IllegalStateException("Gemini API returned empty candidates")
+                val root = JSONObject(body)
+                val candidates = root.optJSONArray("candidates")
+                    ?: throw IllegalStateException("Gemini API returned no candidates")
+                if (candidates.length() == 0) {
+                    throw IllegalStateException("Gemini API returned empty candidates")
+                }
+                val parts = candidates.getJSONObject(0)
+                    .optJSONObject("content")
+                    ?.optJSONArray("parts")
+                    ?: throw IllegalStateException("Gemini API returned empty content")
+                val text = StringBuilder()
+                for (i in 0 until parts.length()) {
+                    text.append(parts.getJSONObject(i).optString("text", ""))
+                }
+                return text.toString()
+            } finally {
+                conn.disconnect()
             }
-            val parts = candidates.getJSONObject(0)
-                .optJSONObject("content")
-                ?.optJSONArray("parts")
-                ?: throw IllegalStateException("Gemini API returned empty content")
-            val text = StringBuilder()
-            for (i in 0 until parts.length()) {
-                text.append(parts.getJSONObject(i).optString("text", ""))
-            }
-            return text.toString()
-        } finally {
-            conn.disconnect()
         }
+        throw lastError ?: IllegalStateException("Gemini API request failed")
     }
 }

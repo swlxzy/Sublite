@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CompareArrows
 import androidx.compose.material.icons.filled.ImportExport
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Settings
@@ -30,6 +31,7 @@ import com.sublite.app.model.TrackOption
 import com.sublite.app.ui.EditCueDialog
 import com.sublite.app.ui.ImportExportTab
 import com.sublite.app.ui.SettingsTab
+import com.sublite.app.ui.SubtitleCompareTab
 import com.sublite.app.ui.SubtitleEditorTab
 import com.sublite.app.ui.VideoPreviewTab
 import com.sublite.app.ui.theme.SubLiteTheme
@@ -162,6 +164,7 @@ private fun SubLiteApp(
 
     var isPlaying by remember { mutableStateOf(false) }
     var isBuffering by remember { mutableStateOf(false) }
+    var hasEnded by remember { mutableStateOf(false) }
     var bufferPercent by remember { mutableIntStateOf(0) }
     var durationMs by remember { mutableLongStateOf(0L) }
     var videoWidth by remember { mutableIntStateOf(0) }
@@ -194,6 +197,7 @@ private fun SubLiteApp(
 
     fun applySeek(targetMs: Long) {
         val safe = if (durationMs > 0L) targetMs.coerceIn(0L, durationMs) else targetMs.coerceAtLeast(0L)
+        hasEnded = false
         runCatching {
             mediaPlayer.setTime(safe, true)
         }.onFailure {
@@ -205,6 +209,7 @@ private fun SubLiteApp(
     fun loadVideoUri(uri: Uri, startPositionMs: Long = 0L, autoPlay: Boolean = true) {
         playerError = null
         isBuffering = true
+        hasEnded = false
         bufferPercent = 0
         try {
             mediaPlayer.stop()
@@ -255,6 +260,7 @@ private fun SubLiteApp(
                 }
                 MediaPlayer.Event.Playing -> {
                     isPlaying = true
+                    hasEnded = false
                     isBuffering = false
                     playerError = null
                     refreshTracks()
@@ -272,10 +278,14 @@ private fun SubLiteApp(
                     refreshTracks()
                 }
                 MediaPlayer.Event.Paused,
-                MediaPlayer.Event.Stopped,
+                MediaPlayer.Event.Stopped -> {
+                    isPlaying = false
+                    isBuffering = false
+                }
                 MediaPlayer.Event.EndReached -> {
                     isPlaying = false
                     isBuffering = false
+                    hasEnded = true
                 }
                 MediaPlayer.Event.LengthChanged -> {
                     durationMs = event.lengthChanged.coerceAtLeast(0L)
@@ -316,12 +326,18 @@ private fun SubLiteApp(
                     NavigationBarItem(
                         selected = selectedTab == 2,
                         onClick = { selectedTab = 2 },
-                        icon = { Icon(Icons.Default.ImportExport, contentDescription = null) },
-                        label = { Text(strings.tabProjects) }
+                        icon = { Icon(Icons.Default.CompareArrows, contentDescription = null) },
+                        label = { Text(strings.tabCompare) }
                     )
                     NavigationBarItem(
                         selected = selectedTab == 3,
                         onClick = { selectedTab = 3 },
+                        icon = { Icon(Icons.Default.ImportExport, contentDescription = null) },
+                        label = { Text(strings.tabProjects) }
+                    )
+                    NavigationBarItem(
+                        selected = selectedTab == 4,
+                        onClick = { selectedTab = 4 },
                         icon = { Icon(Icons.Default.Settings, contentDescription = null) },
                         label = { Text(strings.tabSettings) }
                     )
@@ -383,7 +399,13 @@ private fun SubLiteApp(
                             loadVideoUri(uri, startPositionMs = 0L, autoPlay = true)
                         },
                         onTogglePlayPause = {
-                            if (mediaPlayer.isPlaying) mediaPlayer.pause() else mediaPlayer.play()
+                            if (mediaPlayer.isPlaying) {
+                                mediaPlayer.pause()
+                            } else if (hasEnded || (durationMs > 0L && currentPositionMs >= durationMs - 300L)) {
+                                videoUri?.let { loadVideoUri(it, startPositionMs = 0L, autoPlay = true) }
+                            } else {
+                                mediaPlayer.play()
+                            }
                         },
                         onSeekTo = { ms -> applySeek(ms) },
                         onRetryPlayback = {
@@ -430,7 +452,13 @@ private fun SubLiteApp(
                         }
                     )
 
-                    2 -> ImportExportTab(
+                    2 -> SubtitleCompareTab(
+                        activeProjectName = currentProject?.name,
+                        activeFormat = metadata.format,
+                        activeCues = cues
+                    )
+
+                    3 -> ImportExportTab(
                         projects = projects,
                         currentProject = currentProject,
                         metadata = metadata,
@@ -449,7 +477,7 @@ private fun SubLiteApp(
                         onImportBackupUri = { uri -> viewModel.importProjectBackup(context, uri) }
                     )
 
-                    3 -> SettingsTab(
+                    4 -> SettingsTab(
                         settings = settings,
                         isBusy = isBusy,
                         onUpdateSettings = viewModel::updateSettings,
@@ -483,8 +511,8 @@ private fun SubLiteApp(
                     val next = (editIdx + delta).coerceIn(0, cues.lastIndex)
                     editingIndex = next
                 },
-                onAiTranslateSingle = { text, onResult ->
-                    viewModel.translateSingleTextWithAi(text, onResult)
+                onAiTranslateSingle = { text, onResult, onError ->
+                    viewModel.translateSingleTextWithAi(text, onResult, onError)
                 },
                 onJumpToVideo = { ms ->
                     applySeek(ms)

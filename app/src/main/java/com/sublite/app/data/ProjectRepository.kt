@@ -106,6 +106,17 @@ class ProjectRepository(context: Context) {
         atomicWriteText(prefsFile, obj.toString())
     }
 
+    fun getLastVideoUri(): String? {
+        return readPrefsObject().optString("lastVideoUri").ifBlank { null }
+    }
+
+    fun setLastVideoUri(uri: String?) {
+        val obj = readPrefsObject().apply {
+            put("lastVideoUri", uri.orEmpty())
+        }
+        atomicWriteText(prefsFile, obj.toString())
+    }
+
     fun loadSettings(): AppSettings {
         val obj = readPrefsObject()
         return AppSettings(
@@ -116,8 +127,9 @@ class ProjectRepository(context: Context) {
             cpsEnabled = obj.optBoolean("cpsEnabled", true),
             cpsWarningThreshold = obj.optDouble("cpsWarningThreshold", 17.0).toFloat().coerceIn(5f, 40f),
             cpsCriticalThreshold = obj.optDouble("cpsCriticalThreshold", 21.0).toFloat().coerceIn(6f, 60f),
+            drawerHandleOpacity = obj.optDouble("drawerHandleOpacity", 0.85).toFloat().coerceIn(0.25f, 1.0f),
             geminiApiKey = obj.optString("geminiApiKey", ""),
-            geminiModel = obj.optString("geminiModel", "gemini-2.5-flash").ifBlank { "gemini-2.5-flash" },
+            geminiModel = obj.optString("geminiModel", "gemini-3.5-flash-lite").ifBlank { "gemini-3.5-flash-lite" },
             aiTargetLanguage = obj.optString("aiTargetLanguage", "Turkish").ifBlank { "Turkish" },
             aiCustomPrompt = obj.optString("aiCustomPrompt", "")
         )
@@ -132,6 +144,7 @@ class ProjectRepository(context: Context) {
             put("cpsEnabled", settings.cpsEnabled)
             put("cpsWarningThreshold", settings.cpsWarningThreshold.toDouble())
             put("cpsCriticalThreshold", settings.cpsCriticalThreshold.toDouble())
+            put("drawerHandleOpacity", settings.drawerHandleOpacity.toDouble())
             put("geminiApiKey", settings.geminiApiKey)
             put("geminiModel", settings.geminiModel)
             put("aiTargetLanguage", settings.aiTargetLanguage)

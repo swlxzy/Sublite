@@ -240,6 +240,17 @@ fun SettingsTab(
                             valueRange = 6f..60f
                         )
                     }
+                    Text(
+                        text = "${strings.drawerHandleOpacityLabel}: ${(settings.drawerHandleOpacity * 100).toInt()}%",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Slider(
+                        value = settings.drawerHandleOpacity,
+                        onValueChange = { v ->
+                            onUpdateSettings { it.copy(drawerHandleOpacity = v.coerceIn(0.25f, 1.0f)) }
+                        },
+                        valueRange = 0.25f..1.0f
+                    )
                 }
             }
         }
@@ -314,7 +325,7 @@ fun SettingsTab(
                                 onUpdateSettings {
                                     it.copy(
                                         geminiApiKey = apiKeyDraft.trim(),
-                                        geminiModel = modelDraft.trim().ifEmpty { "gemini-2.5-flash" },
+                                        geminiModel = modelDraft.trim().ifEmpty { "gemini-3.5-flash-lite" },
                                         aiTargetLanguage = targetLangDraft.trim().ifEmpty { "Turkish" },
                                         aiCustomPrompt = customPromptDraft.trim()
                                     )
@@ -329,7 +340,7 @@ fun SettingsTab(
                                 onUpdateSettings {
                                     it.copy(
                                         geminiApiKey = apiKeyDraft.trim(),
-                                        geminiModel = modelDraft.trim().ifEmpty { "gemini-2.5-flash" },
+                                        geminiModel = modelDraft.trim().ifEmpty { "gemini-3.5-flash-lite" },
                                         aiTargetLanguage = targetLangDraft.trim().ifEmpty { "Turkish" },
                                         aiCustomPrompt = customPromptDraft.trim()
                                     )

@@ -114,8 +114,9 @@ data class AppSettings(
     val cpsEnabled: Boolean = true,
     val cpsWarningThreshold: Float = 17f,
     val cpsCriticalThreshold: Float = 21f,
+    val drawerHandleOpacity: Float = 0.85f,
     val geminiApiKey: String = "",
-    val geminiModel: String = "gemini-2.5-flash",
+    val geminiModel: String = "gemini-3.5-flash-lite",
     val aiTargetLanguage: String = "Turkish",
     val aiCustomPrompt: String = ""
 )

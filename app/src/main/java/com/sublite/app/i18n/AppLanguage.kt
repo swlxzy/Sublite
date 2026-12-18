@@ -16,8 +16,14 @@ data class LocalizedStrings(
     // Navigation tabs
     val tabPreview: String,
     val tabSubtitles: String,
+    val tabCompare: String,
     val tabProjects: String,
     val tabSettings: String,
+    val compareHeader: String,
+    val compareSyncLabel: String,
+    val comparePickPrompt: String,
+    val compareSelectFile: String,
+    val compareUseActive: String,
 
     // Common
     val cancel: String,
@@ -168,6 +174,7 @@ data class LocalizedStrings(
     val cpsSectionTitle: String,
     val cpsWarningLabel: String,
     val cpsCriticalLabel: String,
+    val drawerHandleOpacityLabel: String,
     val aiSectionTitle: String,
     val aiSectionDesc: String,
     val geminiApiKeyLabel: String,
@@ -190,8 +197,14 @@ data class LocalizedStrings(
 private val trStrings = LocalizedStrings(
     tabPreview = "Önizleme",
     tabSubtitles = "Altyazılar",
+    tabCompare = "Karşılaştır",
     tabProjects = "Projeler",
     tabSettings = "Ayarlar",
+    compareHeader = "Altyazı Karşılaştırma",
+    compareSyncLabel = "Eşzamanlı",
+    comparePickPrompt = "Altyazı dosyası seç",
+    compareSelectFile = "Dosya Seç",
+    compareUseActive = "Aktif", 
 
     cancel = "İptal",
     save = "Kaydet",
@@ -336,6 +349,7 @@ private val trStrings = LocalizedStrings(
     cpsSectionTitle = "CPS (Okuma Hızı) Eşikleri",
     cpsWarningLabel = "Uyarı eşiği (Sarı)",
     cpsCriticalLabel = "Kritik eşik (Kırmızı)",
+    drawerHandleOpacityLabel = "Altyazı tutamacı opaklığı",
     aiSectionTitle = "Yapay Zekâ Çeviri (Gemini - İsteğe Bağlı)",
     aiSectionDesc = "Kendi Gemini API anahtarınızı ve özel çeviri yönlendirmenizi girin. Boş bırakırsanız AI özelliği devre dışı kalır.",
     geminiApiKeyLabel = "Gemini API Anahtarı",
@@ -357,8 +371,14 @@ private val trStrings = LocalizedStrings(
 private val enStrings = LocalizedStrings(
     tabPreview = "Preview",
     tabSubtitles = "Subtitles",
+    tabCompare = "Compare",
     tabProjects = "Projects",
     tabSettings = "Settings",
+    compareHeader = "Subtitle Compare",
+    compareSyncLabel = "Sync",
+    comparePickPrompt = "Select a subtitle file",
+    compareSelectFile = "Pick File",
+    compareUseActive = "Active", 
 
     cancel = "Cancel",
     save = "Save",
@@ -503,6 +523,7 @@ private val enStrings = LocalizedStrings(
     cpsSectionTitle = "CPS (Reading Speed) Thresholds",
     cpsWarningLabel = "Warning threshold (Amber)",
     cpsCriticalLabel = "Critical threshold (Red)",
+    drawerHandleOpacityLabel = "Subtitle handle opacity",
     aiSectionTitle = "AI Translation (Gemini - Optional)",
     aiSectionDesc = "Enter your own Gemini API key and custom prompt. Leave empty to keep AI disabled.",
     geminiApiKeyLabel = "Gemini API Key",
