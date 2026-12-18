@@ -1,61 +1,47 @@
 # SubLite
 
-Android (Kotlin + Jetpack Compose + LibVLC) tabanlı hafif, **kayıpsız** `.ass` / `.ssa` / `.srt` altyazı düzenleyici.
+A lightweight, **lossless** `.ass` / `.ssa` / `.srt` subtitle editor for Android built with Kotlin, Jetpack Compose, and LibVLC.
 
-## Yenilikler (v2.2)
-- **Önizleme Dürüstlüğü Rozeti (`ƒ`):** Önizleme katmanında tam render edilmeyen ASS etiketleri (`\clip`, `\iclip`, `\t`, `\p1`/`\p2`, `\fn`, `\fe`) tespit edildiğinde satır numarasının yanında küçük bir `ƒ` rozeti görünür. Dosya kaydedilirken tüm etiketler kayıpsız korunur.
-- **Harici Oynatıcıda Aç:** Önizleme çubuğundan tek dokunuşla yüklü videoyu `mpv` veya `VLC` gibi harici bir oynatıcıda açıp karmaşık ASS efektlerini gerçek `libass` ile doğrulayabilirsiniz.
-- **Uzun Oynatımda Ses Senkronu Güvenliği:** LibVLC `--clock-synchro=0` bayrağı kaldırıldı; `--file-caching=300`, `--clock-jitter=0` ve hızlı `setTime(..., true)` seek korunarak 30+ dakikalık oynatımlarda A/V drift riski önlendi.
-- **Dinamik `PlayRes` (SRT → ASS):** SRT’den ASS’ye geçişte yüklü videonun gerçek çözünürlüğü (`videoWidth × videoHeight`) `PlayResX`/`PlayResY` olarak kullanılır (bilinmiyorsa `1920×1080`).
-- **Genişletilmiş Regresyon Testleri:** `CpsAndAssTagTest.kt` içine ASS etiket maskeleme/geri yükleme round-trip, desteklenmeyen etiket algılama ve CPS uç durum testleri eklendi.
-- **Lisans Dosyaları:** Repo köküne `LICENSE` (MIT) ve `LICENSE-LGPL` (LibVLC 3.6.0 LGPLv2.1+ bildirimi) eklendi.
+## Features
+- **Lossless Editing:** Preserves `.ass` / `.ssa` headers, style sections, custom column ordering, `Comment` lines, and untouched lines byte-for-byte. Supports UTF-8 `.srt` files (including BOM, CRLF, and numberless blocks).
+- **Video Preview (LibVLC):** Hardware-accelerated playback with software fallback for 10-bit x265, independently draggable video on a pure black backdrop, and a fixed 2-line draggable subtitle drawer that prevents the video from jumping as cues appear and disappear.
+- **MKV Tracks & Independent Sync:** Select embedded MKV audio and subtitle tracks and adjust audio and subtitle delays (ms) independently. Includes a one-tap **Open in External Player** button (`mpv` / `VLC`) for exact `libass` preview verification.
+- **CPS & Timing/Overlap Analyzer:** One-tap toggleable CPS badges, customizable thresholds, and a dry-run **Timing/CPS Check** tool. Detects lingering cues, high CPS lines, and overlapping timestamps while protecting positioned ASS sign/effect lines (`\pos`, `\move`, `\clip`, `\p1–9`) by default, with a before/after preview and one-tap Undo.
+- **Optional AI Translation (Gemini):** Bring your own Gemini API key, model, and custom system prompt to translate a single line, selected lines, or the entire subtitle file. ASS `{...}` override tags and `\N`/`\n`/`\h` tokens are masked before translation and restored afterward.
+- **Project Management & Export:** Multi-project workspace with atomic debounced autosave, JSON backup/restore, optional default export folder (auto-export or quick-save), and manual folder selection on any export.
+- **Extensible Localization:** Turkish (`tr`) and English (`en`) UI support via `app/src/main/java/com/sublite/app/i18n/AppLanguage.kt`.
 
-## Önceki Özellikler (v2.1)
-- **Sabit & Sürüklenebilir Altyazı Paneli:** Altyazı gelip gittiğinde video yukarı-aşağı zıplamaz. Varsayılan 2 satırlık sabit panel tutamağından sürüklenebilir; panel videoya değip yukarı çekilmeye devam edilirse video panele yapışık şekilde yukarı kayar.
-- **MKV Ses & Altyazı Parçası + Bağımsız Senkron:** Gömülü ses/altyazı parçaları seçilebilir, ses ve altyazı gecikmesi (ms) ayrı ayrı düzenlenebilir.
-- **CPS (Okuma Hızı) Sistemi:** ASS etiketleri hariç otomatik CPS hesabı, renkli uyarı rozetleri, `Yüksek CPS` filtresi ve düzenleme penceresinde canlı CPS göstergesi.
-- **Genişletilebilir Dil Modülü:** `app/src/main/java/com/sublite/app/i18n/AppLanguage.kt` üzerinden Türkçe ve İngilizce desteklenir.
-- **İsteğe Bağlı Yapay Zekâ Çeviri (Gemini):** Kendi API anahtarınız, modeliniz ve özel yönlendirmenizle tek satır, seçili satırlar veya tüm altyazıyı etiketleri maskeleyerek çevirebilirsiniz.
-- **Varsayılan Dışa Aktarma Klasörü & Otomatik Kaydetme:** Bir kez klasör seçip otomatik dışa aktarmayı açabilir veya manuel klasör seçebilirsiniz.
-- **GitHub Secrets Keystore İmzalı Release APK:** `.github/workflows/build-apk.yml` ve `app/build.gradle.kts` imzalı release derlemesi için hazırdır.
+## ASS Tag Support Matrix
 
-## ASS Etiket Destek Matrisi
+SubLite prioritizes **lossless editing**. The table below summarizes which ASS tags are rendered in the in-app preview versus preserved on save:
 
-SubLite’ın amacı **kayıpsız düzenleme**dir. Aşağıdaki tabloda hangi etiketlerin uygulama içi önizlemede çizildiği, hangilerinin ise dosyada birebir korunduğu özetlenmiştir:
-
-| Etiket | Önizleme (`AssRenderer`) | Dosyada Korunur |
+| Tag | In-App Preview (`AssRenderer`) | Preserved on Save |
 | --- | :---: | :---: |
 | `\an1–9`, `\pos`, `\move`, `\fad` | ✅ | ✅ |
 | `\b`, `\i`, `\u`, `\s`, `\r` | ✅ | ✅ |
 | `\c` / `\1c`, `\alpha` / `\1a`, `\fs`, `\fscx`, `\fscy`, `\frz` | ✅ | ✅ |
 | `\bord`, `\shad`, `\blur` / `\be`, `BorderStyle=3` | ✅ | ✅ |
-| `\clip`, `\iclip`, `\t(...)` | ❌ | ✅ |
-| `\p1` / `\p2` (vektör çizim) | ❌ | ✅ |
-| `\fn`, `\fe` | ❌ | ✅ |
+| `\clip`, `\iclip`, `\t(...)` | ❌ (`ƒ` badge) | ✅ |
+| `\p1` / `\p2` (vector drawings) | ❌ (`ƒ` badge) | ✅ |
+| `\fn`, `\fe` | ❌ (`ƒ` badge) | ✅ |
 
-*Karmaşık animasyon ve maske etiketlerini gerçek `libass` ile görmek için önizleme çubuğundaki **Harici Oynatıcıda Aç** butonunu (`mpv` / `VLC`) kullanabilirsiniz.*
+## Signed Builds & Automated Releases
 
-## GitHub Secrets ile Keystore Kurulumu
+GitHub Actions (`.github/workflows/build-apk.yml`) automatically builds a signed release APK when the following secrets are configured under **Settings → Secrets and variables → Actions** (otherwise it falls back to a debug APK):
 
-Keystore dosyanızı base64 formatına çevirin:
-
-```bash
-base64 -w 0 release.keystore > keystore_b64.txt
-```
-
-Ardından GitHub deponuzda **Settings → Secrets and variables → Actions → New repository secret** bölümüne aşağıdaki 4 secret'ı ekleyin:
-
-| Secret Adı | Değer |
+| Secret Name | Value |
 | --- | --- |
-| `KEYSTORE_BASE64` | `keystore_b64.txt` içeriği |
-| `KEYSTORE_PASSWORD` | Keystore şifresi |
-| `KEY_ALIAS` | Anahtar alias adı |
-| `KEY_PASSWORD` | Anahtar şifresi |
+| `KEYSTORE_BASE64` | Output of `base64 -w 0 release.keystore` |
+| `KEYSTORE_PASSWORD` | Keystore password |
+| `KEY_ALIAS` | Key alias name |
+| `KEY_PASSWORD` | Key password |
 
-Secret'lar tanımlı olduğunda GitHub Actions otomatik olarak **imzalı release APK (`SubLite-release-apk`)** üretir; tanımlı değilse `SubLite-debug-apk` derlemesine düşer.
+**Automated Release Flow:**
+- Regular code pushes run unit tests and build the APK as a workflow artifact.
+- A GitHub Release is created (or updated for the same `versionName`) **only when `RELEASE_NOTES.md` changes**.
 
-## Lisans
+## License
 
-- **SubLite kaynak kodu:** [MIT License](LICENSE)
-- **LibVLC 3.6.0 (`org.videolan.android:libvlc-all:3.6.0`):** GNU LGPLv2.1+ — ayrıntılar için [LICENSE-LGPL](LICENSE-LGPL) dosyasına ve [VideoLAN vlc-android deposuna](https://code.videolan.org/videolan/vlc-android) bakın.
-- LibVLC native kütüphaneleri (`libvlc.so`, `libvlcjni.so`, `libc++_shared.so`) ABI başına (`arm64-v8a`, `armeabi-v7a`) dinamik paylaşımlı kütüphane olarak paketlenir ve değiştirilebilir.
+- **SubLite source code:** [MIT License](LICENSE)
+- **LibVLC (`org.videolan.android:libvlc-all`):** GNU LGPLv2.1+ — see [LICENSE-LGPL](LICENSE-LGPL) and the [VideoLAN vlc-android repository](https://code.videolan.org/videolan/vlc-android).
+- LibVLC native libraries (`libvlc.so`, `libvlcjni.so`, `libc++_shared.so`) are packaged as separate shared libraries per ABI (`arm64-v8a`, `armeabi-v7a`) and remain replaceable under the terms of the LGPL.
