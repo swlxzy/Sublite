@@ -1,0 +1,1174 @@
+package com.sublite.app.viewmodel
+
+import android.content.Context
+import android.net.Uri
+import android.provider.DocumentsContract
+import android.provider.OpenableColumns
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.sublite.app.ai.GeminiTranslator
+import com.sublite.app.data.ProjectRepository
+import com.sublite.app.model.AiTranslationProgress
+import com.sublite.app.model.AppSettings
+import com.sublite.app.model.DiagnosticFilter
+import com.sublite.app.model.ProjectInfo
+import com.sublite.app.model.SaveState
+import com.sublite.app.model.SubtitleCue
+import com.sublite.app.model.SubtitleDocumentMetadata
+import com.sublite.app.model.SubtitleFormat
+import com.sublite.app.parser.SubtitleParser
+import com.sublite.app.util.CpsCalculator
+import com.sublite.app.util.CpsLevel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.util.UUID
+
+sealed class UndoAction {
+    data class EditCue(val index: Int, val before: SubtitleCue, val after: SubtitleCue) : UndoAction()
+    data class AddCue(val index: Int, val cue: SubtitleCue) : UndoAction()
+    data class DeleteCues(val removed: List<Pair<Int, SubtitleCue>>) : UndoAction()
+    data class BatchSnapshot(val label: String, val previousCues: List<SubtitleCue>) : UndoAction()
+}
+
+class MainViewModel : ViewModel() {
+
+    private var repo: ProjectRepository? = null
+    private var appContext: Context? = null
+
+    private val _projects = MutableStateFlow<List<ProjectInfo>>(emptyList())
+    val projects: StateFlow<List<ProjectInfo>> = _projects.asStateFlow()
+
+    private val _currentProject = MutableStateFlow<ProjectInfo?>(null)
+    val currentProject: StateFlow<ProjectInfo?> = _currentProject.asStateFlow()
+
+    private val _cues = MutableStateFlow<List<SubtitleCue>>(emptyList())
+    val cues: StateFlow<List<SubtitleCue>> = _cues.asStateFlow()
+
+    private val _metadata = MutableStateFlow(SubtitleDocumentMetadata())
+    val metadata: StateFlow<SubtitleDocumentMetadata> = _metadata.asStateFlow()
+
+    private val _settings = MutableStateFlow(AppSettings())
+    val settings: StateFlow<AppSettings> = _settings.asStateFlow()
+
+    private val _searchQuery = MutableStateFlow("")
+    val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
+
+    private val _caseSensitiveSearch = MutableStateFlow(false)
+    val caseSensitiveSearch: StateFlow<Boolean> = _caseSensitiveSearch.asStateFlow()
+
+    private val _wholeWordSearch = MutableStateFlow(false)
+    val wholeWordSearch: StateFlow<Boolean> = _wholeWordSearch.asStateFlow()
+
+    private val _diagnosticFilter = MutableStateFlow(DiagnosticFilter.ALL)
+    val diagnosticFilter: StateFlow<DiagnosticFilter> = _diagnosticFilter.asStateFlow()
+
+    private val _filteredIndices = MutableStateFlow<List<Int>>(emptyList())
+    val filteredIndices: StateFlow<List<Int>> = _filteredIndices.asStateFlow()
+
+    private val _videoUri = MutableStateFlow<Uri?>(null)
+    val videoUri: StateFlow<Uri?> = _videoUri.asStateFlow()
+
+    private val _activeCueIndices = MutableStateFlow<List<Int>>(emptyList())
+    val activeCueIndices: StateFlow<List<Int>> = _activeCueIndices.asStateFlow()
+
+    private val _currentPositionMs = MutableStateFlow(0L)
+    val currentPositionMs: StateFlow<Long> = _currentPositionMs.asStateFlow()
+
+    private val _audioDelayMs = MutableStateFlow(0L)
+    val audioDelayMs: StateFlow<Long> = _audioDelayMs.asStateFlow()
+
+    private val _subtitleDelayMs = MutableStateFlow(0L)
+    val subtitleDelayMs: StateFlow<Long> = _subtitleDelayMs.asStateFlow()
+
+    private val _isBusy = MutableStateFlow(false)
+    val isBusy: StateFlow<Boolean> = _isBusy.asStateFlow()
+
+    private val _saveState = MutableStateFlow<SaveState>(SaveState.Idle)
+    val saveState: StateFlow<SaveState> = _saveState.asStateFlow()
+
+    private val _statusMessage = MutableStateFlow<String?>(null)
+    val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
+
+    private val _aiProgress = MutableStateFlow<AiTranslationProgress?>(null)
+    val aiProgress: StateFlow<AiTranslationProgress?> = _aiProgress.asStateFlow()
+
+    private val undoStack = ArrayDeque<UndoAction>(32)
+    private val redoStack = ArrayDeque<UndoAction>(32)
+
+    private val _canUndo = MutableStateFlow(false)
+    val canUndo: StateFlow<Boolean> = _canUndo.asStateFlow()
+
+    private val _canRedo = MutableStateFlow(false)
+    val canRedo: StateFlow<Boolean> = _canRedo.asStateFlow()
+
+    // Interval index for O(log N) lookup of ALL simultaneous overlapping cues (even 100+ active)
+    private var sortedStartOrder: IntArray = IntArray(0)
+    private var maxEndPrefix: LongArray = LongArray(0)
+
+    private var searchJob: Job? = null
+    private var autosaveJob: Job? = null
+    private var aiJob: Job? = null
+    private val saveMutex = Mutex()
+    private var initialized = false
+
+    fun initAndRestore(context: Context) {
+        if (initialized) return
+        initialized = true
+        val appCtx = context.applicationContext
+        appContext = appCtx
+        val repository = ProjectRepository(appCtx)
+        repo = repository
+
+        viewModelScope.launch {
+            _isBusy.value = true
+            try {
+                val loadedSettings = withContext(Dispatchers.IO) { repository.loadSettings() }
+                _settings.value = loadedSettings
+
+                val list = withContext(Dispatchers.IO) { repository.loadProjectsIndex() }
+                _projects.value = list
+                val lastId = withContext(Dispatchers.IO) { repository.getLastActiveProjectId() }
+                val target = list.find { it.id == lastId } ?: list.firstOrNull()
+                if (target != null) {
+                    openProjectInternal(repository, target)
+                    if (target.cueCount > 0) {
+                        _statusMessage.value = if (loadedSettings.languageCode == "en") {
+                            "Session restored: ${target.name} (${target.cueCount} lines)"
+                        } else {
+                            "Oturum kurtarıldı: ${target.name} (${target.cueCount} satır)"
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                _saveState.value = SaveState.Error("Oturum yüklenemedi: ${e.localizedMessage}")
+            } finally {
+                _isBusy.value = false
+            }
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Settings & Sync
+    // -------------------------------------------------------------------------
+    fun updateSettings(transform: (AppSettings) -> AppSettings) {
+        val repository = repo ?: return
+        val updated = transform(_settings.value)
+        _settings.value = updated
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { repository.saveSettings(updated) }
+        }
+        if (_diagnosticFilter.value == DiagnosticFilter.HIGH_CPS) {
+            recomputeFilter()
+        }
+    }
+
+    fun setDefaultExportFolder(context: Context, treeUri: Uri?) {
+        if (treeUri == null) {
+            updateSettings {
+                it.copy(
+                    defaultExportTreeUri = "",
+                    defaultExportFolderName = "",
+                    autoExportEnabled = false
+                )
+            }
+            return
+        }
+        val displayName = resolveFolderDisplayName(context, treeUri)
+        updateSettings {
+            it.copy(
+                defaultExportTreeUri = treeUri.toString(),
+                defaultExportFolderName = displayName
+            )
+        }
+        _statusMessage.value = if (_settings.value.languageCode == "en") {
+            "Default export folder set: $displayName"
+        } else {
+            "Varsayılan klasör ayarlandı: $displayName"
+        }
+    }
+
+    private fun resolveFolderDisplayName(context: Context, treeUri: Uri): String {
+        return runCatching {
+            val docId = DocumentsContract.getTreeDocumentId(treeUri)
+            val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
+            context.contentResolver.query(
+                docUri,
+                arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME),
+                null,
+                null,
+                null
+            )?.use { c ->
+                if (c.moveToFirst()) c.getString(0) else null
+            } ?: docId.substringAfterLast(':')
+        }.getOrDefault(treeUri.lastPathSegment ?: "Export Folder")
+    }
+
+    fun setAudioDelayMs(delayMs: Long) {
+        _audioDelayMs.value = delayMs.coerceIn(-30_000L, 30_000L)
+    }
+
+    fun setSubtitleDelayMs(delayMs: Long) {
+        _subtitleDelayMs.value = delayMs.coerceIn(-30_000L, 30_000L)
+        updatePlaybackPosition(_currentPositionMs.value)
+    }
+
+    private suspend fun openProjectInternal(repository: ProjectRepository, project: ProjectInfo) {
+        val (meta, parsed) = withContext(Dispatchers.IO) { repository.loadWorkingCopy(project) }
+        _currentProject.value = project
+        _metadata.value = meta
+        _cues.value = parsed
+        rebuildIntervalIndex(parsed)
+        _videoUri.value = project.videoUri.takeIf { it.isNotBlank() }?.let { Uri.parse(it) }
+        _audioDelayMs.value = 0L
+        _subtitleDelayMs.value = 0L
+        updatePlaybackPosition(project.lastPositionMs)
+        undoStack.clear()
+        redoStack.clear()
+        syncUndoRedoFlags()
+        _searchQuery.value = ""
+        _diagnosticFilter.value = DiagnosticFilter.ALL
+        _filteredIndices.value = emptyList()
+        withContext(Dispatchers.IO) { repository.setLastActiveProjectId(project.id) }
+        if (project.lastSavedAt > 0L) {
+            _saveState.value = SaveState.Saved(project.lastSavedAt)
+        }
+    }
+
+    fun switchProject(project: ProjectInfo) {
+        val repository = repo ?: return
+        viewModelScope.launch {
+            flushPendingSave()
+            _isBusy.value = true
+            try {
+                openProjectInternal(repository, project)
+                _statusMessage.value = if (_settings.value.languageCode == "en") {
+                    "Project opened: ${project.name}"
+                } else {
+                    "Proje açıldı: ${project.name}"
+                }
+            } catch (e: Exception) {
+                _statusMessage.value = "Proje açılamadı: ${e.localizedMessage}"
+            } finally {
+                _isBusy.value = false
+            }
+        }
+    }
+
+    fun createEmptyProject(name: String, format: SubtitleFormat) {
+        val repository = repo ?: return
+        viewModelScope.launch {
+            flushPendingSave()
+            val created = withContext(Dispatchers.IO) {
+                repository.createNewProject(name, format)
+            }
+            _projects.value = withContext(Dispatchers.IO) { repository.loadProjectsIndex() }
+            openProjectInternal(repository, created)
+            _statusMessage.value = if (_settings.value.languageCode == "en") {
+                "New project created: ${created.name}"
+            } else {
+                "Yeni proje oluşturuldu: ${created.name}"
+            }
+        }
+    }
+
+    fun renameProject(projectId: String, newName: String) {
+        val repository = repo ?: return
+        val trimmed = newName.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch {
+            val updatedList = _projects.value.map {
+                if (it.id == projectId) it.copy(name = trimmed, updatedAt = System.currentTimeMillis()) else it
+            }
+            _projects.value = updatedList
+            if (_currentProject.value?.id == projectId) {
+                _currentProject.value = _currentProject.value?.copy(name = trimmed)
+            }
+            withContext(Dispatchers.IO) { repository.saveProjectsIndex(updatedList) }
+        }
+    }
+
+    fun deleteProject(projectId: String) {
+        val repository = repo ?: return
+        viewModelScope.launch {
+            _isBusy.value = true
+            try {
+                withContext(Dispatchers.IO) { repository.deleteProject(projectId) }
+                val remaining = withContext(Dispatchers.IO) { repository.loadProjectsIndex() }
+                _projects.value = remaining
+                if (_currentProject.value?.id == projectId) {
+                    val next = remaining.firstOrNull()
+                    if (next != null) {
+                        openProjectInternal(repository, next)
+                    } else {
+                        _currentProject.value = null
+                        _cues.value = emptyList()
+                        rebuildIntervalIndex(emptyList())
+                        _videoUri.value = null
+                        _saveState.value = SaveState.Idle
+                    }
+                }
+                _statusMessage.value = if (_settings.value.languageCode == "en") "Project deleted" else "Proje silindi"
+            } finally {
+                _isBusy.value = false
+            }
+        }
+    }
+
+    fun setVideoUri(uri: Uri) {
+        _videoUri.value = uri
+        val cur = _currentProject.value
+        if (cur != null) {
+            _currentProject.value = cur.copy(videoUri = uri.toString(), updatedAt = System.currentTimeMillis())
+            scheduleDebouncedAutosave(immediate = true)
+        }
+    }
+
+    fun clearStatus() {
+        _statusMessage.value = null
+    }
+
+    // -------------------------------------------------------------------------
+    // Interval Index & O(log N) Complete Simultaneous Cue Lookup
+    // -------------------------------------------------------------------------
+    private fun rebuildIntervalIndex(list: List<SubtitleCue>) {
+        if (list.isEmpty()) {
+            sortedStartOrder = IntArray(0)
+            maxEndPrefix = LongArray(0)
+            return
+        }
+        val order = (list.indices).sortedWith(compareBy<Int> { list[it].startMs }.thenBy { it }).toIntArray()
+        val maxEnd = LongArray(order.size)
+        var runningMax = Long.MIN_VALUE
+        for (k in order.indices) {
+            val endVal = list[order[k]].endMs
+            if (endVal > runningMax) runningMax = endVal
+            maxEnd[k] = runningMax
+        }
+        sortedStartOrder = order
+        maxEndPrefix = maxEnd
+    }
+
+    fun updatePlaybackPosition(positionMs: Long) {
+        _currentPositionMs.value = positionMs
+        val list = _cues.value
+        if (list.isEmpty() || sortedStartOrder.isEmpty()) {
+            if (_activeCueIndices.value.isNotEmpty()) _activeCueIndices.value = emptyList()
+            return
+        }
+        // Apply user's subtitle delay offset so positive delay shows cues later
+        val effectivePosMs = positionMs - _subtitleDelayMs.value
+        val active = findActiveCueIndices(list, effectivePosMs)
+        if (_activeCueIndices.value != active) {
+            _activeCueIndices.value = active
+        }
+    }
+
+    private fun findActiveCueIndices(list: List<SubtitleCue>, posMs: Long): List<Int> {
+        val order = sortedStartOrder
+        var low = 0
+        var high = order.lastIndex
+        var upperBound = -1
+        while (low <= high) {
+            val mid = (low + high) ushr 1
+            if (list[order[mid]].startMs <= posMs) {
+                upperBound = mid
+                low = mid + 1
+            } else {
+                high = mid - 1
+            }
+        }
+        if (upperBound == -1) return emptyList()
+
+        val result = ArrayList<Int>(4)
+        var k = upperBound
+        while (k >= 0 && maxEndPrefix[k] >= posMs) {
+            val origIdx = order[k]
+            val cue = list[origIdx]
+            if (cue.isDialogue && posMs in cue.startMs..cue.endMs) {
+                result.add(origIdx)
+            }
+            k--
+        }
+        result.sort()
+        return result
+    }
+
+    // -------------------------------------------------------------------------
+    // Search, Diagnostics & Filtering (includes HIGH_CPS)
+    // -------------------------------------------------------------------------
+    fun onSearchQueryChanged(query: String) {
+        _searchQuery.value = query
+        recomputeFilter()
+    }
+
+    fun toggleCaseSensitive() {
+        _caseSensitiveSearch.value = !_caseSensitiveSearch.value
+        recomputeFilter()
+    }
+
+    fun toggleWholeWord() {
+        _wholeWordSearch.value = !_wholeWordSearch.value
+        recomputeFilter()
+    }
+
+    fun setDiagnosticFilter(filter: DiagnosticFilter) {
+        _diagnosticFilter.value = filter
+        recomputeFilter()
+    }
+
+    private fun recomputeFilter() {
+        searchJob?.cancel()
+        val query = _searchQuery.value
+        val filter = _diagnosticFilter.value
+        if (query.isBlank() && filter == DiagnosticFilter.ALL) {
+            _filteredIndices.value = emptyList()
+            return
+        }
+        val caseSens = _caseSensitiveSearch.value
+        val wholeWord = _wholeWordSearch.value
+        val warnThr = _settings.value.cpsWarningThreshold
+        val critThr = _settings.value.cpsCriticalThreshold
+
+        searchJob = viewModelScope.launch {
+            delay(140)
+            val list = _cues.value
+            val matches = withContext(Dispatchers.Default) {
+                val wordRegex = if (query.isNotBlank() && wholeWord) {
+                    val opts = if (caseSens) emptySet() else setOf(RegexOption.IGNORE_CASE)
+                    Regex("\\b${Regex.escape(query)}\\b", opts)
+                } else null
+
+                val overlapSet = if (filter == DiagnosticFilter.OVERLAPPING) {
+                    computeOverlappingIndices(list)
+                } else emptySet()
+
+                val res = ArrayList<Int>(256)
+                for (i in list.indices) {
+                    val c = list[i]
+                    val passDiag = when (filter) {
+                        DiagnosticFilter.ALL -> true
+                        DiagnosticFilter.MODIFIED -> c.isModified
+                        DiagnosticFilter.INVALID_TIME -> c.isDialogue && (c.endMs <= c.startMs || c.startMs < 0L)
+                        DiagnosticFilter.OVERLAPPING -> i in overlapSet
+                        DiagnosticFilter.EMPTY_TEXT -> c.isDialogue && c.text.isBlank()
+                        DiagnosticFilter.HIGH_CPS -> c.isDialogue && run {
+                            val lvl = CpsCalculator.calculate(c.text, c.startMs, c.endMs, warnThr, critThr).level
+                            lvl == CpsLevel.WARNING || lvl == CpsLevel.CRITICAL || lvl == CpsLevel.INVALID
+                        }
+                    }
+                    if (!passDiag) continue
+
+                    val passQuery = if (query.isBlank()) {
+                        true
+                    } else if (wordRegex != null) {
+                        wordRegex.containsMatchIn(c.text)
+                    } else {
+                        c.text.contains(query, ignoreCase = !caseSens)
+                    }
+                    if (passQuery) res.add(i)
+                }
+                res
+            }
+            _filteredIndices.value = matches
+        }
+    }
+
+    private fun computeOverlappingIndices(list: List<SubtitleCue>): Set<Int> {
+        val result = HashSet<Int>()
+        val order = sortedStartOrder
+        for (k in 0 until order.lastIndex) {
+            val idxA = order[k]
+            val a = list[idxA]
+            if (!a.isDialogue) continue
+            for (m in (k + 1) until order.size) {
+                val idxB = order[m]
+                val b = list[idxB]
+                if (!b.isDialogue) continue
+                if (b.startMs >= a.endMs) break
+                result.add(idxA)
+                result.add(idxB)
+            }
+        }
+        return result
+    }
+
+    // -------------------------------------------------------------------------
+    // Editing, Batch Operations & Delta-based Undo/Redo
+    // -------------------------------------------------------------------------
+    private fun pushUndo(action: UndoAction) {
+        if (undoStack.size >= 30) undoStack.removeFirst()
+        undoStack.addLast(action)
+        redoStack.clear()
+        syncUndoRedoFlags()
+    }
+
+    private fun syncUndoRedoFlags() {
+        _canUndo.value = undoStack.isNotEmpty()
+        _canRedo.value = redoStack.isNotEmpty()
+    }
+
+    fun updateCue(index: Int, newStartMs: Long, newEndMs: Long, newText: String) {
+        val current = _cues.value
+        if (index !in current.indices) return
+        val before = current[index]
+        val after = before.copy(
+            startMs = newStartMs,
+            endMs = newEndMs,
+            text = newText,
+            isModified = true
+        )
+        pushUndo(UndoAction.EditCue(index, before, after))
+        applyListUpdate(current.toMutableList().apply { set(index, after) })
+        _statusMessage.value = if (_settings.value.languageCode == "en") {
+            "Line #${index + 1} updated"
+        } else {
+            "Satır #${index + 1} güncellendi"
+        }
+    }
+
+    fun addCueAfter(afterIndex: Int, startMs: Long, endMs: Long, text: String) {
+        val current = _cues.value
+        val insertIdx = (afterIndex + 1).coerceIn(0, current.size)
+        val newId = (current.maxOfOrNull { it.id } ?: 0L) + 1L
+        val refCue = current.getOrNull(afterIndex)
+        val defaultStyle = if (_metadata.value.styles.containsKey("Default")) {
+            "Default"
+        } else {
+            refCue?.style ?: _metadata.value.styles.keys.firstOrNull() ?: "Default"
+        }
+        val newCue = SubtitleCue(
+            id = newId,
+            startMs = startMs,
+            endMs = endMs,
+            text = text,
+            eventType = "Dialogue",
+            layer = refCue?.layer ?: "0",
+            style = defaultStyle,
+            isModified = true
+        )
+        pushUndo(UndoAction.AddCue(insertIdx, newCue))
+        applyListUpdate(current.toMutableList().apply { add(insertIdx, newCue) })
+        _statusMessage.value = if (_settings.value.languageCode == "en") {
+            "New line #${insertIdx + 1} added"
+        } else {
+            "Yeni satır #${insertIdx + 1} eklendi"
+        }
+    }
+
+    fun deleteCues(indices: Set<Int>) {
+        if (indices.isEmpty()) return
+        val current = _cues.value
+        val sortedDesc = indices.filter { it in current.indices }.sortedDescending()
+        if (sortedDesc.isEmpty()) return
+        val removed = sortedDesc.map { it to current[it] }.reversed()
+        pushUndo(UndoAction.DeleteCues(removed))
+        val mutable = current.toMutableList()
+        for (idx in sortedDesc) {
+            mutable.removeAt(idx)
+        }
+        applyListUpdate(mutable)
+        _statusMessage.value = if (_settings.value.languageCode == "en") {
+            "${sortedDesc.size} line(s) deleted"
+        } else {
+            "${sortedDesc.size} satır silindi"
+        }
+    }
+
+    fun shiftTimes(indices: Set<Int>?, deltaMs: Long) {
+        if (deltaMs == 0L) return
+        val current = _cues.value
+        if (current.isEmpty()) return
+        pushUndo(UndoAction.BatchSnapshot("Shift times", current))
+        val updated = current.mapIndexed { idx, cue ->
+            if (indices == null || idx in indices) {
+                cue.copy(
+                    startMs = (cue.startMs + deltaMs).coerceAtLeast(0L),
+                    endMs = (cue.endMs + deltaMs).coerceAtLeast(0L),
+                    isModified = true
+                )
+            } else cue
+        }
+        applyListUpdate(updated)
+        val count = indices?.size ?: updated.size
+        _statusMessage.value = if (_settings.value.languageCode == "en") {
+            "$count lines shifted by $deltaMs ms"
+        } else {
+            "$count satır ${deltaMs} ms kaydırıldı"
+        }
+    }
+
+    fun findAndReplace(find: String, replace: String, caseSensitive: Boolean, wholeWord: Boolean) {
+        if (find.isEmpty()) return
+        val current = _cues.value
+        var replacedCount = 0
+        val regex = if (wholeWord) {
+            val opts = if (caseSensitive) emptySet() else setOf(RegexOption.IGNORE_CASE)
+            Regex("\\b${Regex.escape(find)}\\b", opts)
+        } else {
+            val opts = if (caseSensitive) emptySet() else setOf(RegexOption.IGNORE_CASE)
+            Regex(Regex.escape(find), opts)
+        }
+
+        val updated = current.map { cue ->
+            if (regex.containsMatchIn(cue.text)) {
+                replacedCount++
+                cue.copy(text = regex.replace(cue.text, replace), isModified = true)
+            } else cue
+        }
+        if (replacedCount == 0) {
+            _statusMessage.value = if (_settings.value.languageCode == "en") "No matches found" else "Eşleşme bulunamadı"
+            return
+        }
+        pushUndo(UndoAction.BatchSnapshot("Find & replace", current))
+        applyListUpdate(updated)
+        _statusMessage.value = if (_settings.value.languageCode == "en") {
+            "Replaced in $replacedCount lines"
+        } else {
+            "$replacedCount satırda değiştirildi"
+        }
+    }
+
+    fun sortCuesByStartTime() {
+        val current = _cues.value
+        if (current.size < 2) return
+        pushUndo(UndoAction.BatchSnapshot("Sort by time", current))
+        val sorted = current.sortedBy { it.startMs }
+        applyListUpdate(sorted)
+        _statusMessage.value = if (_settings.value.languageCode == "en") {
+            "Lines sorted by start time"
+        } else {
+            "Satırlar başlangıç zamanına göre sıralandı"
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Optional AI Translation (Gemini)
+    // -------------------------------------------------------------------------
+    fun testAiConnection() {
+        val s = _settings.value
+        if (s.geminiApiKey.isBlank()) {
+            _statusMessage.value = if (s.languageCode == "en") {
+                "Please enter a Gemini API key first"
+            } else {
+                "Önce Gemini API anahtarı girin"
+            }
+            return
+        }
+        viewModelScope.launch {
+            _isBusy.value = true
+            val res = GeminiTranslator.testConnection(s.geminiApiKey, s.geminiModel)
+            _isBusy.value = false
+            _statusMessage.value = res.fold(
+                onSuccess = {
+                    if (s.languageCode == "en") "Gemini connection OK (${s.geminiModel})"
+                    else "Gemini bağlantısı başarılı (${s.geminiModel})"
+                },
+                onFailure = { e -> "Gemini error: ${e.localizedMessage ?: "Connection failed"}" }
+            )
+        }
+    }
+
+    fun translateSingleTextWithAi(text: String, onResult: (String) -> Unit) {
+        val s = _settings.value
+        if (s.geminiApiKey.isBlank()) {
+            _statusMessage.value = if (s.languageCode == "en") {
+                "Enter a Gemini API key in Settings first"
+            } else {
+                "AI çeviri için Ayarlar'dan Gemini API anahtarı girin"
+            }
+            return
+        }
+        viewModelScope.launch {
+            _isBusy.value = true
+            val res = GeminiTranslator.translateSingle(
+                text = text,
+                apiKey = s.geminiApiKey,
+                model = s.geminiModel,
+                targetLanguage = s.aiTargetLanguage,
+                customPrompt = s.aiCustomPrompt
+            )
+            _isBusy.value = false
+            res.fold(
+                onSuccess = { translated -> onResult(translated) },
+                onFailure = { e ->
+                    _statusMessage.value = "AI: ${e.localizedMessage ?: "Translation failed"}"
+                }
+            )
+        }
+    }
+
+    fun translateBatchWithAi(targetIndices: Set<Int>?) {
+        val s = _settings.value
+        if (s.geminiApiKey.isBlank()) {
+            _statusMessage.value = if (s.languageCode == "en") {
+                "Enter a Gemini API key in Settings first"
+            } else {
+                "AI çeviri için Ayarlar'dan Gemini API anahtarı girin"
+            }
+            return
+        }
+        val current = _cues.value
+        val indicesToTranslate = current.indices.filter { idx ->
+            val cue = current[idx]
+            cue.isDialogue && cue.text.isNotBlank() && (targetIndices == null || idx in targetIndices)
+        }
+        if (indicesToTranslate.isEmpty()) return
+
+        aiJob?.cancel()
+        aiJob = viewModelScope.launch {
+            val total = indicesToTranslate.size
+            val chunkSize = 20
+            val working = current.toMutableList()
+            pushUndo(UndoAction.BatchSnapshot("AI Translate", current))
+            var completed = 0
+            _aiProgress.value = AiTranslationProgress(0, total)
+
+            try {
+                for (chunk in indicesToTranslate.chunked(chunkSize)) {
+                    val texts = chunk.map { working[it].text }
+                    val res = GeminiTranslator.translateBatch(
+                        texts = texts,
+                        apiKey = s.geminiApiKey,
+                        model = s.geminiModel,
+                        targetLanguage = s.aiTargetLanguage,
+                        customPrompt = s.aiCustomPrompt
+                    )
+                    val translated = res.getOrElse { err ->
+                        throw err
+                    }
+                    chunk.forEachIndexed { localIdx, origIdx ->
+                        val newText = translated.getOrNull(localIdx) ?: working[origIdx].text
+                        working[origIdx] = working[origIdx].copy(text = newText, isModified = true)
+                    }
+                    completed += chunk.size
+                    _aiProgress.value = AiTranslationProgress(completed, total)
+                }
+                applyListUpdate(working)
+                _statusMessage.value = if (s.languageCode == "en") {
+                    "AI translated $completed lines"
+                } else {
+                    "AI ile $completed satır çevrildi"
+                }
+            } catch (_: CancellationException) {
+                if (completed > 0) applyListUpdate(working)
+                _statusMessage.value = if (s.languageCode == "en") {
+                    "AI translation cancelled ($completed/$total applied)"
+                } else {
+                    "AI çeviri iptal edildi ($completed/$total uygulandı)"
+                }
+            } catch (e: Exception) {
+                if (completed > 0) applyListUpdate(working)
+                _statusMessage.value = "AI: ${e.localizedMessage ?: "Error"}"
+            } finally {
+                _aiProgress.value = null
+            }
+        }
+    }
+
+    fun cancelAiTranslation() {
+        aiJob?.cancel()
+    }
+
+    fun undo() {
+        val action = undoStack.removeLastOrNull() ?: return
+        val current = _cues.value
+        when (action) {
+            is UndoAction.EditCue -> {
+                redoStack.addLast(action)
+                val mut = current.toMutableList()
+                if (action.index in mut.indices) mut[action.index] = action.before
+                applyListUpdate(mut)
+            }
+            is UndoAction.AddCue -> {
+                redoStack.addLast(action)
+                val mut = current.toMutableList()
+                if (action.index in mut.indices) mut.removeAt(action.index)
+                applyListUpdate(mut)
+            }
+            is UndoAction.DeleteCues -> {
+                redoStack.addLast(action)
+                val mut = current.toMutableList()
+                for ((idx, cue) in action.removed) {
+                    mut.add(idx.coerceIn(0, mut.size), cue)
+                }
+                applyListUpdate(mut)
+            }
+            is UndoAction.BatchSnapshot -> {
+                redoStack.addLast(UndoAction.BatchSnapshot(action.label, current))
+                applyListUpdate(action.previousCues)
+            }
+        }
+        syncUndoRedoFlags()
+    }
+
+    fun redo() {
+        val action = redoStack.removeLastOrNull() ?: return
+        val current = _cues.value
+        when (action) {
+            is UndoAction.EditCue -> {
+                undoStack.addLast(action)
+                val mut = current.toMutableList()
+                if (action.index in mut.indices) mut[action.index] = action.after
+                applyListUpdate(mut)
+            }
+            is UndoAction.AddCue -> {
+                undoStack.addLast(action)
+                val mut = current.toMutableList()
+                mut.add(action.index.coerceIn(0, mut.size), action.cue)
+                applyListUpdate(mut)
+            }
+            is UndoAction.DeleteCues -> {
+                undoStack.addLast(action)
+                val mut = current.toMutableList()
+                for ((idx, _) in action.removed.sortedByDescending { it.first }) {
+                    if (idx in mut.indices) mut.removeAt(idx)
+                }
+                applyListUpdate(mut)
+            }
+            is UndoAction.BatchSnapshot -> {
+                undoStack.addLast(UndoAction.BatchSnapshot(action.label, current))
+                applyListUpdate(action.previousCues)
+            }
+        }
+        syncUndoRedoFlags()
+    }
+
+    private fun applyListUpdate(newList: List<SubtitleCue>) {
+        _cues.value = newList
+        rebuildIntervalIndex(newList)
+        updatePlaybackPosition(_currentPositionMs.value)
+        recomputeFilter()
+        val cur = _currentProject.value
+        if (cur != null) {
+            _currentProject.value = cur.copy(
+                cueCount = newList.size,
+                updatedAt = System.currentTimeMillis(),
+                hasUnexportedChanges = true
+            )
+            scheduleDebouncedAutosave(immediate = false)
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Debounced Atomic Autosave & Optional Auto-Export to Default Folder
+    // -------------------------------------------------------------------------
+    private fun scheduleDebouncedAutosave(immediate: Boolean) {
+        autosaveJob?.cancel()
+        autosaveJob = viewModelScope.launch {
+            if (!immediate) delay(600L)
+            performSaveInternal(allowAutoExport = !immediate)
+        }
+    }
+
+    fun flushPendingSave() {
+        autosaveJob?.cancel()
+        viewModelScope.launch {
+            performSaveInternal(allowAutoExport = false)
+        }
+    }
+
+    private suspend fun performSaveInternal(allowAutoExport: Boolean) {
+        val repository = repo ?: return
+        val project = _currentProject.value ?: return
+        val meta = _metadata.value
+        val list = _cues.value
+        _saveState.value = SaveState.Saving
+        saveMutex.withLock {
+            try {
+                val now = System.currentTimeMillis()
+                var unexported = project.hasUnexportedChanges
+
+                val currentSettings = _settings.value
+                val ctx = appContext
+                if (allowAutoExport &&
+                    currentSettings.autoExportEnabled &&
+                    currentSettings.defaultExportTreeUri.isNotBlank() &&
+                    ctx != null &&
+                    list.isNotEmpty()
+                ) {
+                    val exportRes = runCatching {
+                        val treeUri = Uri.parse(currentSettings.defaultExportTreeUri)
+                        val fileName = buildExportFileName(project, meta)
+                        val mime = if (meta.format == SubtitleFormat.SRT) "application/x-subrip" else "text/plain"
+                        withContext(Dispatchers.IO) {
+                            repository.writeFileToTreeUri(ctx, treeUri, fileName, mime) { out ->
+                                when (meta.format) {
+                                    SubtitleFormat.SRT -> SubtitleParser.writeSrt(out, list)
+                                    SubtitleFormat.ASS, SubtitleFormat.SSA -> SubtitleParser.writeAss(out, list, meta)
+                                }
+                            }
+                        }
+                    }
+                    if (exportRes.isSuccess) {
+                        unexported = false
+                    }
+                }
+
+                val updatedProject = project.copy(
+                    cueCount = list.size,
+                    videoUri = _videoUri.value?.toString().orEmpty(),
+                    lastPositionMs = _currentPositionMs.value,
+                    updatedAt = now,
+                    lastSavedAt = now,
+                    hasUnexportedChanges = unexported
+                )
+                withContext(Dispatchers.IO) {
+                    repository.saveWorkingCopy(updatedProject, meta, list)
+                    val newIndex = repository.loadProjectsIndex().map {
+                        if (it.id == updatedProject.id) updatedProject else it
+                    }
+                    repository.saveProjectsIndex(newIndex)
+                    _projects.value = newIndex.sortedByDescending { it.updatedAt }
+                }
+                _currentProject.value = updatedProject
+                _saveState.value = SaveState.Saved(now)
+            } catch (e: Exception) {
+                _saveState.value = SaveState.Error("Kayıt hatası: ${e.localizedMessage ?: "Disk hatası"}")
+            }
+        }
+    }
+
+    private fun buildExportFileName(project: ProjectInfo, meta: SubtitleDocumentMetadata): String {
+        val base = project.name.ifBlank { meta.fileName.substringBeforeLast(".") }.ifBlank { "sublite_export" }
+        val ext = when (meta.format) {
+            SubtitleFormat.SRT -> "srt"
+            SubtitleFormat.ASS -> "ass"
+            SubtitleFormat.SSA -> "ssa"
+        }
+        return "$base.$ext"
+    }
+
+    // -------------------------------------------------------------------------
+    // Import / Export & Backup
+    // -------------------------------------------------------------------------
+    fun importSubtitleAsNewProject(context: Context, uri: Uri) {
+        val repository = repo ?: return
+        viewModelScope.launch {
+            flushPendingSave()
+            _isBusy.value = true
+            try {
+                val fileName = queryFileName(context, uri) ?: "altyazi.srt"
+                val rawBytes = withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: throw IllegalStateException("Dosya açılamadı")
+                }
+                val (meta, parsed) = withContext(Dispatchers.Default) {
+                    SubtitleParser.parse(rawBytes.inputStream(), fileName)
+                }
+                val now = System.currentTimeMillis()
+                val project = ProjectInfo(
+                    id = UUID.randomUUID().toString(),
+                    name = fileName.substringBeforeLast(".").ifBlank { "Yeni Proje" },
+                    sourceFileName = fileName,
+                    format = meta.format,
+                    cueCount = parsed.size,
+                    videoUri = _videoUri.value?.toString().orEmpty(),
+                    createdAt = now,
+                    updatedAt = now,
+                    lastSavedAt = now,
+                    hasUnexportedChanges = false
+                )
+                withContext(Dispatchers.IO) {
+                    repository.saveOriginalCopy(project.id, rawBytes)
+                    repository.saveWorkingCopy(project, meta, parsed)
+                    val idxList = repository.loadProjectsIndex().toMutableList().apply { add(0, project) }
+                    repository.saveProjectsIndex(idxList)
+                    repository.setLastActiveProjectId(project.id)
+                    _projects.value = idxList
+                }
+                _currentProject.value = project
+                _metadata.value = meta
+                _cues.value = parsed
+                rebuildIntervalIndex(parsed)
+                undoStack.clear()
+                redoStack.clear()
+                syncUndoRedoFlags()
+                _searchQuery.value = ""
+                _diagnosticFilter.value = DiagnosticFilter.ALL
+                _filteredIndices.value = emptyList()
+                updatePlaybackPosition(_currentPositionMs.value)
+                _saveState.value = SaveState.Saved(now)
+
+                val report = meta.parseReport
+                _statusMessage.value = if (report.errorCount > 0) {
+                    "${report.totalRead} satır okundu, ${report.errorCount} hatalı blok atlandı"
+                } else {
+                    "${report.totalRead} satır içe aktarıldı (${meta.format.name})"
+                }
+            } catch (e: Exception) {
+                _statusMessage.value = "İçe aktarma hatası: ${e.localizedMessage ?: "İzin/okuma hatası"}"
+            } finally {
+                _isBusy.value = false
+            }
+        }
+    }
+
+    fun exportSubtitleToDefaultFolder(context: Context, fallbackPlayResX: Int = 1920, fallbackPlayResY: Int = 1080) {
+        val repository = repo ?: return
+        val project = _currentProject.value ?: return
+        val s = _settings.value
+        val treeUriStr = s.defaultExportTreeUri
+        if (treeUriStr.isBlank()) {
+            _statusMessage.value = if (s.languageCode == "en") {
+                "No default export folder set in Settings"
+            } else {
+                "Ayarlar'da varsayılan dışa aktarma klasörü seçilmedi"
+            }
+            return
+        }
+        val list = _cues.value
+        if (list.isEmpty()) {
+            _statusMessage.value = if (s.languageCode == "en") "No subtitles to export" else "Dışa aktarılacak altyazı yok"
+            return
+        }
+        viewModelScope.launch {
+            _isBusy.value = true
+            try {
+                val meta = _metadata.value
+                val fileName = buildExportFileName(project, meta)
+                val mime = if (meta.format == SubtitleFormat.SRT) "application/x-subrip" else "text/plain"
+                withContext(Dispatchers.IO) {
+                    repository.writeFileToTreeUri(context, Uri.parse(treeUriStr), fileName, mime) { out ->
+                        when (meta.format) {
+                            SubtitleFormat.SRT -> SubtitleParser.writeSrt(out, list)
+                            SubtitleFormat.ASS, SubtitleFormat.SSA -> SubtitleParser.writeAss(out, list, meta, fallbackPlayResX, fallbackPlayResY)
+                        }
+                    }
+                }
+                val updated = project.copy(hasUnexportedChanges = false)
+                _currentProject.value = updated
+                withContext(Dispatchers.IO) {
+                    val idxList = repository.loadProjectsIndex().map {
+                        if (it.id == updated.id) updated else it
+                    }
+                    repository.saveProjectsIndex(idxList)
+                    _projects.value = idxList
+                }
+                _statusMessage.value = if (s.languageCode == "en") {
+                    "Saved $fileName to default folder"
+                } else {
+                    "$fileName varsayılan klasöre kaydedildi"
+                }
+            } catch (e: Exception) {
+                _statusMessage.value = "Export error: ${e.localizedMessage ?: "Write failed"}"
+            } finally {
+                _isBusy.value = false
+            }
+        }
+    }
+
+    fun exportSubtitle(context: Context, uri: Uri, targetFormat: SubtitleFormat, fallbackPlayResX: Int = 1920, fallbackPlayResY: Int = 1080) {
+        val repository = repo
+        viewModelScope.launch {
+            val list = _cues.value
+            if (list.isEmpty()) {
+                _statusMessage.value = "Dışa aktarılacak altyazı yok"
+                return@launch
+            }
+            _isBusy.value = true
+            try {
+                val meta = _metadata.value
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        when (targetFormat) {
+                            SubtitleFormat.SRT -> SubtitleParser.writeSrt(out, list)
+                            SubtitleFormat.ASS, SubtitleFormat.SSA -> SubtitleParser.writeAss(out, list, meta, fallbackPlayResX, fallbackPlayResY)
+                        }
+                    } ?: throw IllegalStateException("Dosya yazılamadı")
+                }
+                val cur = _currentProject.value
+                if (cur != null && repository != null) {
+                    val updated = cur.copy(hasUnexportedChanges = false)
+                    _currentProject.value = updated
+                    withContext(Dispatchers.IO) {
+                        val idxList = repository.loadProjectsIndex().map {
+                            if (it.id == updated.id) updated else it
+                        }
+                        repository.saveProjectsIndex(idxList)
+                        _projects.value = idxList
+                    }
+                }
+                _statusMessage.value = if (_settings.value.languageCode == "en") {
+                    "${list.size} lines saved as ${targetFormat.name}"
+                } else {
+                    "${list.size} satır ${targetFormat.name} olarak kaydedildi"
+                }
+            } catch (e: Exception) {
+                _statusMessage.value = "Dışa aktarma hatası: ${e.localizedMessage ?: "Yazma hatası"}"
+            } finally {
+                _isBusy.value = false
+            }
+        }
+    }
+
+    fun exportProjectBackup(context: Context, uri: Uri) {
+        val repository = repo ?: return
+        val project = _currentProject.value ?: return
+        viewModelScope.launch {
+            _isBusy.value = true
+            try {
+                val json = withContext(Dispatchers.IO) {
+                    repository.exportProjectBackupJson(project, _metadata.value, _cues.value)
+                }
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(json.toByteArray(Charsets.UTF_8))
+                    } ?: throw IllegalStateException("Yedek dosyası yazılamadı")
+                }
+                _statusMessage.value = "Proje yedeği dışa aktarıldı"
+            } catch (e: Exception) {
+                _statusMessage.value = "Yedekleme hatası: ${e.localizedMessage}"
+            } finally {
+                _isBusy.value = false
+            }
+        }
+    }
+
+    fun importProjectBackup(context: Context, uri: Uri) {
+        val repository = repo ?: return
+        viewModelScope.launch {
+            flushPendingSave()
+            _isBusy.value = true
+            try {
+                val raw = withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.readText()
+                        ?: throw IllegalStateException("Yedek okunamadı")
+                }
+                val (info, meta, parsed) = withContext(Dispatchers.IO) {
+                    repository.importProjectBackupJson(raw)
+                }
+                _projects.value = withContext(Dispatchers.IO) { repository.loadProjectsIndex() }
+                _currentProject.value = info
+                _metadata.value = meta
+                _cues.value = parsed
+                rebuildIntervalIndex(parsed)
+                _videoUri.value = info.videoUri.takeIf { it.isNotBlank() }?.let { Uri.parse(it) }
+                updatePlaybackPosition(info.lastPositionMs)
+                _statusMessage.value = "Yedek geri yüklendi: ${info.name} (${parsed.size} satır)"
+            } catch (e: Exception) {
+                _statusMessage.value = "Yedekten yükleme hatası: ${e.localizedMessage}"
+            } finally {
+                _isBusy.value = false
+            }
+        }
+    }
+
+    private fun queryFileName(context: Context, uri: Uri): String? {
+        context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+            val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            if (nameIdx >= 0 && cursor.moveToFirst()) {
+                return cursor.getString(nameIdx)
+            }
+        }
+        return uri.lastPathSegment?.substringAfterLast('/')
+    }
+}

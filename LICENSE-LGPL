@@ -1,0 +1,21 @@
+Third-Party Library License Notice — LibVLC (VideoLAN)
+
+SubLite dynamically links against the unmodified official Maven Central artifact:
+  org.videolan.android:libvlc-all:3.6.0
+
+License:
+  GNU Lesser General Public License, version 2.1 or later (LGPL-2.1-or-later)
+  Official license text: https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html
+
+Source Code:
+  https://code.videolan.org/videolan/vlc-android
+  https://code.videolan.org/videolan/vlc
+
+How LibVLC is Packaged & Loaded:
+  LibVLC native libraries (libvlc.so, libvlcjni.so, libc++_shared.so) are
+  packaged as separate shared libraries per ABI (arm64-v8a, armeabi-v7a) and
+  loaded dynamically at runtime via the official LibVLC Java bindings.
+  No GPL-only or non-free modifications are applied by SubLite.
+
+Users may inspect, modify, or replace the LibVLC shared libraries with their
+own compatible build in accordance with the terms of the LGPL v2.1+.
