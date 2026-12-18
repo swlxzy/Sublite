@@ -1,0 +1,743 @@
+package com.sublite.app.ui
+
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CenterFocusWeak
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.FastForward
+import androidx.compose.material.icons.filled.FastRewind
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.VideoFile
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.sublite.app.i18n.LocalStrings
+import com.sublite.app.model.AppSettings
+import com.sublite.app.model.SubtitleCue
+import com.sublite.app.model.SubtitleDocumentMetadata
+import com.sublite.app.model.TrackOption
+import com.sublite.app.parser.SubtitleParser
+import com.sublite.app.util.CpsCalculator
+import com.sublite.app.util.CpsLevel
+import org.videolan.libvlc.MediaPlayer
+import org.videolan.libvlc.util.VLCVideoLayout
+import kotlin.math.roundToInt
+
+@Composable
+fun VideoPreviewTab(
+    mediaPlayer: MediaPlayer,
+    videoUri: Uri?,
+    videoWidth: Int,
+    videoHeight: Int,
+    isPlaying: Boolean,
+    isBuffering: Boolean,
+    bufferPercent: Int,
+    durationMs: Long,
+    playerError: String?,
+    cues: List<SubtitleCue>,
+    metadata: SubtitleDocumentMetadata,
+    activeCueIndices: List<Int>,
+    currentPositionMs: Long,
+    settings: AppSettings,
+    audioTracks: List<TrackOption>,
+    selectedAudioTrackId: Int,
+    spuTracks: List<TrackOption>,
+    selectedSpuTrackId: Int,
+    audioDelayMs: Long,
+    subtitleDelayMs: Long,
+    onSelectAudioTrack: (Int) -> Unit,
+    onSelectSpuTrack: (Int) -> Unit,
+    onChangeAudioDelay: (Long) -> Unit,
+    onChangeSubtitleDelay: (Long) -> Unit,
+    onRefreshTracks: () -> Unit,
+    onVideoPicked: (Uri) -> Unit,
+    onTogglePlayPause: () -> Unit,
+    onSeekTo: (Long) -> Unit,
+    onRetryPlayback: () -> Unit,
+    onEditCue: (Int) -> Unit
+) {
+    val context = LocalContext.current
+    val strings = LocalStrings.current
+    val density = LocalDensity.current
+
+    val videoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            try {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            } catch (_: Exception) {
+            }
+            onVideoPicked(uri)
+        }
+    }
+
+    val activeCues = remember(activeCueIndices, cues) {
+        activeCueIndices.mapNotNull { idx -> cues.getOrNull(idx) }
+    }
+
+    var isScrubbing by remember { mutableStateOf(false) }
+    var scrubPosMs by remember { mutableLongStateOf(0L) }
+    var showTracksDialog by remember { mutableStateOf(false) }
+
+    // Fixed drawer height default = sized cleanly for 2 lines + handle + metadata bar
+    val defaultDrawerHeightPx = with(density) { 116.dp.toPx() }
+    val minDrawerHeightPx = with(density) { 86.dp.toPx() }
+
+    var drawerHeightPx by remember { mutableFloatStateOf(defaultDrawerHeightPx) }
+    var videoUserOffsetY by remember { mutableFloatStateOf(0f) }
+
+    // Effective position passed to ASS renderer respects independent subtitle delay
+    val effectiveSubtitlePosMs = currentPositionMs - subtitleDelayMs
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+    ) {
+        // Pure black stage containing the independently draggable video + fixed draggable subtitle drawer
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .background(Color.Black)
+        ) {
+            val stageWidthPx = with(density) { maxWidth.toPx() }
+            val stageHeightPx = with(density) { maxHeight.toPx() }
+
+            val maxDrawerHeightPx = (stageHeightPx * 0.68f).coerceAtLeast(defaultDrawerHeightPx)
+            val clampedDrawerHeightPx = drawerHeightPx.coerceIn(minDrawerHeightPx, maxDrawerHeightPx)
+
+            // Video aspect ratio (defaults to 16:9 until metadata/vout reports actual dimensions)
+            val videoAspect = if (videoWidth > 0 && videoHeight > 0) {
+                videoWidth.toFloat() / videoHeight.toFloat()
+            } else {
+                16f / 9f
+            }
+
+            // Fit video cleanly inside stage width & height
+            val rawVideoHeightPx = if (videoAspect > 0f) stageWidthPx / videoAspect else stageHeightPx
+            val videoBoxHeightPx = rawVideoHeightPx.coerceAtMost(stageHeightPx).coerceAtLeast(1f)
+            val defaultVideoTopPx = ((stageHeightPx - videoBoxHeightPx) / 2f).coerceAtLeast(0f)
+
+            val maxUserOffsetDown = (stageHeightPx - videoBoxHeightPx - defaultVideoTopPx).coerceAtLeast(0f)
+            val maxUserOffsetUp = -defaultVideoTopPx
+            val clampedUserOffsetY = videoUserOffsetY.coerceIn(maxUserOffsetUp, maxUserOffsetDown)
+
+            val baseVideoTopPx = defaultVideoTopPx + clampedUserOffsetY
+            val baseVideoBottomPx = baseVideoTopPx + videoBoxHeightPx
+            val drawerTopPx = stageHeightPx - clampedDrawerHeightPx
+
+            // Core requested physics:
+            // - Video stays centered (or at user's drag offset) while drawer is below it.
+            // - Once the drawer reaches the video's bottom edge and keeps moving up,
+            //   the video moves up ATTACHED to the drawer!
+            val effectiveVideoTopPx = if (drawerTopPx < baseVideoBottomPx) {
+                (drawerTopPx - videoBoxHeightPx).coerceAtLeast(0f)
+            } else {
+                baseVideoTopPx
+            }
+
+            // Subtle pure-black non-intrusive backdrop so dragging never exposes other UI colors
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black)
+            )
+
+            if (videoUri == null) {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(bottom = with(density) { (clampedDrawerHeightPx * 0.5f).toDp() }),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Movie,
+                        contentDescription = null,
+                        modifier = Modifier.size(56.dp),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = strings.pickVideoPrompt,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Color.White
+                    )
+                    Button(onClick = { videoPicker.launch(arrayOf("video/*", "*/*")) }) {
+                        Icon(Icons.Default.VideoFile, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(strings.pickVideo)
+                    }
+                }
+            } else {
+                // Independently vertically draggable video container + locked ASS overlay
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(with(density) { videoBoxHeightPx.toDp() })
+                        .offset { IntOffset(0, effectiveVideoTopPx.roundToInt()) }
+                        .background(Color.Black)
+                        .pointerInput(stageHeightPx, videoBoxHeightPx) {
+                            detectDragGestures { change, dragAmount ->
+                                change.consume()
+                                videoUserOffsetY = (videoUserOffsetY + dragAmount.y)
+                                    .coerceIn(maxUserOffsetUp, maxUserOffsetDown)
+                            }
+                        }
+                ) {
+                    AndroidView(
+                        modifier = Modifier.fillMaxSize(),
+                        factory = { ctx ->
+                            VLCVideoLayout(ctx).apply {
+                                keepScreenOn = true
+                                mediaPlayer.attachViews(this, null, false, false)
+                            }
+                        },
+                        onRelease = {
+                            mediaPlayer.detachViews()
+                        }
+                    )
+
+                    AssOverlayLayer(
+                        activeCues = activeCues,
+                        styles = metadata.styles,
+                        scriptInfo = metadata.scriptInfo,
+                        currentPositionMs = effectiveSubtitlePosMs,
+                        videoWidth = videoWidth,
+                        videoHeight = videoHeight
+                    )
+
+                    if (isBuffering) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .background(Color.Black.copy(alpha = 0.72f), RoundedCornerShape(12.dp))
+                                .padding(horizontal = 20.dp, vertical = 14.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                CircularProgressIndicator(modifier = Modifier.size(32.dp))
+                                Text(
+                                    text = "${strings.videoLoading} %$bufferPercent",
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                            }
+                        }
+                    }
+
+                    if (playerError != null) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .padding(16.dp)
+                                .background(Color(0xCC2B1215), RoundedCornerShape(12.dp))
+                                .padding(16.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.ErrorOutline,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error
+                                )
+                                Text(
+                                    text = playerError,
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                                FilledTonalButton(onClick = onRetryPlayback) {
+                                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(strings.retry)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Fixed, draggable subtitle drawer panel anchored at bottom of stage.
+            // Its height NEVER changes when subtitles appear/disappear.
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(with(density) { clampedDrawerHeightPx.toDp() })
+                    .align(Alignment.BottomCenter),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+                shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp),
+                tonalElevation = 4.dp
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    // Drag handle strip
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(24.dp)
+                            .pointerInput(maxDrawerHeightPx) {
+                                detectDragGestures { change, dragAmount ->
+                                    change.consume()
+                                    // Dragging up (negative delta.y) increases drawer height
+                                    drawerHeightPx = (drawerHeightPx - dragAmount.y)
+                                        .coerceIn(minDrawerHeightPx, maxDrawerHeightPx)
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(40.dp)
+                                .height(4.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
+                        )
+                    }
+
+                    // Active cue header + CPS + Edit button
+                    val firstIdx = activeCueIndices.firstOrNull()
+                    val activeCue = firstIdx?.let { cues.getOrNull(it) }
+                    val cpsMetrics = activeCue?.let {
+                        CpsCalculator.calculate(
+                            it.text,
+                            it.startMs,
+                            it.endMs,
+                            settings.cpsWarningThreshold,
+                            settings.cpsCriticalThreshold
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = when {
+                                    cues.isEmpty() -> strings.noSubtitle
+                                    firstIdx != null -> strings.activeLineBadge(firstIdx + 1, activeCueIndices.size)
+                                    else -> strings.totalLines(cues.size)
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (firstIdx != null) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (cpsMetrics != null) {
+                                val badgeColor = when (cpsMetrics.level) {
+                                    CpsLevel.NORMAL -> Color(0xFF4CAF50)
+                                    CpsLevel.WARNING -> Color(0xFFFFB300)
+                                    CpsLevel.CRITICAL, CpsLevel.INVALID -> Color(0xFFEF5350)
+                                }
+                                Text(
+                                    text = strings.cpsBadge(cpsMetrics.formattedCps()),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = badgeColor,
+                                    modifier = Modifier
+                                        .background(badgeColor.copy(alpha = 0.16f), RoundedCornerShape(4.dp))
+                                        .padding(horizontal = 5.dp, vertical = 1.dp)
+                                )
+                            }
+                        }
+
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (videoUserOffsetY != 0f || drawerHeightPx != defaultDrawerHeightPx) {
+                                IconButton(
+                                    onClick = {
+                                        videoUserOffsetY = 0f
+                                        drawerHeightPx = defaultDrawerHeightPx
+                                    },
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.CenterFocusWeak,
+                                        contentDescription = strings.resetLayout,
+                                        modifier = Modifier.size(16.dp),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            if (firstIdx != null) {
+                                IconButton(
+                                    onClick = { onEditCue(firstIdx) },
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Edit,
+                                        contentDescription = strings.editLine,
+                                        modifier = Modifier.size(17.dp),
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Fixed-height scrollable text body (2 lines visible by default, more if dragged open)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .padding(horizontal = 12.dp, vertical = 4.dp)
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        if (activeCue != null) {
+                            Text(
+                                text = activeCue.text.replace("\\N", "\n").replace("\\n", "\n"),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = if (clampedDrawerHeightPx <= defaultDrawerHeightPx + 12f) 2 else Int.MAX_VALUE,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        } else {
+                            Text(
+                                text = if (cues.isEmpty()) strings.noSubtitle else strings.noActiveSubtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Compact fixed transport controls bar below the stage
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 2.dp
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                if (videoUri != null && durationMs > 0L) {
+                    val displayedPos = if (isScrubbing) scrubPosMs else currentPositionMs
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = SubtitleParser.formatSrtTime(displayedPos).substringBefore(','),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Slider(
+                            value = displayedPos.coerceIn(0L, durationMs).toFloat(),
+                            onValueChange = { value ->
+                                isScrubbing = true
+                                scrubPosMs = value.toLong()
+                            },
+                            onValueChangeFinished = {
+                                isScrubbing = false
+                                onSeekTo(scrubPosMs)
+                            },
+                            valueRange = 0f..durationMs.toFloat(),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(28.dp)
+                        )
+                        Text(
+                            text = SubtitleParser.formatSrtTime(durationMs).substringBefore(','),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FilledIconButton(
+                        onClick = onTogglePlayPause,
+                        enabled = videoUri != null,
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                            contentDescription = if (isPlaying) strings.pause else strings.play
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = { onSeekTo((currentPositionMs - 5_000L).coerceAtLeast(0L)) },
+                        enabled = videoUri != null,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(36.dp)
+                    ) {
+                        Icon(Icons.Default.FastRewind, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(2.dp))
+                        Text("-5s", style = MaterialTheme.typography.labelMedium)
+                    }
+                    OutlinedButton(
+                        onClick = { onSeekTo(currentPositionMs + 5_000L) },
+                        enabled = videoUri != null,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(36.dp)
+                    ) {
+                        Text("+5s", style = MaterialTheme.typography.labelMedium)
+                        Spacer(Modifier.width(2.dp))
+                        Icon(Icons.Default.FastForward, contentDescription = null, modifier = Modifier.size(16.dp))
+                    }
+                    FilledTonalIconButton(
+                        onClick = {
+                            onRefreshTracks()
+                            showTracksDialog = true
+                        },
+                        enabled = videoUri != null,
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Icon(Icons.Default.Tune, contentDescription = strings.tracksAndSync)
+                    }
+                    FilledTonalButton(
+                        onClick = { videoPicker.launch(arrayOf("video/*", "*/*")) },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        modifier = Modifier.height(36.dp)
+                    ) {
+                        Icon(Icons.Default.VideoFile, contentDescription = null, modifier = Modifier.size(16.dp))
+                    }
+                }
+            }
+        }
+    }
+
+    if (showTracksDialog) {
+        TracksAndSyncDialog(
+            audioTracks = audioTracks,
+            selectedAudioTrackId = selectedAudioTrackId,
+            spuTracks = spuTracks,
+            selectedSpuTrackId = selectedSpuTrackId,
+            audioDelayMs = audioDelayMs,
+            subtitleDelayMs = subtitleDelayMs,
+            onSelectAudioTrack = onSelectAudioTrack,
+            onSelectSpuTrack = onSelectSpuTrack,
+            onChangeAudioDelay = onChangeAudioDelay,
+            onChangeSubtitleDelay = onChangeSubtitleDelay,
+            onDismiss = { showTracksDialog = false }
+        )
+    }
+}
+
+@Composable
+private fun TracksAndSyncDialog(
+    audioTracks: List<TrackOption>,
+    selectedAudioTrackId: Int,
+    spuTracks: List<TrackOption>,
+    selectedSpuTrackId: Int,
+    audioDelayMs: Long,
+    subtitleDelayMs: Long,
+    onSelectAudioTrack: (Int) -> Unit,
+    onSelectSpuTrack: (Int) -> Unit,
+    onChangeAudioDelay: (Long) -> Unit,
+    onChangeSubtitleDelay: (Long) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val strings = LocalStrings.current
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(strings.tracksAndSync) },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // Audio Track Selection
+                Text(
+                    text = strings.audioTracksTitle,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                if (audioTracks.isEmpty()) {
+                    Text(
+                        text = strings.noAudioTracks,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        for (track in audioTracks) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable { onSelectAudioTrack(track.id) }
+                                    .padding(vertical = 4.dp, horizontal = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                RadioButton(
+                                    selected = track.id == selectedAudioTrackId,
+                                    onClick = { onSelectAudioTrack(track.id) }
+                                )
+                                Text(
+                                    text = track.name,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Embedded Subtitle Track Selection
+                Text(
+                    text = strings.subtitleTracksTitle,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                if (spuTracks.isEmpty()) {
+                    Text(
+                        text = strings.noEmbeddedSubtitles,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        for (track in spuTracks) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable { onSelectSpuTrack(track.id) }
+                                    .padding(vertical = 4.dp, horizontal = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                RadioButton(
+                                    selected = track.id == selectedSpuTrackId,
+                                    onClick = { onSelectSpuTrack(track.id) }
+                                )
+                                Text(
+                                    text = if (track.id == -1) strings.off else track.name,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Independent Audio Sync
+                SyncOffsetControl(
+                    label = strings.audioSyncLabel,
+                    valueMs = audioDelayMs,
+                    onChange = onChangeAudioDelay
+                )
+
+                // Independent Subtitle Sync
+                SyncOffsetControl(
+                    label = strings.subtitleSyncLabel,
+                    valueMs = subtitleDelayMs,
+                    onChange = onChangeSubtitleDelay
+                )
+                Text(
+                    text = strings.syncNote,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = onDismiss) { Text(strings.close) }
+        }
+    )
+}
+
+@Composable
+private fun SyncOffsetControl(
+    label: String,
+    valueMs: Long,
+    onChange: (Long) -> Unit
+) {
+    val strings = LocalStrings.current
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(label, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+            Text(
+                text = if (valueMs > 0) "+${valueMs} ms" else "${valueMs} ms",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            for (step in listOf(-1000L, -250L, -50L, 50L, 250L, 1000L)) {
+                OutlinedButton(
+                    onClick = { onChange(valueMs + step) },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                    modifier = Modifier.height(32.dp)
+                ) {
+                    Text(if (step > 0) "+$step" else "$step", style = MaterialTheme.typography.labelSmall)
+                }
+            }
+            TextButton(
+                onClick = { onChange(0L) },
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                modifier = Modifier.height(32.dp)
+            ) {
+                Text(strings.reset, style = MaterialTheme.typography.labelSmall)
+            }
+        }
+    }
+}

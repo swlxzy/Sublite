@@ -1,0 +1,338 @@
+package com.sublite.app.data
+
+import android.content.Context
+import android.net.Uri
+import android.provider.DocumentsContract
+import com.sublite.app.model.AppSettings
+import com.sublite.app.model.ProjectInfo
+import com.sublite.app.model.SubtitleCue
+import com.sublite.app.model.SubtitleDocumentMetadata
+import com.sublite.app.model.SubtitleFormat
+import com.sublite.app.parser.SubtitleParser
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.OutputStream
+import java.util.UUID
+
+class ProjectRepository(context: Context) {
+
+    private val rootDir = File(context.filesDir, "sublite_projects").apply { mkdirs() }
+    private val indexFile = File(rootDir, "projects_index.json")
+    private val prefsFile = File(rootDir, "app_prefs.json")
+
+    private fun projectDir(projectId: String): File =
+        File(rootDir, projectId).apply { mkdirs() }
+
+    private fun workingFile(projectId: String): File =
+        File(projectDir(projectId), "working_copy.sub")
+
+    private fun prevBackupFile(projectId: String): File =
+        File(projectDir(projectId), "backup_prev.sub")
+
+    private fun originalFile(projectId: String): File =
+        File(projectDir(projectId), "original_backup.sub")
+
+    fun loadProjectsIndex(): List<ProjectInfo> {
+        if (!indexFile.exists()) return emptyList()
+        return try {
+            val arr = JSONArray(indexFile.readText(Charsets.UTF_8))
+            val list = ArrayList<ProjectInfo>(arr.length())
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                list.add(
+                    ProjectInfo(
+                        id = obj.getString("id"),
+                        name = obj.optString("name", "Proje"),
+                        sourceFileName = obj.optString("sourceFileName", "altyazi.srt"),
+                        format = runCatching {
+                            SubtitleFormat.valueOf(obj.optString("format", "SRT"))
+                        }.getOrDefault(SubtitleFormat.SRT),
+                        cueCount = obj.optInt("cueCount", 0),
+                        videoUri = obj.optString("videoUri", ""),
+                        lastPositionMs = obj.optLong("lastPositionMs", 0L),
+                        createdAt = obj.optLong("createdAt", System.currentTimeMillis()),
+                        updatedAt = obj.optLong("updatedAt", System.currentTimeMillis()),
+                        lastSavedAt = obj.optLong("lastSavedAt", 0L),
+                        hasUnexportedChanges = obj.optBoolean("hasUnexportedChanges", false)
+                    )
+                )
+            }
+            list.sortedByDescending { it.updatedAt }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun saveProjectsIndex(projects: List<ProjectInfo>) {
+        val arr = JSONArray()
+        for (p in projects) {
+            arr.put(
+                JSONObject().apply {
+                    put("id", p.id)
+                    put("name", p.name)
+                    put("sourceFileName", p.sourceFileName)
+                    put("format", p.format.name)
+                    put("cueCount", p.cueCount)
+                    put("videoUri", p.videoUri)
+                    put("lastPositionMs", p.lastPositionMs)
+                    put("createdAt", p.createdAt)
+                    put("updatedAt", p.updatedAt)
+                    put("lastSavedAt", p.lastSavedAt)
+                    put("hasUnexportedChanges", p.hasUnexportedChanges)
+                }
+            )
+        }
+        atomicWriteText(indexFile, arr.toString())
+    }
+
+    private fun readPrefsObject(): JSONObject {
+        if (!prefsFile.exists()) return JSONObject()
+        return try {
+            JSONObject(prefsFile.readText(Charsets.UTF_8))
+        } catch (_: Exception) {
+            JSONObject()
+        }
+    }
+
+    fun getLastActiveProjectId(): String? {
+        return readPrefsObject().optString("lastProjectId").ifBlank { null }
+    }
+
+    fun setLastActiveProjectId(projectId: String?) {
+        val obj = readPrefsObject().apply {
+            put("lastProjectId", projectId.orEmpty())
+        }
+        atomicWriteText(prefsFile, obj.toString())
+    }
+
+    fun loadSettings(): AppSettings {
+        val obj = readPrefsObject()
+        return AppSettings(
+            languageCode = obj.optString("languageCode", "tr").ifBlank { "tr" },
+            defaultExportTreeUri = obj.optString("defaultExportTreeUri", ""),
+            defaultExportFolderName = obj.optString("defaultExportFolderName", ""),
+            autoExportEnabled = obj.optBoolean("autoExportEnabled", false),
+            cpsWarningThreshold = obj.optDouble("cpsWarningThreshold", 17.0).toFloat().coerceIn(8f, 40f),
+            cpsCriticalThreshold = obj.optDouble("cpsCriticalThreshold", 21.0).toFloat().coerceIn(10f, 50f),
+            geminiApiKey = obj.optString("geminiApiKey", ""),
+            geminiModel = obj.optString("geminiModel", "gemini-2.5-flash").ifBlank { "gemini-2.5-flash" },
+            aiTargetLanguage = obj.optString("aiTargetLanguage", "Turkish").ifBlank { "Turkish" },
+            aiCustomPrompt = obj.optString("aiCustomPrompt", "")
+        )
+    }
+
+    fun saveSettings(settings: AppSettings) {
+        val obj = readPrefsObject().apply {
+            put("languageCode", settings.languageCode)
+            put("defaultExportTreeUri", settings.defaultExportTreeUri)
+            put("defaultExportFolderName", settings.defaultExportFolderName)
+            put("autoExportEnabled", settings.autoExportEnabled)
+            put("cpsWarningThreshold", settings.cpsWarningThreshold.toDouble())
+            put("cpsCriticalThreshold", settings.cpsCriticalThreshold.toDouble())
+            put("geminiApiKey", settings.geminiApiKey)
+            put("geminiModel", settings.geminiModel)
+            put("aiTargetLanguage", settings.aiTargetLanguage)
+            put("aiCustomPrompt", settings.aiCustomPrompt)
+        }
+        atomicWriteText(prefsFile, obj.toString())
+    }
+
+    /**
+     * Writes (or overwrites) a file inside a persisted SAF document tree directory.
+     */
+    fun writeFileToTreeUri(
+        context: Context,
+        treeUri: Uri,
+        fileName: String,
+        mimeType: String,
+        writer: (OutputStream) -> Unit
+    ): Uri {
+        val resolver = context.contentResolver
+        val treeDocId = DocumentsContract.getTreeDocumentId(treeUri)
+        val parentDocUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, treeDocId)
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, treeDocId)
+
+        var existingDocUri: Uri? = null
+        val projection = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME
+        )
+        resolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+            while (cursor.moveToNext()) {
+                val displayName = cursor.getString(1)
+                if (displayName.equals(fileName, ignoreCase = false)) {
+                    val docId = cursor.getString(0)
+                    existingDocUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
+                    break
+                }
+            }
+        }
+
+        val targetUri = existingDocUri ?: DocumentsContract.createDocument(
+            resolver,
+            parentDocUri,
+            mimeType,
+            fileName
+        ) ?: throw IllegalStateException("Could not create document in selected folder")
+
+        // Use "wt" (write+truncate) so overwriting shorter content leaves no stale bytes
+        val stream = resolver.openOutputStream(targetUri, "wt")
+            ?: resolver.openOutputStream(targetUri)
+            ?: throw IllegalStateException("Could not open output stream")
+        stream.use(writer)
+        return targetUri
+    }
+
+    fun createNewProject(name: String, format: SubtitleFormat): ProjectInfo {
+        val id = UUID.randomUUID().toString()
+        val now = System.currentTimeMillis()
+        val ext = when (format) {
+            SubtitleFormat.SRT -> "srt"
+            SubtitleFormat.ASS -> "ass"
+            SubtitleFormat.SSA -> "ssa"
+        }
+        val info = ProjectInfo(
+            id = id,
+            name = name.ifBlank { "Yeni Proje" },
+            sourceFileName = "${name.ifBlank { "yeni" }}.$ext",
+            format = format,
+            cueCount = 0,
+            createdAt = now,
+            updatedAt = now,
+            lastSavedAt = now
+        )
+        saveWorkingCopy(info, SubtitleDocumentMetadata(fileName = info.sourceFileName, format = format), emptyList())
+        val updatedList = loadProjectsIndex().toMutableList().apply { add(0, info) }
+        saveProjectsIndex(updatedList)
+        setLastActiveProjectId(id)
+        return info
+    }
+
+    fun saveOriginalCopy(projectId: String, rawBytes: ByteArray) {
+        val orig = originalFile(projectId)
+        val tmp = File(orig.parentFile, "${orig.name}.tmp")
+        tmp.writeBytes(rawBytes)
+        if (orig.exists()) orig.delete()
+        if (!tmp.renameTo(orig)) {
+            tmp.copyTo(orig, overwrite = true)
+            tmp.delete()
+        }
+    }
+
+    fun saveWorkingCopy(
+        project: ProjectInfo,
+        metadata: SubtitleDocumentMetadata,
+        cues: List<SubtitleCue>
+    ) {
+        val target = workingFile(project.id)
+        val prev = prevBackupFile(project.id)
+        val tmp = File(target.parentFile, "${target.name}.tmp")
+
+        tmp.outputStream().use { out ->
+            when (metadata.format) {
+                SubtitleFormat.SRT -> SubtitleParser.writeSrt(out, cues)
+                SubtitleFormat.ASS, SubtitleFormat.SSA -> SubtitleParser.writeAss(out, cues, metadata)
+            }
+        }
+
+        // Keep previous generation backup before rotating
+        if (target.exists() && target.length() > 0L) {
+            target.copyTo(prev, overwrite = true)
+            target.delete()
+        }
+        if (!tmp.renameTo(target)) {
+            tmp.copyTo(target, overwrite = true)
+            tmp.delete()
+        }
+    }
+
+    fun loadWorkingCopy(project: ProjectInfo): Pair<SubtitleDocumentMetadata, List<SubtitleCue>> {
+        val target = workingFile(project.id)
+        val fallback = prevBackupFile(project.id)
+        val fileToRead = when {
+            target.exists() && target.length() > 0L -> target
+            fallback.exists() && fallback.length() > 0L -> fallback
+            else -> return SubtitleDocumentMetadata(
+                fileName = project.sourceFileName,
+                format = project.format
+            ) to emptyList()
+        }
+        return fileToRead.inputStream().use { stream ->
+            SubtitleParser.parse(stream, project.sourceFileName)
+        }
+    }
+
+    fun deleteProject(projectId: String) {
+        projectDir(projectId).deleteRecursively()
+        val updated = loadProjectsIndex().filterNot { it.id == projectId }
+        saveProjectsIndex(updated)
+        if (getLastActiveProjectId() == projectId) {
+            setLastActiveProjectId(updated.firstOrNull()?.id)
+        }
+    }
+
+    fun exportProjectBackupJson(
+        project: ProjectInfo,
+        metadata: SubtitleDocumentMetadata,
+        cues: List<SubtitleCue>
+    ): String {
+        val subText = java.io.ByteArrayOutputStream().use { out ->
+            when (metadata.format) {
+                SubtitleFormat.SRT -> SubtitleParser.writeSrt(out, cues)
+                SubtitleFormat.ASS, SubtitleFormat.SSA -> SubtitleParser.writeAss(out, cues, metadata)
+            }
+            out.toString(Charsets.UTF_8.name())
+        }
+        return JSONObject().apply {
+            put("app", "SubLite")
+            put("version", 2)
+            put("name", project.name)
+            put("sourceFileName", project.sourceFileName)
+            put("format", project.format.name)
+            put("videoUri", project.videoUri)
+            put("lastPositionMs", project.lastPositionMs)
+            put("content", subText)
+        }.toString(2)
+    }
+
+    fun importProjectBackupJson(rawJson: String): Triple<ProjectInfo, SubtitleDocumentMetadata, List<SubtitleCue>> {
+        val obj = JSONObject(rawJson)
+        val name = obj.optString("name", "Yedek Proje")
+        val sourceFileName = obj.optString("sourceFileName", "yedek.ass")
+        val format = runCatching {
+            SubtitleFormat.valueOf(obj.optString("format", "ASS"))
+        }.getOrDefault(SubtitleFormat.ASS)
+        val content = obj.getString("content")
+        val (meta, cues) = SubtitleParser.parse(content.byteInputStream(Charsets.UTF_8), sourceFileName)
+        val now = System.currentTimeMillis()
+        val info = ProjectInfo(
+            id = UUID.randomUUID().toString(),
+            name = name,
+            sourceFileName = sourceFileName,
+            format = format,
+            cueCount = cues.size,
+            videoUri = obj.optString("videoUri", ""),
+            lastPositionMs = obj.optLong("lastPositionMs", 0L),
+            createdAt = now,
+            updatedAt = now,
+            lastSavedAt = now,
+            hasUnexportedChanges = true
+        )
+        saveWorkingCopy(info, meta, cues)
+        val list = loadProjectsIndex().toMutableList().apply { add(0, info) }
+        saveProjectsIndex(list)
+        setLastActiveProjectId(info.id)
+        return Triple(info, meta, cues)
+    }
+
+    private fun atomicWriteText(target: File, content: String) {
+        val tmp = File(target.parentFile, "${target.name}.tmp")
+        tmp.writeText(content, Charsets.UTF_8)
+        if (target.exists()) target.delete()
+        if (!tmp.renameTo(target)) {
+            tmp.copyTo(target, overwrite = true)
+            tmp.delete()
+        }
+    }
+}

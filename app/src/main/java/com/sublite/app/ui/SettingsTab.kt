@@ -1,0 +1,346 @@
+package com.sublite.app.ui
+
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
+import com.sublite.app.BuildConfig
+import com.sublite.app.i18n.AppLanguage
+import com.sublite.app.i18n.LocalStrings
+import com.sublite.app.model.AppSettings
+
+@Composable
+fun SettingsTab(
+    settings: AppSettings,
+    isBusy: Boolean,
+    onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit,
+    onSelectDefaultExportFolder: (Uri?) -> Unit,
+    onTestAiConnection: () -> Unit
+) {
+    val context = LocalContext.current
+    val strings = LocalStrings.current
+
+    val folderPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree()
+    ) { treeUri ->
+        if (treeUri != null) {
+            try {
+                val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                context.contentResolver.takePersistableUriPermission(treeUri, flags)
+            } catch (_: Exception) {
+            }
+            onSelectDefaultExportFolder(treeUri)
+        }
+    }
+
+    var apiKeyDraft by remember(settings.geminiApiKey) { mutableStateOf(settings.geminiApiKey) }
+    var modelDraft by remember(settings.geminiModel) { mutableStateOf(settings.geminiModel) }
+    var targetLangDraft by remember(settings.aiTargetLanguage) { mutableStateOf(settings.aiTargetLanguage) }
+    var customPromptDraft by remember(settings.aiCustomPrompt) { mutableStateOf(settings.aiCustomPrompt) }
+    var showApiKey by remember { mutableStateOf(false) }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Text(
+                text = strings.settingsHeader,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold
+            )
+        }
+
+        // Language Section
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Default.Language, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Text(strings.languageSectionTitle, style = MaterialTheme.typography.titleMedium)
+                    }
+                    Text(
+                        text = strings.languageSectionDesc,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (lang in AppLanguage.entries) {
+                            FilterChip(
+                                selected = settings.languageCode.equals(lang.code, ignoreCase = true),
+                                onClick = { onUpdateSettings { it.copy(languageCode = lang.code) } },
+                                label = { Text(lang.nativeName) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Default Export Folder & Auto-Export Section
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Default.FolderOpen, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Text(strings.exportFolderSectionTitle, style = MaterialTheme.typography.titleMedium)
+                    }
+                    Text(
+                        text = strings.exportFolderDesc,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = if (settings.defaultExportFolderName.isNotBlank()) {
+                            "${strings.selectedFolderLabel} ${settings.defaultExportFolderName}"
+                        } else {
+                            strings.noFolderSelected
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (settings.defaultExportTreeUri.isNotBlank()) {
+                            MaterialTheme.colorScheme.secondary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { folderPicker.launch(null) }) {
+                            Text(strings.chooseFolder)
+                        }
+                        if (settings.defaultExportTreeUri.isNotBlank()) {
+                            OutlinedButton(onClick = { onSelectDefaultExportFolder(null) }) {
+                                Text(strings.clearFolder)
+                            }
+                        }
+                    }
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(strings.autoExportLabel, style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                text = strings.autoExportDesc,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = settings.autoExportEnabled && settings.defaultExportTreeUri.isNotBlank(),
+                            enabled = settings.defaultExportTreeUri.isNotBlank(),
+                            onCheckedChange = { enabled ->
+                                onUpdateSettings { it.copy(autoExportEnabled = enabled) }
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
+        // CPS Thresholds Section
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Default.Speed, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Text(strings.cpsSectionTitle, style = MaterialTheme.typography.titleMedium)
+                    }
+                    Text(
+                        text = "${strings.cpsWarningLabel}: ${settings.cpsWarningThreshold.toInt()} CPS",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Slider(
+                        value = settings.cpsWarningThreshold,
+                        onValueChange = { v ->
+                            val newWarn = v.coerceIn(10f, settings.cpsCriticalThreshold - 1f)
+                            onUpdateSettings { it.copy(cpsWarningThreshold = newWarn) }
+                        },
+                        valueRange = 10f..30f
+                    )
+                    Text(
+                        text = "${strings.cpsCriticalLabel}: ${settings.cpsCriticalThreshold.toInt()} CPS",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Slider(
+                        value = settings.cpsCriticalThreshold,
+                        onValueChange = { v ->
+                            val newCrit = v.coerceIn(settings.cpsWarningThreshold + 1f, 40f)
+                            onUpdateSettings { it.copy(cpsCriticalThreshold = newCrit) }
+                        },
+                        valueRange = 12f..40f
+                    )
+                }
+            }
+        }
+
+        // Optional AI Translation (Gemini) Section
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Text(strings.aiSectionTitle, style = MaterialTheme.typography.titleMedium)
+                    }
+                    Text(
+                        text = strings.aiSectionDesc,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = apiKeyDraft,
+                        onValueChange = { apiKeyDraft = it },
+                        label = { Text(strings.geminiApiKeyLabel) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        visualTransformation = if (showApiKey) VisualTransformation.None else PasswordVisualTransformation(),
+                        trailingIcon = {
+                            IconButton(onClick = { showApiKey = !showApiKey }) {
+                                Icon(
+                                    imageVector = if (showApiKey) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                    contentDescription = null
+                                )
+                            }
+                        }
+                    )
+                    OutlinedTextField(
+                        value = modelDraft,
+                        onValueChange = { modelDraft = it },
+                        label = { Text(strings.geminiModelLabel) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = targetLangDraft,
+                        onValueChange = { targetLangDraft = it },
+                        label = { Text(strings.aiTargetLangLabel) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = customPromptDraft,
+                        onValueChange = { customPromptDraft = it },
+                        label = { Text(strings.aiCustomPromptLabel) },
+                        placeholder = { Text(strings.aiCustomPromptHint) },
+                        minLines = 3,
+                        maxLines = 5,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = {
+                                onUpdateSettings {
+                                    it.copy(
+                                        geminiApiKey = apiKeyDraft.trim(),
+                                        geminiModel = modelDraft.trim().ifEmpty { "gemini-2.5-flash" },
+                                        aiTargetLanguage = targetLangDraft.trim().ifEmpty { "Turkish" },
+                                        aiCustomPrompt = customPromptDraft.trim()
+                                    )
+                                }
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(strings.saveAiSettings)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                onUpdateSettings {
+                                    it.copy(
+                                        geminiApiKey = apiKeyDraft.trim(),
+                                        geminiModel = modelDraft.trim().ifEmpty { "gemini-2.5-flash" },
+                                        aiTargetLanguage = targetLangDraft.trim().ifEmpty { "Turkish" },
+                                        aiCustomPrompt = customPromptDraft.trim()
+                                    )
+                                }
+                                onTestAiConnection()
+                            },
+                            enabled = !isBusy && apiKeyDraft.isNotBlank()
+                        ) {
+                            Text(strings.testAiConnection)
+                        }
+                    }
+                }
+            }
+        }
+
+        // About Section
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(strings.aboutSectionTitle, style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        text = "SubLite — ${strings.versionLabel} ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}
