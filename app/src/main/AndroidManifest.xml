@@ -13,10 +13,39 @@
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"
+            android:launchMode="singleTask"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="application/x-subrip" />
+                <data android:mimeType="text/x-ssa" />
+                <data android:mimeType="text/x-ass" />
+                <data android:mimeType="application/x-ssa" />
+            </intent-filter>
+
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:host="*" />
+                <data android:mimeType="*/*" />
+                <data android:pathPattern=".*\\.srt" />
+                <data android:pathPattern=".*\\.ass" />
+                <data android:pathPattern=".*\\.ssa" />
+                <data android:pathPattern=".*\\.SRT" />
+                <data android:pathPattern=".*\\.ASS" />
+                <data android:pathPattern=".*\\.SSA" />
             </intent-filter>
         </activity>
     </application>

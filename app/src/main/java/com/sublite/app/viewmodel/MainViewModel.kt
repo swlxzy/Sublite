@@ -10,6 +10,7 @@ import com.sublite.app.ai.GeminiTranslator
 import com.sublite.app.data.ProjectRepository
 import com.sublite.app.model.AiTranslationProgress
 import com.sublite.app.model.AppSettings
+import com.sublite.app.model.AssStyle
 import com.sublite.app.model.DiagnosticFilter
 import com.sublite.app.model.ProjectInfo
 import com.sublite.app.model.SaveState
@@ -685,6 +686,127 @@ class MainViewModel : ViewModel() {
             "Lines sorted by start time"
         } else {
             "Satırlar başlangıç zamanına göre sıralandı"
+        }
+    }
+
+    fun moveCueTo(fromIndex: Int, targetLineNumber1Based: Int) {
+        val current = _cues.value
+        if (fromIndex !in current.indices) return
+        val toIndex = (targetLineNumber1Based - 1).coerceIn(0, current.lastIndex)
+        if (toIndex == fromIndex) return
+        pushUndo(UndoAction.BatchSnapshot("Move line", current))
+        val mutable = current.toMutableList()
+        val item = mutable.removeAt(fromIndex)
+        mutable.add(toIndex, item)
+        applyListUpdate(mutable)
+        _statusMessage.value = if (_settings.value.languageCode == "en") {
+            "Moved #${fromIndex + 1} → #${toIndex + 1}"
+        } else {
+            "#${fromIndex + 1} → #${toIndex + 1} sırasına taşındı"
+        }
+    }
+
+    fun formatCuesForClipboard(indices: Set<Int>): String {
+        val current = _cues.value
+        val selected = indices.filter { it in current.indices }.sorted().map { current[it] }
+        if (selected.isEmpty()) return ""
+        val isAss = _metadata.value.format != SubtitleFormat.SRT
+        return if (isAss) {
+            selected.joinToString("\n") { cue ->
+                val start = SubtitleParser.formatAssTime(cue.startMs)
+                val end = SubtitleParser.formatAssTime(cue.endMs)
+                "${cue.eventType}: ${cue.layer},$start,$end,${cue.style},${cue.name},${cue.marginL},${cue.marginR},${cue.marginV},${cue.effect},${cue.text}"
+            }
+        } else {
+            selected.mapIndexed { i, cue ->
+                val start = SubtitleParser.formatSrtTime(cue.startMs)
+                val end = SubtitleParser.formatSrtTime(cue.endMs)
+                "${i + 1}\n$start --> $end\n${cue.text}"
+            }.joinToString("\n\n")
+        }
+    }
+
+    fun pasteCuesFromText(rawText: String, insertAfterIndex: Int? = null): Int {
+        val trimmed = rawText.trim()
+        if (trimmed.isEmpty()) return 0
+        val looksAss = trimmed.contains("Dialogue:", ignoreCase = true) || trimmed.contains("Comment:", ignoreCase = true)
+        val looksSrt = trimmed.contains("-->")
+        val fakeName = if (looksAss) "paste.ass" else "paste.srt"
+        val parsedCues = runCatching {
+            val stream = if (looksAss && !trimmed.contains("[Events]", ignoreCase = true)) {
+                "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n$trimmed".byteInputStream(Charsets.UTF_8)
+            } else {
+                trimmed.byteInputStream(Charsets.UTF_8)
+            }
+            stream.use { SubtitleParser.parse(it, fakeName).second }
+        }.getOrDefault(emptyList())
+
+        val current = _cues.value
+        val nextIdStart = (current.maxOfOrNull { it.id } ?: 0L) + 1L
+        val toInsert = if (parsedCues.isNotEmpty() && (looksAss || looksSrt)) {
+            parsedCues.mapIndexed { idx, cue -> cue.copy(id = nextIdStart + idx, isModified = true) }
+        } else {
+            listOf(
+                SubtitleCue(
+                    id = nextIdStart,
+                    startMs = 0L,
+                    endMs = 2000L,
+                    text = trimmed.replace("\r", "").replace("\n", "\\N"),
+                    isModified = true
+                )
+            )
+        }
+        val insertPos = (insertAfterIndex?.plus(1) ?: current.size).coerceIn(0, current.size)
+        pushUndo(UndoAction.BatchSnapshot("Paste lines", current))
+        val mutable = current.toMutableList()
+        mutable.addAll(insertPos, toInsert)
+        applyListUpdate(mutable)
+        _statusMessage.value = if (_settings.value.languageCode == "en") {
+            "Pasted ${toInsert.size} line(s)"
+        } else {
+            "${toInsert.size} satır yapıştırıldı"
+        }
+        return toInsert.size
+    }
+
+    fun updateAssStyle(updated: AssStyle) {
+        val meta = _metadata.value
+        val newStyles = meta.styles.toMutableMap().apply {
+            put(updated.name, updated)
+        }
+        fun toAssColor(c: androidx.compose.ui.graphics.Color): String {
+            val a = (255 - (c.alpha * 255f).toInt().coerceIn(0, 255))
+            val r = (c.red * 255f).toInt().coerceIn(0, 255)
+            val g = (c.green * 255f).toInt().coerceIn(0, 255)
+            val b = (c.blue * 255f).toInt().coerceIn(0, 255)
+            return String.format("&H%02X%02X%02X%02X", a, b, g, r)
+        }
+        val boolInt = { b: Boolean -> if (b) "-1" else "0" }
+        val newStyleLine = "Style: ${updated.name},${updated.fontName},${updated.fontSize.toInt()},${toAssColor(updated.primaryColor)},${toAssColor(updated.secondaryColor)},${toAssColor(updated.outlineColor)},${toAssColor(updated.backColor)},${boolInt(updated.bold)},${boolInt(updated.italic)},${boolInt(updated.underline)},${boolInt(updated.strikeOut)},${updated.scaleX.toInt()},${updated.scaleY.toInt()},${updated.spacing},${updated.angle},${updated.borderStyle},${updated.outline},${updated.shadow},${updated.alignment},${updated.marginL},${updated.marginR},${updated.marginV},1"
+
+        var replaced = false
+        val newHeader = meta.assHeaderLines.map { line ->
+            if (line.startsWith("Style:", ignoreCase = true)) {
+                val styleName = line.substringAfter(":").substringBefore(",").trim()
+                if (styleName == updated.name) {
+                    replaced = true
+                    newStyleLine
+                } else {
+                    line
+                }
+            } else {
+                line
+            }
+        }.toMutableList()
+        if (!replaced && newHeader.isNotEmpty()) {
+            newHeader.add(newStyleLine)
+        }
+        _metadata.value = meta.copy(styles = newStyles, assHeaderLines = newHeader)
+        scheduleDebouncedAutosave(immediate = true)
+        _statusMessage.value = if (_settings.value.languageCode == "en") {
+            "Style updated: ${updated.name}"
+        } else {
+            "Stil güncellendi: ${updated.name}"
         }
     }
 

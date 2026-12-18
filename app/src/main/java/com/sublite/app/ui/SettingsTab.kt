@@ -10,7 +10,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Style
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
@@ -26,17 +29,29 @@ import com.sublite.app.BuildConfig
 import com.sublite.app.i18n.AppLanguage
 import com.sublite.app.i18n.LocalStrings
 import com.sublite.app.model.AppSettings
+import com.sublite.app.model.AssStyle
+import com.sublite.app.ui.theme.LocalCardBorder
+import com.sublite.app.ui.theme.resolveSubliteTheme
 
 @Composable
 fun SettingsTab(
     settings: AppSettings,
     isBusy: Boolean,
+    assStyles: Map<String, AssStyle> = emptyMap(),
+    onUpdateAssStyle: (AssStyle) -> Unit = {},
     onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit,
     onSelectDefaultExportFolder: (Uri?) -> Unit,
     onTestAiConnection: () -> Unit
 ) {
     val context = LocalContext.current
     val strings = LocalStrings.current
+    val cardBorder = LocalCardBorder.current
+    val activeTheme = remember(settings.themeId, settings.customThemesJson) {
+        resolveSubliteTheme(settings.themeId, settings.customThemesJson)
+    }
+    var showThemePicker by remember { mutableStateOf(false) }
+    var showAssStyles by remember { mutableStateOf(false) }
+    var borderHexDraft by remember(settings.cardBorderColorHex) { mutableStateOf(settings.cardBorderColorHex) }
 
     val folderPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
@@ -75,7 +90,8 @@ fun SettingsTab(
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = cardBorder
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
@@ -110,7 +126,8 @@ fun SettingsTab(
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = cardBorder
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
@@ -181,7 +198,8 @@ fun SettingsTab(
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = cardBorder
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
@@ -259,7 +277,8 @@ fun SettingsTab(
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = cardBorder
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
@@ -356,15 +375,107 @@ fun SettingsTab(
             }
         }
 
-        // About Section
+        // Theme & Appearance Section
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = cardBorder
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Default.Palette, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Text(strings.themeSectionTitle, style = MaterialTheme.typography.titleMedium)
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(activeTheme.name, style = MaterialTheme.typography.bodyMedium)
+                        FilledTonalButton(onClick = { showThemePicker = true }) {
+                            Text(strings.selectThemeLabel)
+                        }
+                    }
+                    Text(
+                        text = "${strings.cardBorderWidthLabel}: ${String.format("%.1f", settings.cardBorderWidthDp)} dp",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Slider(
+                        value = settings.cardBorderWidthDp,
+                        onValueChange = { v ->
+                            onUpdateSettings { it.copy(cardBorderWidthDp = v.coerceIn(0f, 4f)) }
+                        },
+                        valueRange = 0f..4f
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = borderHexDraft,
+                            onValueChange = { borderHexDraft = it },
+                            label = { Text(strings.cardBorderColorLabel) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            onClick = {
+                                onUpdateSettings { it.copy(cardBorderColorHex = borderHexDraft.trim()) }
+                            }
+                        ) { Text(strings.apply) }
+                    }
+                }
+            }
+        }
+
+        // ASS Styles Section (kept out of SubtitleEditorTab to keep it clean)
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = cardBorder
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Default.Style, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Text(strings.assStylesTitle, style = MaterialTheme.typography.titleMedium)
+                    }
+                    Text(
+                        text = strings.assStylesDesc,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedButton(onClick = { showAssStyles = true }) {
+                        Text("${strings.openAssStyles} (${assStyles.size})")
+                    }
+                }
+            }
+        }
+
+        // About & GitHub Section
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = cardBorder
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(strings.aboutSectionTitle, style = MaterialTheme.typography.titleMedium)
                     Text(
@@ -372,8 +483,51 @@ fun SettingsTab(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/swlxzy/Sublite"))
+                                context.startActivity(intent)
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Default.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(strings.githubRepoLabel, style = MaterialTheme.typography.labelSmall)
+                        }
+                        FilledTonalButton(
+                            onClick = {
+                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/swlxzy/Sublite/releases"))
+                                context.startActivity(intent)
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(strings.checkUpdatesLabel, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
                 }
             }
         }
+    }
+
+    if (showThemePicker) {
+        ThemePickerDialog(
+            selectedThemeId = settings.themeId,
+            customThemesJson = settings.customThemesJson,
+            onSelectTheme = { id -> onUpdateSettings { it.copy(themeId = id) } },
+            onUpdateCustomThemesJson = { json -> onUpdateSettings { it.copy(customThemesJson = json) } },
+            onDismiss = { showThemePicker = false }
+        )
+    }
+
+    if (showAssStyles) {
+        AssStylesDialog(
+            styles = assStyles,
+            onUpdateStyle = onUpdateAssStyle,
+            onDismiss = { showAssStyles = false }
+        )
     }
 }

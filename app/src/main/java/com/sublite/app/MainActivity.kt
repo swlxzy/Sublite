@@ -1,5 +1,9 @@
 package com.sublite.app
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
@@ -8,9 +12,26 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CompareArrows
 import androidx.compose.material.icons.filled.ImportExport
@@ -34,7 +55,9 @@ import com.sublite.app.ui.SettingsTab
 import com.sublite.app.ui.SubtitleCompareTab
 import com.sublite.app.ui.SubtitleEditorTab
 import com.sublite.app.ui.VideoPreviewTab
+import com.sublite.app.ui.theme.LocalCardBorder
 import com.sublite.app.ui.theme.SubLiteTheme
+import com.sublite.app.ui.theme.resolveSubliteTheme
 import com.sublite.app.viewmodel.MainViewModel
 import org.videolan.libvlc.LibVLC
 import org.videolan.libvlc.Media
@@ -43,17 +66,43 @@ import org.videolan.libvlc.MediaPlayer
 class MainActivity : ComponentActivity() {
 
     private val viewModel: MainViewModel by viewModels()
+    private val pendingExternalUri = MutableStateFlow<Uri?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        handleIncomingIntent(intent)
         setContent {
-            SubLiteTheme {
+            val settings by viewModel.settings.collectAsState()
+            val themeDef = remember(settings.themeId, settings.customThemesJson) {
+                resolveSubliteTheme(settings.themeId, settings.customThemesJson)
+            }
+            SubLiteTheme(
+                themeDef = themeDef,
+                borderWidthDp = settings.cardBorderWidthDp,
+                borderColorHex = settings.cardBorderColorHex
+            ) {
                 SubLiteApp(
                     viewModel = viewModel,
+                    pendingExternalUri = pendingExternalUri,
+                    onConsumeExternalUri = { pendingExternalUri.value = null },
                     onExitApp = { finish() }
                 )
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncomingIntent(intent)
+    }
+
+    private fun handleIncomingIntent(intent: Intent?) {
+        if (intent?.action == Intent.ACTION_VIEW) {
+            val uri = intent.data ?: return
+            pendingExternalUri.value = uri
+            intent.data = null
         }
     }
 }
@@ -61,6 +110,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun SubLiteApp(
     viewModel: MainViewModel,
+    pendingExternalUri: StateFlow<Uri?>,
+    onConsumeExternalUri: () -> Unit,
     onExitApp: () -> Unit
 ) {
     val context = LocalContext.current
@@ -143,13 +194,16 @@ private fun SubLiteApp(
     val canRedo by viewModel.canRedo.collectAsState()
     val statusMessage by viewModel.statusMessage.collectAsState()
     val aiProgress by viewModel.aiProgress.collectAsState()
+    val incomingUri by pendingExternalUri.collectAsState()
 
-    val snackbarHostState = remember { SnackbarHostState() }
+    var activeToast by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(statusMessage) {
         val msg = statusMessage ?: return@LaunchedEffect
-        snackbarHostState.showSnackbar(msg)
+        activeToast = msg
         viewModel.clearStatus()
+        delay(2200L)
+        if (activeToast == msg) activeToast = null
     }
 
     // Prevent accidental exit during pending save or unexported edits
@@ -243,6 +297,13 @@ private fun SubLiteApp(
         }
     }
 
+    LaunchedEffect(incomingUri) {
+        val extUri = incomingUri ?: return@LaunchedEffect
+        viewModel.importSubtitleAsNewProject(context, extUri)
+        selectedTab = 1
+        onConsumeExternalUri()
+    }
+
     LaunchedEffect(videoUri) {
         val uri = videoUri ?: return@LaunchedEffect
         if (loadedVideoUri != uri) {
@@ -308,7 +369,6 @@ private fun SubLiteApp(
 
     CompositionLocalProvider(LocalStrings provides strings) {
         Scaffold(
-            snackbarHost = { SnackbarHost(snackbarHostState) },
             bottomBar = {
                 NavigationBar {
                     NavigationBarItem(
@@ -439,6 +499,25 @@ private fun SubLiteApp(
                         onShiftTimes = viewModel::shiftTimes,
                         onFindAndReplace = viewModel::findAndReplace,
                         onSortByTime = viewModel::sortCuesByStartTime,
+                        onCopyLines = { indices ->
+                            val text = viewModel.formatCuesForClipboard(indices)
+                            if (text.isNotEmpty()) {
+                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                cm.setPrimaryClip(ClipData.newPlainText("SubLite Subtitles", text))
+                                activeToast = if (settings.languageCode == "en") {
+                                    "Copied ${indices.size} line(s)"
+                                } else {
+                                    "${indices.size} satır panoya kopyalandı"
+                                }
+                            }
+                        },
+                        onPasteLines = { afterIdx ->
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            val clipText = cm.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+                            if (clipText.isNotBlank()) {
+                                viewModel.pasteCuesFromText(clipText, afterIdx)
+                            }
+                        },
                         onToggleCpsEnabled = {
                             viewModel.updateSettings { it.copy(cpsEnabled = !it.cpsEnabled) }
                         },
@@ -480,6 +559,8 @@ private fun SubLiteApp(
                     4 -> SettingsTab(
                         settings = settings,
                         isBusy = isBusy,
+                        assStyles = metadata.styles,
+                        onUpdateAssStyle = viewModel::updateAssStyle,
                         onUpdateSettings = viewModel::updateSettings,
                         onSelectDefaultExportFolder = { treeUri ->
                             viewModel.setDefaultExportFolder(context, treeUri)
@@ -514,11 +595,59 @@ private fun SubLiteApp(
                 onAiTranslateSingle = { text, onResult, onError ->
                     viewModel.translateSingleTextWithAi(text, onResult, onError)
                 },
+                onCopyLine = {
+                    val text = viewModel.formatCuesForClipboard(setOf(editIdx))
+                    if (text.isNotEmpty()) {
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        cm.setPrimaryClip(ClipData.newPlainText("SubLite Subtitle", text))
+                        activeToast = if (settings.languageCode == "en") "Line copied" else "Satır panoya kopyalandı"
+                    }
+                },
+                onMoveToLine = { targetLine1Based ->
+                    viewModel.moveCueTo(editIdx, targetLine1Based)
+                    editingIndex = null
+                },
                 onJumpToVideo = { ms ->
                     applySeek(ms)
                     selectedTab = 0
                 }
             )
+        }
+
+        // Sleek, non-blocking top floating notification capsule (swipe up to dismiss)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .padding(top = 8.dp, start = 16.dp, end = 16.dp),
+            contentAlignment = Alignment.TopCenter
+        ) {
+            AnimatedVisibility(
+                visible = activeToast != null,
+                enter = slideInVertically { -it } + fadeIn(),
+                exit = slideOutVertically { -it } + fadeOut()
+            ) {
+                val msg = activeToast.orEmpty()
+                val border = LocalCardBorder.current
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.96f),
+                    shadowElevation = 6.dp,
+                    border = border,
+                    modifier = Modifier.pointerInput(Unit) {
+                        detectVerticalDragGestures { _, dragAmount ->
+                            if (dragAmount < -6f) activeToast = null
+                        }
+                    }
+                ) {
+                    Text(
+                        text = msg,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp)
+                    )
+                }
+            }
         }
 
         if (showExitConfirm) {

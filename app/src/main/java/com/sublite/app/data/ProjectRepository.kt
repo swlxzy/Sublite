@@ -128,6 +128,10 @@ class ProjectRepository(context: Context) {
             cpsWarningThreshold = obj.optDouble("cpsWarningThreshold", 17.0).toFloat().coerceIn(5f, 40f),
             cpsCriticalThreshold = obj.optDouble("cpsCriticalThreshold", 21.0).toFloat().coerceIn(6f, 60f),
             drawerHandleOpacity = obj.optDouble("drawerHandleOpacity", 0.85).toFloat().coerceIn(0.25f, 1.0f),
+            themeId = obj.optString("themeId", "slate_dark").ifBlank { "slate_dark" },
+            cardBorderWidthDp = obj.optDouble("cardBorderWidthDp", 1.0).toFloat().coerceIn(0f, 4f),
+            cardBorderColorHex = obj.optString("cardBorderColorHex", ""),
+            customThemesJson = obj.optString("customThemesJson", "[]").ifBlank { "[]" },
             geminiApiKey = obj.optString("geminiApiKey", ""),
             geminiModel = obj.optString("geminiModel", "gemini-3.5-flash-lite").ifBlank { "gemini-3.5-flash-lite" },
             aiTargetLanguage = obj.optString("aiTargetLanguage", "Turkish").ifBlank { "Turkish" },
@@ -145,6 +149,10 @@ class ProjectRepository(context: Context) {
             put("cpsWarningThreshold", settings.cpsWarningThreshold.toDouble())
             put("cpsCriticalThreshold", settings.cpsCriticalThreshold.toDouble())
             put("drawerHandleOpacity", settings.drawerHandleOpacity.toDouble())
+            put("themeId", settings.themeId)
+            put("cardBorderWidthDp", settings.cardBorderWidthDp.toDouble())
+            put("cardBorderColorHex", settings.cardBorderColorHex)
+            put("customThemesJson", settings.customThemesJson)
             put("geminiApiKey", settings.geminiApiKey)
             put("geminiModel", settings.geminiModel)
             put("aiTargetLanguage", settings.aiTargetLanguage)

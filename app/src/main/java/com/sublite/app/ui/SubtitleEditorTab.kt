@@ -20,6 +20,8 @@ import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FindReplace
 import androidx.compose.material.icons.filled.FormatListNumbered
@@ -75,6 +77,8 @@ fun SubtitleEditorTab(
     onShiftTimes: (Set<Int>?, Long) -> Unit,
     onFindAndReplace: (String, String, Boolean, Boolean) -> Unit,
     onSortByTime: () -> Unit,
+    onCopyLines: (Set<Int>) -> Unit = {},
+    onPasteLines: (Int?) -> Unit = {},
     onToggleCpsEnabled: () -> Unit,
     onAnalyzeTiming: (Boolean) -> TimingAnalysisReport,
     onApplyTimingReport: (TimingAnalysisReport) -> Unit,
@@ -171,6 +175,11 @@ fun SubtitleEditorTab(
                 leadingIcon = { Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp)) }
             )
             AssistChip(
+                onClick = { onPasteLines(activeCueIndices.lastOrNull()) },
+                label = { Text(strings.pasteLines) },
+                leadingIcon = { Icon(Icons.Default.ContentPaste, contentDescription = null, modifier = Modifier.size(16.dp)) }
+            )
+            AssistChip(
                 onClick = { showShiftDialog = true },
                 enabled = cues.isNotEmpty(),
                 label = { Text(strings.shiftTime) },
@@ -251,6 +260,9 @@ fun SubtitleEditorTab(
                             Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(2.dp))
                             Text("AI")
+                        }
+                        IconButton(onClick = { onCopyLines(selectedIndices) }) {
+                            Icon(Icons.Default.ContentCopy, contentDescription = strings.copyLines, modifier = Modifier.size(18.dp))
                         }
                         TextButton(onClick = { showShiftDialog = true }) { Text(strings.shiftShort) }
                         TextButton(
@@ -763,6 +775,8 @@ fun EditCueDialog(
     onDelete: () -> Unit,
     onNavigateNeighbor: (Int) -> Unit,
     onAiTranslateSingle: (String, (String) -> Unit, (String) -> Unit) -> Unit,
+    onCopyLine: () -> Unit = {},
+    onMoveToLine: (Int) -> Unit = {},
     onJumpToVideo: (Long) -> Unit
 ) {
     val strings = LocalStrings.current
@@ -781,6 +795,7 @@ fun EditCueDialog(
     var timeError by remember(cue.id) { mutableStateOf(false) }
     var aiError by remember(cue.id) { mutableStateOf<String?>(null) }
     var aiLoading by remember(cue.id) { mutableStateOf(false) }
+    var moveTargetText by remember(cue.id) { mutableStateOf(lineNumber.toString()) }
 
     val parsedStart = SubtitleParser.parseFlexibleTime(startText) ?: cue.startMs
     val parsedEnd = SubtitleParser.parseFlexibleTime(endText) ?: cue.endMs
@@ -925,6 +940,32 @@ fun EditCueDialog(
                             style = MaterialTheme.typography.labelSmall,
                             color = Color(0xFFFFB300)
                         )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = moveTargetText,
+                        onValueChange = { moveTargetText = it.filter { ch -> ch.isDigit() } },
+                        label = { Text(strings.moveToLineLabel) },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    FilledTonalButton(
+                        onClick = {
+                            val target = moveTargetText.toIntOrNull()
+                            if (target != null && target >= 1) onMoveToLine(target)
+                        },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        modifier = Modifier.height(36.dp)
+                    ) {
+                        Text(strings.moveButton, style = MaterialTheme.typography.labelSmall)
+                    }
+                    IconButton(onClick = onCopyLine) {
+                        Icon(Icons.Default.ContentCopy, contentDescription = strings.copyLines, modifier = Modifier.size(18.dp))
                     }
                 }
                 if (timeError) {
