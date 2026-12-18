@@ -19,6 +19,9 @@ import com.sublite.app.model.SubtitleFormat
 import com.sublite.app.parser.SubtitleParser
 import com.sublite.app.util.CpsCalculator
 import com.sublite.app.util.CpsLevel
+import com.sublite.app.util.TimingAnalysisReport
+import com.sublite.app.util.TimingAnalyzer
+import com.sublite.app.util.TimingOptimizerConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -634,6 +637,29 @@ class MainViewModel : ViewModel() {
             "Replaced in $replacedCount lines"
         } else {
             "$replacedCount satırda değiştirildi"
+        }
+    }
+
+    fun analyzeTiming(skipPositionedAssLines: Boolean): TimingAnalysisReport {
+        val s = _settings.value
+        val cfg = TimingOptimizerConfig(
+            warningCps = s.cpsWarningThreshold,
+            criticalCps = s.cpsCriticalThreshold,
+            targetMaxCps = (s.cpsWarningThreshold - 0.5f).coerceAtLeast(10f),
+            skipPositionedAssLines = skipPositionedAssLines
+        )
+        return TimingAnalyzer.analyzeAndPlan(_cues.value, cfg)
+    }
+
+    fun applyTimingReport(report: TimingAnalysisReport) {
+        if (report.fixableCount <= 0) return
+        val current = _cues.value
+        pushUndo(UndoAction.BatchSnapshot("Timing/CPS optimize", current))
+        applyListUpdate(report.proposedCues)
+        _statusMessage.value = if (_settings.value.languageCode == "en") {
+            "Applied ${report.fixableCount} timing fixes (Undo available)"
+        } else {
+            "${report.fixableCount} zaman düzeltmesi uygulandı (Geri Al kullanılabilir)"
         }
     }
 

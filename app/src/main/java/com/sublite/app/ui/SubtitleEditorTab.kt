@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.FindReplace
 import androidx.compose.material.icons.filled.FormatListNumbered
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
@@ -45,6 +46,7 @@ import com.sublite.app.model.SubtitleFormat
 import com.sublite.app.parser.SubtitleParser
 import com.sublite.app.util.CpsCalculator
 import com.sublite.app.util.CpsLevel
+import com.sublite.app.util.TimingAnalysisReport
 import kotlinx.coroutines.launch
 
 @Composable
@@ -73,6 +75,9 @@ fun SubtitleEditorTab(
     onShiftTimes: (Set<Int>?, Long) -> Unit,
     onFindAndReplace: (String, String, Boolean, Boolean) -> Unit,
     onSortByTime: () -> Unit,
+    onToggleCpsEnabled: () -> Unit,
+    onAnalyzeTiming: (Boolean) -> TimingAnalysisReport,
+    onApplyTimingReport: (TimingAnalysisReport) -> Unit,
     onAiTranslateBatch: (Set<Int>?) -> Unit,
     onCancelAiTranslation: () -> Unit,
     onJumpToVideoTime: (Long) -> Unit
@@ -85,6 +90,9 @@ fun SubtitleEditorTab(
     var showReplaceDialog by remember { mutableStateOf(false) }
     var showShiftDialog by remember { mutableStateOf(false) }
     var showAddDialog by remember { mutableStateOf(false) }
+    var showTimingDialog by remember { mutableStateOf(false) }
+    var timingSkipSigns by remember { mutableStateOf(true) }
+    var timingReport by remember { mutableStateOf<TimingAnalysisReport?>(null) }
     var selectedIndices by remember { mutableStateOf<Set<Int>>(emptySet()) }
 
     val activeSet = remember(activeCueIndices) { activeCueIndices.toSet() }
@@ -173,6 +181,21 @@ fun SubtitleEditorTab(
                 enabled = cues.size > 1,
                 label = { Text(strings.sort) },
                 leadingIcon = { Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = null, modifier = Modifier.size(16.dp)) }
+            )
+            FilterChip(
+                selected = settings.cpsEnabled,
+                onClick = onToggleCpsEnabled,
+                label = { Text("CPS") },
+                leadingIcon = { Icon(Icons.Default.Speed, contentDescription = null, modifier = Modifier.size(16.dp)) }
+            )
+            AssistChip(
+                onClick = {
+                    timingReport = onAnalyzeTiming(timingSkipSigns)
+                    showTimingDialog = true
+                },
+                enabled = cues.isNotEmpty(),
+                label = { Text(strings.timingAnalyzer) },
+                leadingIcon = { Icon(Icons.Default.Schedule, contentDescription = null, modifier = Modifier.size(16.dp)) }
             )
             AssistChip(
                 onClick = { onAiTranslateBatch(selectedIndices.ifEmpty { null }) },
@@ -361,6 +384,118 @@ fun SubtitleEditorTab(
         )
     }
 
+    if (showTimingDialog) {
+        val rep = timingReport
+        AlertDialog(
+            onDismissRequest = { showTimingDialog = false },
+            title = { Text(strings.timingAnalyzerTitle) },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 380.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = strings.skipSignsLabel,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Switch(
+                            checked = timingSkipSigns,
+                            onCheckedChange = { checked ->
+                                timingSkipSigns = checked
+                                timingReport = onAnalyzeTiming(checked)
+                            }
+                        )
+                    }
+                    if (rep == null || rep.items.isEmpty()) {
+                        Text(
+                            text = strings.timingNoIssues,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                    } else {
+                        Text(
+                            text = listOf(
+                                strings.timingSummaryOverlap(rep.overlapCount),
+                                strings.timingSummaryTooLong(rep.tooLongCount),
+                                strings.timingSummaryHighCps(rep.highCpsCount)
+                            ).joinToString(" • "),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        if (rep.unresolvedCount > 0) {
+                            Text(
+                                text = strings.timingSummaryUnresolved(rep.unresolvedCount),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFFFFB300)
+                            )
+                        }
+                        if (rep.skippedSignCount > 0) {
+                            Text(
+                                text = strings.timingSummarySkippedSigns(rep.skippedSignCount),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        HorizontalDivider()
+                        rep.items.take(40).forEach { item ->
+                            val statusColor = if (item.isResolved) Color(0xFF4CAF50) else Color(0xFFFFB300)
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(statusColor.copy(alpha = 0.08f), RoundedCornerShape(6.dp))
+                                    .padding(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = "#${item.lineNumber} • ${item.issues.joinToString(", ") { it.name }}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = statusColor
+                                )
+                                Text(
+                                    text = "${SubtitleParser.formatSrtTime(item.oldStartMs)}→${SubtitleParser.formatSrtTime(item.oldEndMs)}  ⇒  ${SubtitleParser.formatSrtTime(item.newStartMs)}→${SubtitleParser.formatSrtTime(item.newEndMs)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                if (item.textPreview.isNotBlank()) {
+                                    Text(
+                                        text = item.textPreview,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                if (rep != null && rep.fixableCount > 0) {
+                    Button(
+                        onClick = {
+                            onApplyTimingReport(rep)
+                            showTimingDialog = false
+                        }
+                    ) { Text(strings.applyFixes(rep.fixableCount)) }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showTimingDialog = false }) { Text(strings.close) }
+            }
+        )
+    }
+
     if (showJumpDialog) {
         var lineInput by remember { mutableStateOf("") }
         AlertDialog(
@@ -511,8 +646,8 @@ private fun SubtitleCueRow(
         CpsLevel.WARNING -> Color(0xFFFFB300)
         CpsLevel.CRITICAL, CpsLevel.INVALID -> Color(0xFFEF5350)
     }
-    val isCpsProblem = cue.isDialogue && (cps.level == CpsLevel.CRITICAL || cps.level == CpsLevel.INVALID)
-    val isCpsWarning = cue.isDialogue && cps.level == CpsLevel.WARNING
+    val isCpsProblem = settings.cpsEnabled && cue.isDialogue && (cps.level == CpsLevel.CRITICAL || cps.level == CpsLevel.INVALID)
+    val isCpsWarning = settings.cpsEnabled && cue.isDialogue && cps.level == CpsLevel.WARNING
     val unsupportedTags = remember(cue.text) { CpsCalculator.findUnsupportedAssTags(cue.text) }
 
     Card(
@@ -583,7 +718,7 @@ private fun SubtitleCueRow(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    if (cue.isDialogue) {
+                    if (settings.cpsEnabled && cue.isDialogue) {
                         Text(
                             text = strings.cpsBadge(cps.formattedCps()),
                             style = MaterialTheme.typography.labelSmall,

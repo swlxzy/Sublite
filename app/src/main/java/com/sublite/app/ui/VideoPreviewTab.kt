@@ -336,7 +336,7 @@ fun VideoPreviewTab(
                     // Active cue header + CPS + Edit button
                     val firstIdx = activeCueIndices.firstOrNull()
                     val activeCue = firstIdx?.let { cues.getOrNull(it) }
-                    val cpsMetrics = activeCue?.let {
+                    val cpsMetrics = if (settings.cpsEnabled) activeCue?.let {
                         CpsCalculator.calculate(
                             it.text,
                             it.startMs,
@@ -344,7 +344,7 @@ fun VideoPreviewTab(
                             settings.cpsWarningThreshold,
                             settings.cpsCriticalThreshold
                         )
-                    }
+                    } else null
 
                     Row(
                         modifier = Modifier

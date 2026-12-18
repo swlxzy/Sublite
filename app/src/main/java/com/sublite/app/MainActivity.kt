@@ -417,6 +417,11 @@ private fun SubLiteApp(
                         onShiftTimes = viewModel::shiftTimes,
                         onFindAndReplace = viewModel::findAndReplace,
                         onSortByTime = viewModel::sortCuesByStartTime,
+                        onToggleCpsEnabled = {
+                            viewModel.updateSettings { it.copy(cpsEnabled = !it.cpsEnabled) }
+                        },
+                        onAnalyzeTiming = { skipSigns -> viewModel.analyzeTiming(skipSigns) },
+                        onApplyTimingReport = viewModel::applyTimingReport,
                         onAiTranslateBatch = viewModel::translateBatchWithAi,
                         onCancelAiTranslation = viewModel::cancelAiTranslation,
                         onJumpToVideoTime = { ms ->

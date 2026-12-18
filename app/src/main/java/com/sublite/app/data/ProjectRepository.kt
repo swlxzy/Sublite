@@ -113,8 +113,9 @@ class ProjectRepository(context: Context) {
             defaultExportTreeUri = obj.optString("defaultExportTreeUri", ""),
             defaultExportFolderName = obj.optString("defaultExportFolderName", ""),
             autoExportEnabled = obj.optBoolean("autoExportEnabled", false),
-            cpsWarningThreshold = obj.optDouble("cpsWarningThreshold", 17.0).toFloat().coerceIn(8f, 40f),
-            cpsCriticalThreshold = obj.optDouble("cpsCriticalThreshold", 21.0).toFloat().coerceIn(10f, 50f),
+            cpsEnabled = obj.optBoolean("cpsEnabled", true),
+            cpsWarningThreshold = obj.optDouble("cpsWarningThreshold", 17.0).toFloat().coerceIn(5f, 40f),
+            cpsCriticalThreshold = obj.optDouble("cpsCriticalThreshold", 21.0).toFloat().coerceIn(6f, 60f),
             geminiApiKey = obj.optString("geminiApiKey", ""),
             geminiModel = obj.optString("geminiModel", "gemini-2.5-flash").ifBlank { "gemini-2.5-flash" },
             aiTargetLanguage = obj.optString("aiTargetLanguage", "Turkish").ifBlank { "Turkish" },
@@ -128,6 +129,7 @@ class ProjectRepository(context: Context) {
             put("defaultExportTreeUri", settings.defaultExportTreeUri)
             put("defaultExportFolderName", settings.defaultExportFolderName)
             put("autoExportEnabled", settings.autoExportEnabled)
+            put("cpsEnabled", settings.cpsEnabled)
             put("cpsWarningThreshold", settings.cpsWarningThreshold.toDouble())
             put("cpsCriticalThreshold", settings.cpsCriticalThreshold.toDouble())
             put("geminiApiKey", settings.geminiApiKey)

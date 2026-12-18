@@ -111,6 +111,7 @@ data class AppSettings(
     val defaultExportTreeUri: String = "",
     val defaultExportFolderName: String = "",
     val autoExportEnabled: Boolean = false,
+    val cpsEnabled: Boolean = true,
     val cpsWarningThreshold: Float = 17f,
     val cpsCriticalThreshold: Float = 21f,
     val geminiApiKey: String = "",

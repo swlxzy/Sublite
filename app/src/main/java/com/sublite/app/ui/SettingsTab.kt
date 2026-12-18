@@ -194,30 +194,52 @@ fun SettingsTab(
                         Icon(Icons.Default.Speed, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Text(strings.cpsSectionTitle, style = MaterialTheme.typography.titleMedium)
                     }
-                    Text(
-                        text = "${strings.cpsWarningLabel}: ${settings.cpsWarningThreshold.toInt()} CPS",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    Slider(
-                        value = settings.cpsWarningThreshold,
-                        onValueChange = { v ->
-                            val newWarn = v.coerceIn(10f, settings.cpsCriticalThreshold - 1f)
-                            onUpdateSettings { it.copy(cpsWarningThreshold = newWarn) }
-                        },
-                        valueRange = 10f..30f
-                    )
-                    Text(
-                        text = "${strings.cpsCriticalLabel}: ${settings.cpsCriticalThreshold.toInt()} CPS",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    Slider(
-                        value = settings.cpsCriticalThreshold,
-                        onValueChange = { v ->
-                            val newCrit = v.coerceIn(settings.cpsWarningThreshold + 1f, 40f)
-                            onUpdateSettings { it.copy(cpsCriticalThreshold = newCrit) }
-                        },
-                        valueRange = 12f..40f
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(strings.cpsToggleLabel, style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                text = strings.cpsEnabledDesc,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = settings.cpsEnabled,
+                            onCheckedChange = { enabled ->
+                                onUpdateSettings { it.copy(cpsEnabled = enabled) }
+                            }
+                        )
+                    }
+                    if (settings.cpsEnabled) {
+                        Text(
+                            text = "${strings.cpsWarningLabel}: ${settings.cpsWarningThreshold.toInt()} CPS",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Slider(
+                            value = settings.cpsWarningThreshold,
+                            onValueChange = { v ->
+                                val newWarn = v.coerceIn(5f, settings.cpsCriticalThreshold - 1f)
+                                onUpdateSettings { it.copy(cpsWarningThreshold = newWarn) }
+                            },
+                            valueRange = 5f..40f
+                        )
+                        Text(
+                            text = "${strings.cpsCriticalLabel}: ${settings.cpsCriticalThreshold.toInt()} CPS",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Slider(
+                            value = settings.cpsCriticalThreshold,
+                            onValueChange = { v ->
+                                val newCrit = v.coerceIn(settings.cpsWarningThreshold + 1f, 60f)
+                                onUpdateSettings { it.copy(cpsCriticalThreshold = newCrit) }
+                            },
+                            valueRange = 6f..60f
+                        )
+                    }
                 }
             }
         }
