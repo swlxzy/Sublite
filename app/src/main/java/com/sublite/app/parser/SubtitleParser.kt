@@ -10,9 +10,13 @@ import com.sublite.app.model.SubtitleFormat
 import java.io.BufferedReader
 import java.io.BufferedWriter
 import java.io.InputStream
-import java.io.InputStreamReader
 import java.io.OutputStream
 import java.io.OutputStreamWriter
+import java.io.StringReader
+import java.nio.ByteBuffer
+import java.nio.charset.CharacterCodingException
+import java.nio.charset.Charset
+import java.nio.charset.CodingErrorAction
 import java.util.Locale
 
 object SubtitleParser {
@@ -21,6 +25,7 @@ object SubtitleParser {
         "^(\\d{1,2}):(\\d{2}):(\\d{2})[,.](\\d{1,3})\\s*-->\\s*(\\d{1,2}):(\\d{2}):(\\d{2})[,.](\\d{1,3})(?:\\s+.*)?$"
     )
     private val digitsOnlyRegex = Regex("^\\d+$")
+    private val windows1254Charset: Charset = Charset.forName("windows-1254")
 
     fun parseAssColor(raw: String, fallback: Color = Color.White): Color {
         val cleaned = raw.trim()
@@ -38,12 +43,31 @@ object SubtitleParser {
         return Color(red = r, green = g, blue = b, alpha = alpha)
     }
 
+    private fun decodeBytesWithFallback(rawBytes: ByteArray): String {
+        val hasUtf8Bom = rawBytes.size >= 3 &&
+            (rawBytes[0].toInt() and 0xFF) == 0xEF &&
+            (rawBytes[1].toInt() and 0xFF) == 0xBB &&
+            (rawBytes[2].toInt() and 0xFF) == 0xBF
+        val offset = if (hasUtf8Bom) 3 else 0
+        val length = rawBytes.size - offset
+
+        return try {
+            val decoder = Charsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+            decoder.decode(ByteBuffer.wrap(rawBytes, offset, length)).toString()
+        } catch (_: CharacterCodingException) {
+            String(rawBytes, offset, length, windows1254Charset)
+        }
+    }
+
     fun parse(
         inputStream: InputStream,
         fileName: String
     ): Pair<SubtitleDocumentMetadata, List<SubtitleCue>> {
-        val reader = BufferedReader(InputStreamReader(inputStream, Charsets.UTF_8))
-        val rawLines = reader.readLines().toMutableList()
+        val rawBytes = inputStream.readBytes()
+        val decodedText = decodeBytesWithFallback(rawBytes)
+        val rawLines = BufferedReader(StringReader(decodedText)).readLines().toMutableList()
         if (rawLines.isNotEmpty() && rawLines[0].startsWith("\uFEFF")) {
             rawLines[0] = rawLines[0].removePrefix("\uFEFF")
         }
@@ -341,7 +365,6 @@ object SubtitleParser {
             return payload.split(",", limit = formatCols.size)
         }
         // Text is in the middle: split left-to-right up to textIdx, and right-to-left for trailing columns
-        val trailingCount = formatCols.size - 1 - textIdx
         val result = MutableList(formatCols.size) { "" }
         var start = 0
         for (c in 0 until textIdx) {
