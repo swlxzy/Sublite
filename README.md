@@ -1,3 +1,6 @@
+###  **Latest updates:** See [Release Notes](RELEASE_NOTES.md) or download the latest APK from [GitHub Releases](https://github.com/swlxzy/Sublite/releases).
+---
+
 # SubLite
 
 A lightweight, **lossless** `.ass` / `.ssa` / `.srt` subtitle editor for Android built with Kotlin, Jetpack Compose, and LibVLC.
