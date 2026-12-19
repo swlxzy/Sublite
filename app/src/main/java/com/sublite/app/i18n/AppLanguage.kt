@@ -215,6 +215,8 @@ data class LocalizedStrings(
     val visualRotXLabel: String,
     val visualRotYLabel: String,
     val visualNoActiveCue: String,
+    val mediaSessionRpcTitle: String,
+    val mediaSessionRpcDesc: String,
 
     // Exit dialog
     val exitTitle: String,
@@ -419,6 +421,8 @@ private val trStrings = LocalizedStrings(
     visualRotXLabel = "3D X",
     visualRotYLabel = "3D Y",
     visualNoActiveCue = "Konumlandırmak için aktif bir satırın üzerine sarın.",
+    mediaSessionRpcTitle = "MediaSession RPC Yayını",
+    mediaSessionRpcDesc = "Ses odağı almadan aktif proje ve satır bilgisini Kizzy gibi yardımcı RPC uygulamalarıyla paylaşır.",
 
     exitTitle = "Uygulamadan Çık",
     exitMessage = "Çalışmanız yerel depolamaya otomatik kaydedildi, ancak henüz dışa aktarmadınız. Çıkmak istiyor musunuz?",
@@ -622,6 +626,8 @@ private val enStrings = LocalizedStrings(
     visualRotXLabel = "3D X",
     visualRotYLabel = "3D Y",
     visualNoActiveCue = "Seek to an active line to position it visually.",
+    mediaSessionRpcTitle = "MediaSession RPC Broadcast",
+    mediaSessionRpcDesc = "Shares active project and line progress passively with companion RPC apps like Kizzy (no audio focus stolen).",
 
     exitTitle = "Exit App",
     exitMessage = "Your work is auto-saved locally, but not yet exported. Do you want to exit?",

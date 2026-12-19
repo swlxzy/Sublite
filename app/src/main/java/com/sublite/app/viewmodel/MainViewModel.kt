@@ -20,6 +20,7 @@ import com.sublite.app.model.SubtitleFormat
 import com.sublite.app.parser.SubtitleParser
 import com.sublite.app.util.CpsCalculator
 import com.sublite.app.util.CpsLevel
+import com.sublite.app.util.MediaSessionPublisher
 import com.sublite.app.util.TimingAnalysisReport
 import com.sublite.app.util.TimingAnalyzer
 import com.sublite.app.util.TimingOptimizerConfig
@@ -185,6 +186,38 @@ class MainViewModel : ViewModel() {
         if (_diagnosticFilter.value == DiagnosticFilter.HIGH_CPS) {
             recomputeFilter()
         }
+        syncMediaSession()
+    }
+
+    private fun syncMediaSession() {
+        val ctx = appContext ?: return
+        val s = _settings.value
+        val project = _currentProject.value
+        if (!s.mediaSessionRpcEnabled || project == null) {
+            MediaSessionPublisher.release()
+            return
+        }
+        val list = _cues.value
+        val modified = list.count { it.isModified }
+        val status = if (s.languageCode == "en") {
+            if (modified > 0) "SubLite • $modified/${list.size} edited" else "SubLite • ${list.size} lines"
+        } else {
+            if (modified > 0) "SubLite • $modified/${list.size} düzenlendi" else "SubLite • ${list.size} satır"
+        }
+        MediaSessionPublisher.update(
+            context = ctx,
+            projectTitle = project.name,
+            subtitleStatus = status,
+            formatLabel = _metadata.value.format.name,
+            durationMs = list.maxOfOrNull { it.endMs } ?: 0L,
+            positionMs = _currentPositionMs.value,
+            isPlaying = true
+        )
+    }
+
+    override fun onCleared() {
+        MediaSessionPublisher.release()
+        super.onCleared()
     }
 
     fun setDefaultExportFolder(context: Context, treeUri: Uri?) {
@@ -265,6 +298,7 @@ class MainViewModel : ViewModel() {
         if (project.lastSavedAt > 0L) {
             _saveState.value = SaveState.Saved(project.lastSavedAt)
         }
+        syncMediaSession()
     }
 
     fun switchProject(project: ProjectInfo) {
@@ -1106,6 +1140,7 @@ class MainViewModel : ViewModel() {
             )
             scheduleDebouncedAutosave(immediate = false)
         }
+        syncMediaSession()
     }
 
     // -------------------------------------------------------------------------

@@ -123,7 +123,8 @@ data class AppSettings(
     val geminiModel: String = "gemini-3.5-flash-lite",
     val aiTargetLanguage: String = "Turkish",
     val aiCustomPrompt: String = "",
-    val originalTextAbove: Boolean = true
+    val originalTextAbove: Boolean = true,
+    val mediaSessionRpcEnabled: Boolean = false
 )
 
 data class AiTranslationProgress(

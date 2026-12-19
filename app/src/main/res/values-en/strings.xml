@@ -171,6 +171,8 @@
     <string name="visual_rot_x_label">3D X</string>
     <string name="visual_rot_y_label">3D Y</string>
     <string name="visual_no_active_cue">Seek to an active line to position it visually.</string>
+    <string name="media_session_rpc_title">MediaSession RPC Broadcast</string>
+    <string name="media_session_rpc_desc">Shares active project and line progress passively with companion RPC apps like Kizzy (no audio focus stolen).</string>
     <string name="exit_title">Exit App</string>
     <string name="exit_message">Your work is auto-saved locally, but not yet exported. Do you want to exit?</string>
     <string name="exit_button">Exit</string>

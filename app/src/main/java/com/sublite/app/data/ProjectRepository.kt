@@ -192,7 +192,8 @@ class ProjectRepository(context: Context) {
             geminiModel = obj.optString("geminiModel", "gemini-3.5-flash-lite").ifBlank { "gemini-3.5-flash-lite" },
             aiTargetLanguage = obj.optString("aiTargetLanguage", "Turkish").ifBlank { "Turkish" },
             aiCustomPrompt = obj.optString("aiCustomPrompt", ""),
-            originalTextAbove = obj.optBoolean("originalTextAbove", true)
+            originalTextAbove = obj.optBoolean("originalTextAbove", true),
+            mediaSessionRpcEnabled = obj.optBoolean("mediaSessionRpcEnabled", false)
         )
     }
 
@@ -215,6 +216,7 @@ class ProjectRepository(context: Context) {
             put("aiTargetLanguage", settings.aiTargetLanguage)
             put("aiCustomPrompt", settings.aiCustomPrompt)
             put("originalTextAbove", settings.originalTextAbove)
+            put("mediaSessionRpcEnabled", settings.mediaSessionRpcEnabled)
         }
         atomicWriteText(prefsFile, obj.toString())
     }

@@ -171,6 +171,8 @@
     <string name="visual_rot_x_label">3D X</string>
     <string name="visual_rot_y_label">3D Y</string>
     <string name="visual_no_active_cue">Konumlandırmak için aktif bir satırın üzerine sarın.</string>
+    <string name="media_session_rpc_title">MediaSession RPC Yayını</string>
+    <string name="media_session_rpc_desc">Ses odağı almadan aktif proje ve satır bilgisini Kizzy gibi yardımcı RPC uygulamalarıyla paylaşır.</string>
     <string name="exit_title">Uygulamadan Çık</string>
     <string name="exit_message">Çalışmanız yerel depolamaya otomatik kaydedildi, ancak henüz dışa aktarmadınız. Çıkmak istiyor musunuz?</string>
     <string name="exit_button">Çık</string>
