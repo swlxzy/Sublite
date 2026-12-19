@@ -130,21 +130,33 @@ const val SAMPLE_CUSTOM_THEME_JSON = """{
 }"""
 
 fun parseHexColorOrNull(raw: String): Color? {
-    val clean = raw.trim().removePrefix("#")
-    if (clean.length != 6 && clean.length != 8) return null
-    val value = clean.toLongOrNull(16) ?: return null
-    val argb = if (clean.length == 6) (0xFF000000L or value) else value
+    val clean = raw.trim().removePrefix("#").trim()
+    val expanded = if (clean.length == 3) {
+        buildString {
+            for (ch in clean) {
+                append(ch).append(ch)
+            }
+        }
+    } else {
+        clean
+    }
+    if (expanded.length != 6 && expanded.length != 8) return null
+    val value = expanded.toLongOrNull(16) ?: return null
+    val argb = if (expanded.length == 6) (0xFF000000L or value) else value
     return Color(argb.toInt())
 }
 
 fun parseCustomThemeJson(rawJson: String): Result<SubliteThemeDef> = runCatching {
-    val obj = JSONObject(rawJson.trim())
+    val trimmed = rawJson.trim()
+    if (trimmed.isEmpty()) throw IllegalArgumentException("JSON is empty")
+    val obj = JSONObject(trimmed)
     val name = obj.optString("name").trim().ifEmpty {
         throw IllegalArgumentException("Missing 'name' field")
     }
-    val id = "custom_" + name.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_').ifEmpty {
-        System.currentTimeMillis().toString()
-    }
+    val explicitId = obj.optString("id", "").trim()
+    val slug = name.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_').ifEmpty { "theme" }
+    val id = explicitId.ifEmpty { "custom_${slug}_${(name.hashCode() and 0x7FFFFFFF).toString(16)}" }
+
     fun col(key: String, fallback: Color): Color {
         val v = obj.optString(key, "").trim()
         if (v.isEmpty()) return fallback
@@ -174,28 +186,29 @@ fun colorToHex(color: Color): String {
     val r = (color.red * 255f).toInt().coerceIn(0, 255)
     val g = (color.green * 255f).toInt().coerceIn(0, 255)
     val b = (color.blue * 255f).toInt().coerceIn(0, 255)
-    return String.format("#%02X%02X%02X", r, g, b)
+    return String.format(java.util.Locale.US, "#%02X%02X%02X", r, g, b)
 }
 
 fun loadCustomThemesFromJson(jsonStr: String): List<SubliteThemeDef> {
     if (jsonStr.isBlank()) return emptyList()
     return runCatching {
         val arr = JSONArray(jsonStr)
-        val out = ArrayList<SubliteThemeDef>(arr.length())
+        val out = LinkedHashMap<String, SubliteThemeDef>()
         for (i in 0 until arr.length()) {
             val obj = arr.optJSONObject(i) ?: continue
             parseCustomThemeJson(obj.toString()).getOrNull()?.let { parsed ->
-                val explicitId = obj.optString("id").ifBlank { parsed.id }
-                out.add(parsed.copy(id = explicitId, isCustom = true))
+                val explicitId = obj.optString("id").trim().ifBlank { parsed.id }
+                val safeTheme = parsed.copy(id = explicitId, isCustom = true)
+                out[safeTheme.id] = safeTheme
             }
         }
-        out
+        out.values.toList()
     }.getOrDefault(emptyList())
 }
 
 fun saveCustomThemesToJson(themes: List<SubliteThemeDef>): String {
     val arr = JSONArray()
-    themes.forEach { t ->
+    themes.distinctBy { it.id }.forEach { t ->
         arr.put(
             JSONObject().apply {
                 put("id", t.id)
@@ -219,7 +232,7 @@ fun saveCustomThemesToJson(themes: List<SubliteThemeDef>): String {
 
 fun resolveSubliteTheme(themeId: String, customThemesJson: String): SubliteThemeDef {
     val custom = loadCustomThemesFromJson(customThemesJson)
-    return (BuiltInThemes + custom).firstOrNull { it.id == themeId } ?: BuiltInThemes.first()
+    return (BuiltInThemes + custom).distinctBy { it.id }.firstOrNull { it.id == themeId } ?: BuiltInThemes.first()
 }
 
 @Composable

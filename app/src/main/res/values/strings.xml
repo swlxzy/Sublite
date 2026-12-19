@@ -158,6 +158,13 @@
     <string name="check_updates_label">Sürümleri Kontrol Et</string>
     <string name="about_section_title">Uygulama Bilgisi</string>
     <string name="version_label">Sürüm</string>
+    <string name="original_text_label">Orijinal</string>
+    <string name="original_text_above_label">Orijinal metni üstte göster</string>
+    <string name="original_text_above_desc">Düzenleme penceresinde orijinal satır referansının konumunu belirler.</string>
+    <string name="glossary_title">Terim Sözlüğü</string>
+    <string name="glossary_desc">Bu proje için karakter isimleri, hitap (sen/siz) ve özel terim listesi. AI çevirilere otomatik eklenir.</string>
+    <string name="glossary_hint">Örn: Tetsuo -> Tetsuo (sen)\nSensei -> Hocam</string>
+    <string name="open_glossary">Sözlüğü Düzenle</string>
     <string name="exit_title">Uygulamadan Çık</string>
     <string name="exit_message">Çalışmanız yerel depolamaya otomatik kaydedildi, ancak henüz dışa aktarmadınız. Çıkmak istiyor musunuz?</string>
     <string name="exit_button">Çık</string>

@@ -57,6 +57,12 @@ class MainViewModel : ViewModel() {
     private val _cues = MutableStateFlow<List<SubtitleCue>>(emptyList())
     val cues: StateFlow<List<SubtitleCue>> = _cues.asStateFlow()
 
+    private val _originalCues = MutableStateFlow<List<SubtitleCue>>(emptyList())
+    val originalCues: StateFlow<List<SubtitleCue>> = _originalCues.asStateFlow()
+
+    private val _glossary = MutableStateFlow("")
+    val glossary: StateFlow<String> = _glossary.asStateFlow()
+
     private val _metadata = MutableStateFlow(SubtitleDocumentMetadata())
     val metadata: StateFlow<SubtitleDocumentMetadata> = _metadata.asStateFlow()
 
@@ -233,9 +239,14 @@ class MainViewModel : ViewModel() {
 
     private suspend fun openProjectInternal(repository: ProjectRepository, project: ProjectInfo) {
         val (meta, parsed) = withContext(Dispatchers.IO) { repository.loadWorkingCopy(project) }
+        val orig = withContext(Dispatchers.IO) { repository.loadOriginalCues(project) }
+        val projGlossary = withContext(Dispatchers.IO) { repository.loadGlossary(project.id) }
+        val savedUndo = withContext(Dispatchers.IO) { repository.loadUndoSnapshot(project) }
         _currentProject.value = project
         _metadata.value = meta
         _cues.value = parsed
+        _originalCues.value = orig
+        _glossary.value = projGlossary
         rebuildIntervalIndex(parsed)
         _videoUri.value = project.videoUri.takeIf { it.isNotBlank() }?.let { Uri.parse(it) }
         _audioDelayMs.value = 0L
@@ -243,6 +254,9 @@ class MainViewModel : ViewModel() {
         updatePlaybackPosition(project.lastPositionMs)
         undoStack.clear()
         redoStack.clear()
+        if (savedUndo != null && savedUndo != parsed) {
+            undoStack.addLast(UndoAction.BatchSnapshot("Previous session", savedUndo))
+        }
         syncUndoRedoFlags()
         _searchQuery.value = ""
         _diagnosticFilter.value = DiagnosticFilter.ALL
@@ -345,6 +359,20 @@ class MainViewModel : ViewModel() {
         if (cur != null) {
             _currentProject.value = cur.copy(videoUri = uri.toString(), updatedAt = System.currentTimeMillis())
             scheduleDebouncedAutosave(immediate = true)
+        }
+    }
+
+    fun saveGlossary(text: String) {
+        val repository = repo ?: return
+        val project = _currentProject.value ?: return
+        _glossary.value = text
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.saveGlossary(project.id, text)
+        }
+        _statusMessage.value = if (_settings.value.languageCode == "en") {
+            "Glossary saved"
+        } else {
+            "Terim sözlüğü kaydedildi"
         }
     }
 
@@ -521,10 +549,21 @@ class MainViewModel : ViewModel() {
     // Editing, Batch Operations & Delta-based Undo/Redo
     // -------------------------------------------------------------------------
     private fun pushUndo(action: UndoAction) {
+        val prevSnapshot = _cues.value
         if (undoStack.size >= 30) undoStack.removeFirst()
         undoStack.addLast(action)
         redoStack.clear()
         syncUndoRedoFlags()
+        val repository = repo
+        val project = _currentProject.value
+        val meta = _metadata.value
+        if (repository != null && project != null) {
+            viewModelScope.launch(Dispatchers.IO) {
+                runCatching {
+                    repository.saveUndoSnapshot(project.id, meta, prevSnapshot)
+                }
+            }
+        }
     }
 
     private fun syncUndoRedoFlags() {
@@ -536,10 +575,15 @@ class MainViewModel : ViewModel() {
         val current = _cues.value
         if (index !in current.indices) return
         val before = current[index]
+        val normalizedText = if (_metadata.value.format != SubtitleFormat.SRT) {
+            newText.replace("\r\n", "\\N").replace("\n", "\\N").replace("\r", "")
+        } else {
+            newText
+        }
         val after = before.copy(
             startMs = newStartMs,
             endMs = newEndMs,
-            text = newText,
+            text = normalizedText,
             isModified = true
         )
         pushUndo(UndoAction.EditCue(index, before, after))
@@ -860,7 +904,8 @@ class MainViewModel : ViewModel() {
                 apiKey = s.geminiApiKey,
                 model = s.geminiModel,
                 targetLanguage = s.aiTargetLanguage,
-                customPrompt = s.aiCustomPrompt
+                customPrompt = s.aiCustomPrompt,
+                glossary = _glossary.value
             )
             _isBusy.value = false
             res.fold(
@@ -892,21 +937,51 @@ class MainViewModel : ViewModel() {
         aiJob?.cancel()
         aiJob = viewModelScope.launch {
             val total = indicesToTranslate.size
-            val chunkSize = 20
+            val chunkSize = 50
+            val chunks = indicesToTranslate.chunked(chunkSize)
             val working = current.toMutableList()
+            val projGlossary = _glossary.value
             pushUndo(UndoAction.BatchSnapshot("AI Translate", current))
             var completed = 0
             _aiProgress.value = AiTranslationProgress(0, total)
 
             try {
-                for (chunk in indicesToTranslate.chunked(chunkSize)) {
+                for ((chunkIdx, chunk) in chunks.withIndex()) {
+                    if (chunkIdx > 0) {
+                        val waitSec = 4
+                        _aiProgress.value = AiTranslationProgress(
+                            completed,
+                            total,
+                            if (s.languageCode == "en") "Pacing (${waitSec}s)..." else "Hız sınırı koruması (${waitSec}sn)..."
+                        )
+                        delay(4_200L)
+                    }
+                    val firstIdx = chunk.first()
+                    val lastIdx = chunk.last()
+                    val prevContext = ((firstIdx - 6).coerceAtLeast(0) until firstIdx)
+                        .map { working[it].text }
+                        .filter { it.isNotBlank() }
+                    val nextContext = ((lastIdx + 1)..(lastIdx + 3).coerceAtMost(working.lastIndex))
+                        .map { working[it].text }
+                        .filter { it.isNotBlank() }
                     val texts = chunk.map { working[it].text }
                     val res = GeminiTranslator.translateBatch(
                         texts = texts,
                         apiKey = s.geminiApiKey,
                         model = s.geminiModel,
                         targetLanguage = s.aiTargetLanguage,
-                        customPrompt = s.aiCustomPrompt
+                        customPrompt = s.aiCustomPrompt,
+                        glossary = projGlossary,
+                        prevContext = prevContext,
+                        nextContext = nextContext,
+                        onRetryWait = { sec ->
+                            _aiProgress.value = AiTranslationProgress(
+                                completed,
+                                total,
+                                if (s.languageCode == "en") "Rate limit, retrying in ${sec}s..."
+                                else "Hız sınırı, ${sec}sn sonra tekrar denenecek..."
+                            )
+                        }
                     )
                     val translated = res.getOrElse { err ->
                         throw err
@@ -916,9 +991,9 @@ class MainViewModel : ViewModel() {
                         working[origIdx] = working[origIdx].copy(text = newText, isModified = true)
                     }
                     completed += chunk.size
+                    applyListUpdate(working.toList())
                     _aiProgress.value = AiTranslationProgress(completed, total)
                 }
-                applyListUpdate(working)
                 _statusMessage.value = if (s.languageCode == "en") {
                     "AI translated $completed lines"
                 } else {
@@ -974,6 +1049,15 @@ class MainViewModel : ViewModel() {
             }
         }
         syncUndoRedoFlags()
+        if (undoStack.isEmpty()) {
+            val repository = repo
+            val project = _currentProject.value
+            if (repository != null && project != null) {
+                viewModelScope.launch(Dispatchers.IO) {
+                    repository.clearUndoSnapshot(project.id)
+                }
+            }
+        }
     }
 
     fun redo() {
@@ -1154,10 +1238,15 @@ class MainViewModel : ViewModel() {
                 _currentProject.value = project
                 _metadata.value = meta
                 _cues.value = parsed
+                _originalCues.value = parsed
+                _glossary.value = ""
                 rebuildIntervalIndex(parsed)
                 undoStack.clear()
                 redoStack.clear()
                 syncUndoRedoFlags()
+                viewModelScope.launch(Dispatchers.IO) {
+                    repository.clearUndoSnapshot(project.id)
+                }
                 _searchQuery.value = ""
                 _diagnosticFilter.value = DiagnosticFilter.ALL
                 _filteredIndices.value = emptyList()

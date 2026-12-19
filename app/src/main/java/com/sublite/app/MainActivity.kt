@@ -177,6 +177,8 @@ private fun SubLiteApp(
     val projects by viewModel.projects.collectAsState()
     val currentProject by viewModel.currentProject.collectAsState()
     val cues by viewModel.cues.collectAsState()
+    val originalCues by viewModel.originalCues.collectAsState()
+    val glossary by viewModel.glossary.collectAsState()
     val metadata by viewModel.metadata.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
     val caseSensitive by viewModel.caseSensitiveSearch.collectAsState()
@@ -561,6 +563,8 @@ private fun SubLiteApp(
                         isBusy = isBusy,
                         assStyles = metadata.styles,
                         onUpdateAssStyle = viewModel::updateAssStyle,
+                        glossary = glossary,
+                        onSaveGlossary = viewModel::saveGlossary,
                         onUpdateSettings = viewModel::updateSettings,
                         onSelectDefaultExportFolder = { treeUri ->
                             viewModel.setDefaultExportFolder(context, treeUri)
@@ -577,6 +581,7 @@ private fun SubLiteApp(
                 lineNumber = editIdx + 1,
                 totalCount = cues.size,
                 cue = cues[editIdx],
+                originalText = originalCues.getOrNull(editIdx)?.text,
                 format = metadata.format,
                 settings = settings,
                 onDismiss = { editingIndex = null },

@@ -24,28 +24,48 @@ object SubtitleParser {
         "^(\\d{1,2}):(\\d{2}):(\\d{2})[,.](\\d{1,3})\\s*-->\\s*(\\d{1,2}):(\\d{2}):(\\d{2})[,.](\\d{1,3})(?:\\s+.*)?$"
     )
     private val digitsOnlyRegex = Regex("^\\d+$")
-    private val windows1254Charset: Charset = Charset.forName("windows-1254")
+    private val fallbackCharsets: List<Charset> = listOfNotNull(
+        runCatching { Charset.forName("windows-1254") }.getOrNull(),
+        runCatching { Charset.forName("Shift_JIS") }.getOrNull(),
+        runCatching { Charset.forName("windows-1251") }.getOrNull(),
+        runCatching { Charset.forName("GB18030") }.getOrNull()
+    )
 
     private fun decodeWithFallback(bytes: ByteArray): String {
         if (bytes.isEmpty()) return ""
-        val utf8Bytes = if (
-            bytes.size >= 3 &&
+        // Detect BOMs first
+        if (bytes.size >= 3 &&
             bytes[0] == 0xEF.toByte() &&
             bytes[1] == 0xBB.toByte() &&
             bytes[2] == 0xBF.toByte()
         ) {
-            bytes.copyOfRange(3, bytes.size)
-        } else {
-            bytes
+            return String(bytes, 3, bytes.size - 3, Charsets.UTF_8)
         }
-        return try {
+        if (bytes.size >= 2 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte()) {
+            return String(bytes, 2, bytes.size - 2, Charsets.UTF_16LE)
+        }
+        if (bytes.size >= 2 && bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte()) {
+            return String(bytes, 2, bytes.size - 2, Charsets.UTF_16BE)
+        }
+        // Strict UTF-8 check
+        try {
             val decoder = Charsets.UTF_8.newDecoder()
                 .onMalformedInput(CodingErrorAction.REPORT)
                 .onUnmappableCharacter(CodingErrorAction.REPORT)
-            decoder.decode(ByteBuffer.wrap(utf8Bytes)).toString()
+            return decoder.decode(ByteBuffer.wrap(bytes)).toString()
         } catch (_: Exception) {
-            String(utf8Bytes, windows1254Charset)
+            // Try common regional encodings strictly before lossy fallback
         }
+        for (cs in fallbackCharsets) {
+            try {
+                val decoder = cs.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                return decoder.decode(ByteBuffer.wrap(bytes)).toString()
+            } catch (_: Exception) {
+            }
+        }
+        return String(bytes, fallbackCharsets.firstOrNull() ?: Charsets.ISO_8859_1)
     }
 
     fun parseAssColor(raw: String, fallback: Color = Color.White): Color {

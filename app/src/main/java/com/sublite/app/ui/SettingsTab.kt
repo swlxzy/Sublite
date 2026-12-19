@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Book
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.OpenInNew
@@ -39,6 +40,8 @@ fun SettingsTab(
     isBusy: Boolean,
     assStyles: Map<String, AssStyle> = emptyMap(),
     onUpdateAssStyle: (AssStyle) -> Unit = {},
+    glossary: String = "",
+    onSaveGlossary: (String) -> Unit = {},
     onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit,
     onSelectDefaultExportFolder: (Uri?) -> Unit,
     onTestAiConnection: () -> Unit
@@ -51,6 +54,7 @@ fun SettingsTab(
     }
     var showThemePicker by remember { mutableStateOf(false) }
     var showAssStyles by remember { mutableStateOf(false) }
+    var showGlossary by remember { mutableStateOf(false) }
     var borderHexDraft by remember(settings.cardBorderColorHex) { mutableStateOf(settings.cardBorderColorHex) }
 
     val folderPicker = rememberLauncherForActivityResult(
@@ -466,6 +470,57 @@ fun SettingsTab(
             }
         }
 
+        // Project Glossary & Editor Reference Position
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = cardBorder
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Default.Book, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Text(strings.glossaryTitle, style = MaterialTheme.typography.titleMedium)
+                    }
+                    Text(
+                        text = strings.glossaryDesc,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedButton(onClick = { showGlossary = true }) {
+                        Text(strings.openGlossary)
+                    }
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(strings.originalTextAboveLabel, style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                text = strings.originalTextAboveDesc,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = settings.originalTextAbove,
+                            onCheckedChange = { enabled ->
+                                onUpdateSettings { it.copy(originalTextAbove = enabled) }
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
         // About & GitHub Section
         item {
             Card(
@@ -518,8 +573,18 @@ fun SettingsTab(
             selectedThemeId = settings.themeId,
             customThemesJson = settings.customThemesJson,
             onSelectTheme = { id -> onUpdateSettings { it.copy(themeId = id) } },
-            onUpdateCustomThemesJson = { json -> onUpdateSettings { it.copy(customThemesJson = json) } },
+            onSaveCustomAndSelect = { json, id ->
+                onUpdateSettings { it.copy(customThemesJson = json, themeId = id) }
+            },
             onDismiss = { showThemePicker = false }
+        )
+    }
+
+    if (showGlossary) {
+        GlossaryDialog(
+            initialText = glossary,
+            onSave = onSaveGlossary,
+            onDismiss = { showGlossary = false }
         )
     }
 

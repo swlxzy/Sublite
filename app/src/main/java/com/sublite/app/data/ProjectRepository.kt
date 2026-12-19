@@ -33,6 +33,62 @@ class ProjectRepository(context: Context) {
     private fun originalFile(projectId: String): File =
         File(projectDir(projectId), "original_backup.sub")
 
+    private fun glossaryFile(projectId: String): File =
+        File(projectDir(projectId), "glossary.txt")
+
+    private fun undoSnapshotFile(projectId: String): File =
+        File(projectDir(projectId), "undo_snapshot.sub")
+
+    fun loadGlossary(projectId: String): String {
+        val f = glossaryFile(projectId)
+        if (!f.exists()) return ""
+        return runCatching { f.readText(Charsets.UTF_8) }.getOrDefault("")
+    }
+
+    fun saveGlossary(projectId: String, text: String) {
+        atomicWriteText(glossaryFile(projectId), text)
+    }
+
+    fun loadOriginalCues(project: ProjectInfo): List<SubtitleCue> {
+        val orig = originalFile(project.id)
+        if (!orig.exists() || orig.length() == 0L) return emptyList()
+        return runCatching {
+            orig.inputStream().use { SubtitleParser.parse(it, project.sourceFileName).second }
+        }.getOrDefault(emptyList())
+    }
+
+    fun saveUndoSnapshot(
+        projectId: String,
+        metadata: SubtitleDocumentMetadata,
+        cues: List<SubtitleCue>
+    ) {
+        val target = undoSnapshotFile(projectId)
+        val tmp = File(target.parentFile, "${target.name}.tmp")
+        tmp.outputStream().use { out ->
+            when (metadata.format) {
+                SubtitleFormat.SRT -> SubtitleParser.writeSrt(out, cues)
+                SubtitleFormat.ASS, SubtitleFormat.SSA -> SubtitleParser.writeAss(out, cues, metadata)
+            }
+        }
+        if (target.exists()) target.delete()
+        if (!tmp.renameTo(target)) {
+            tmp.copyTo(target, overwrite = true)
+            tmp.delete()
+        }
+    }
+
+    fun loadUndoSnapshot(project: ProjectInfo): List<SubtitleCue>? {
+        val snap = undoSnapshotFile(project.id)
+        if (!snap.exists() || snap.length() == 0L) return null
+        return runCatching {
+            snap.inputStream().use { SubtitleParser.parse(it, project.sourceFileName).second }
+        }.getOrNull()
+    }
+
+    fun clearUndoSnapshot(projectId: String) {
+        runCatching { undoSnapshotFile(projectId).delete() }
+    }
+
     fun loadProjectsIndex(): List<ProjectInfo> {
         if (!indexFile.exists()) return emptyList()
         return try {
@@ -135,7 +191,8 @@ class ProjectRepository(context: Context) {
             geminiApiKey = obj.optString("geminiApiKey", ""),
             geminiModel = obj.optString("geminiModel", "gemini-3.5-flash-lite").ifBlank { "gemini-3.5-flash-lite" },
             aiTargetLanguage = obj.optString("aiTargetLanguage", "Turkish").ifBlank { "Turkish" },
-            aiCustomPrompt = obj.optString("aiCustomPrompt", "")
+            aiCustomPrompt = obj.optString("aiCustomPrompt", ""),
+            originalTextAbove = obj.optBoolean("originalTextAbove", true)
         )
     }
 
@@ -157,6 +214,7 @@ class ProjectRepository(context: Context) {
             put("geminiModel", settings.geminiModel)
             put("aiTargetLanguage", settings.aiTargetLanguage)
             put("aiCustomPrompt", settings.aiCustomPrompt)
+            put("originalTextAbove", settings.originalTextAbove)
         }
         atomicWriteText(prefsFile, obj.toString())
     }

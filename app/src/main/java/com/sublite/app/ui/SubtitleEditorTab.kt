@@ -768,6 +768,7 @@ fun EditCueDialog(
     lineNumber: Int,
     totalCount: Int,
     cue: SubtitleCue,
+    originalText: String? = null,
     format: SubtitleFormat,
     settings: AppSettings,
     onDismiss: () -> Unit,
@@ -842,27 +843,62 @@ fun EditCueDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedTextField(
-                    value = startText,
-                    onValueChange = { startText = it; timeError = false },
-                    label = { Text(strings.startLabel) },
-                    singleLine = true,
-                    isError = timeError
-                )
-                OutlinedTextField(
-                    value = endText,
-                    onValueChange = { endText = it; timeError = false },
-                    label = { Text(strings.endLabel) },
-                    singleLine = true,
-                    isError = timeError
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = startText,
+                        onValueChange = { startText = it; timeError = false },
+                        label = { Text(strings.startLabel) },
+                        singleLine = true,
+                        isError = timeError,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = endText,
+                        onValueChange = { endText = it; timeError = false },
+                        label = { Text(strings.endLabel) },
+                        singleLine = true,
+                        isError = timeError,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                val showOrigRef = !originalText.isNullOrBlank() && originalText != bodyText
+                val origRefBlock: @Composable () -> Unit = {
+                    if (showOrigRef) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(
+                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                    RoundedCornerShape(8.dp)
+                                )
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = strings.originalTextLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = originalText.orEmpty(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+                if (settings.originalTextAbove) origRefBlock()
                 OutlinedTextField(
                     value = bodyText,
                     onValueChange = { bodyText = it },
                     label = { Text(strings.assTextLabel) },
                     minLines = 3,
-                    maxLines = 6
+                    maxLines = 6,
+                    modifier = Modifier.fillMaxWidth()
                 )
+                if (!settings.originalTextAbove) origRefBlock()
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,

@@ -39,13 +39,14 @@ object GeminiTranslator {
         apiKey: String,
         model: String,
         targetLanguage: String,
-        customPrompt: String
+        customPrompt: String,
+        glossary: String = ""
     ): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             val (masked, mappings) = CpsCalculator.maskAssTags(text)
             if (masked.isBlank()) return@runCatching text
 
-            val sys = buildSystemInstruction(targetLanguage, customPrompt)
+            val sys = buildSystemInstruction(targetLanguage, customPrompt, glossary)
             val prompt = "Translate the following subtitle line into $targetLanguage. Return ONLY the translated text without quotes or commentary:\n$masked"
             val rawReply = callGemini(
                 apiKey = apiKey.trim(),
@@ -59,14 +60,18 @@ object GeminiTranslator {
 
     /**
      * Translates a chunk of subtitle lines in a single Gemini request using JSON array format.
-     * ASS tags are masked before sending and restored after receiving.
+     * Supports read-only sliding window context (prevContext/nextContext) and project glossary.
      */
     suspend fun translateBatch(
         texts: List<String>,
         apiKey: String,
         model: String,
         targetLanguage: String,
-        customPrompt: String
+        customPrompt: String,
+        glossary: String = "",
+        prevContext: List<String> = emptyList(),
+        nextContext: List<String> = emptyList(),
+        onRetryWait: (Int) -> Unit = {}
     ): Result<List<String>> = withContext(Dispatchers.IO) {
         runCatching {
             if (texts.isEmpty()) return@runCatching emptyList()
@@ -82,15 +87,30 @@ object GeminiTranslator {
                 )
             }
 
-            val sys = buildSystemInstruction(targetLanguage, customPrompt) +
+            val sys = buildSystemInstruction(targetLanguage, customPrompt, glossary) +
                 "\nReturn ONLY a valid JSON array with objects matching {\"i\": index, \"t\": \"translated text\"}. Do not wrap in markdown fences."
-            val prompt = "Translate each subtitle item's \"t\" field into $targetLanguage. Keep the exact \"i\" indices and every placeholder token like [[T0]] untouched:\n${inputArray}"
+
+            val promptBuilder = StringBuilder()
+            if (prevContext.isNotEmpty()) {
+                promptBuilder.append("READ-ONLY PREVIOUS CONTEXT (already translated, do NOT include in output):\n")
+                prevContext.forEach { promptBuilder.append("- ").append(it).append("\n") }
+                promptBuilder.append("\n")
+            }
+            if (nextContext.isNotEmpty()) {
+                promptBuilder.append("READ-ONLY UPCOMING CONTEXT (for split sentences, do NOT include in output):\n")
+                nextContext.forEach { promptBuilder.append("- ").append(it).append("\n") }
+                promptBuilder.append("\n")
+            }
+            promptBuilder.append("Translate each item's \"t\" field into $targetLanguage. Keep the exact \"i\" indices and every placeholder token like [[T0]] untouched:\n")
+            promptBuilder.append(inputArray.toString())
 
             val rawReply = callGemini(
                 apiKey = apiKey.trim(),
                 model = model.trim().ifEmpty { DEFAULT_MODEL },
                 systemInstruction = sys,
-                userPrompt = prompt
+                userPrompt = promptBuilder.toString(),
+                maxAttempts = 3,
+                onRetryWait = onRetryWait
             ).trim()
 
             val cleanedJson = stripMarkdownFences(rawReply)
@@ -115,11 +135,18 @@ object GeminiTranslator {
         }
     }
 
-    private fun buildSystemInstruction(targetLanguage: String, customPrompt: String): String {
+    private fun buildSystemInstruction(
+        targetLanguage: String,
+        customPrompt: String,
+        glossary: String
+    ): String {
         val base = StringBuilder()
         base.append("You are an expert subtitle translator translating into ").append(targetLanguage).append(". ")
         base.append("Keep lines concise and readable for subtitle CPS limits. ")
         base.append("CRITICAL: Preserve every placeholder token formatted like [[T0]], [[T1]], etc. in its exact position and never translate, remove, or alter them.")
+        if (glossary.isNotBlank()) {
+            base.append("\nTerminology & glossary (keep consistent):\n").append(glossary.trim())
+        }
         if (customPrompt.isNotBlank()) {
             base.append("\nAdditional user instructions:\n").append(customPrompt.trim())
         }
@@ -168,9 +195,10 @@ object GeminiTranslator {
         apiKey: String,
         model: String,
         systemInstruction: String,
-        userPrompt: String
+        userPrompt: String,
+        maxAttempts: Int = 2,
+        onRetryWait: (Int) -> Unit = {}
     ): String {
-        val maxAttempts = 2
         var lastError: Exception? = null
 
         for (attempt in 1..maxAttempts) {
@@ -178,7 +206,7 @@ object GeminiTranslator {
             val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 connectTimeout = 20_000
-                readTimeout = 60_000
+                readTimeout = 90_000
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=UTF-8")
             }
@@ -220,8 +248,13 @@ object GeminiTranslator {
                         val headerRetryMs = conn.getHeaderField("Retry-After")?.toLongOrNull()?.times(1000L)
                         val bodyRetryMs = retrySecondsRegex.find(body)?.groupValues?.getOrNull(1)
                             ?.toDoubleOrNull()?.times(1000.0)?.toLong()
-                        val waitMs = (headerRetryMs ?: bodyRetryMs ?: 2_500L).coerceIn(1_000L, 6_000L)
-                        delay(waitMs)
+                        val waitMs = (headerRetryMs ?: bodyRetryMs ?: 12_000L).coerceIn(2_000L, 65_000L)
+                        var remainingSec = ((waitMs + 999L) / 1000L).toInt()
+                        while (remainingSec > 0) {
+                            onRetryWait(remainingSec)
+                            delay(1_000L)
+                            remainingSec--
+                        }
                         lastError = IllegalStateException(readable)
                         continue
                     }

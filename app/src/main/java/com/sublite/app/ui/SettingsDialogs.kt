@@ -35,12 +35,12 @@ fun ThemePickerDialog(
     selectedThemeId: String,
     customThemesJson: String,
     onSelectTheme: (String) -> Unit,
-    onUpdateCustomThemesJson: (String) -> Unit,
+    onSaveCustomAndSelect: (String, String) -> Unit,
     onDismiss: () -> Unit
 ) {
     val strings = LocalStrings.current
     val customThemes = remember(customThemesJson) { loadCustomThemesFromJson(customThemesJson) }
-    val allThemes = remember(customThemes) { BuiltInThemes + customThemes }
+    val allThemes = remember(customThemes) { (BuiltInThemes + customThemes).distinctBy { it.id } }
     var showAddDialog by remember { mutableStateOf(false) }
 
     AlertDialog(
@@ -122,10 +122,12 @@ fun ThemePickerDialog(
                                     IconButton(
                                         onClick = {
                                             val updated = customThemes.filterNot { it.id == theme.id }
-                                            onUpdateCustomThemesJson(saveCustomThemesToJson(updated))
-                                            if (selectedThemeId == theme.id) {
-                                                onSelectTheme(BuiltInThemes.first().id)
+                                            val nextSelected = if (selectedThemeId == theme.id) {
+                                                BuiltInThemes.first().id
+                                            } else {
+                                                selectedThemeId
                                             }
+                                            onSaveCustomAndSelect(saveCustomThemesToJson(updated), nextSelected)
                                         },
                                         modifier = Modifier.size(28.dp)
                                     ) {
@@ -159,9 +161,9 @@ fun ThemePickerDialog(
     if (showAddDialog) {
         AddCustomThemeDialog(
             onSaveTheme = { newTheme ->
-                val updated = customThemes.filterNot { it.id == newTheme.id } + newTheme
-                onUpdateCustomThemesJson(saveCustomThemesToJson(updated))
-                onSelectTheme(newTheme.id)
+                val updated = (customThemes.filterNot { it.id == newTheme.id } + newTheme).distinctBy { it.id }
+                val json = runCatching { saveCustomThemesToJson(updated) }.getOrDefault(customThemesJson)
+                onSaveCustomAndSelect(json, newTheme.id)
                 showAddDialog = false
                 onDismiss()
             },
@@ -327,4 +329,47 @@ fun AssStylesDialog(
             }
         )
     }
+}
+
+@Composable
+fun GlossaryDialog(
+    initialText: String,
+    onSave: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val strings = LocalStrings.current
+    var draft by remember(initialText) { mutableStateOf(initialText) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(strings.glossaryTitle) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = strings.glossaryDesc,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    placeholder = { Text(strings.glossaryHint) },
+                    minLines = 6,
+                    maxLines = 12,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    onSave(draft.trim())
+                    onDismiss()
+                }
+            ) { Text(strings.save) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(strings.cancel) }
+        }
+    )
 }

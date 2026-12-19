@@ -158,6 +158,13 @@
     <string name="check_updates_label">Check Releases</string>
     <string name="about_section_title">About</string>
     <string name="version_label">Version</string>
+    <string name="original_text_label">Original</string>
+    <string name="original_text_above_label">Show original text above</string>
+    <string name="original_text_above_desc">Controls whether the read-only original line sits above or below the editor box.</string>
+    <string name="glossary_title">Glossary</string>
+    <string name="glossary_desc">Per-project character names, tone rules, and terms automatically included in AI translations.</string>
+    <string name="glossary_hint">e.g. Tetsuo -> Tetsuo (informal)\nSensei -> Teacher</string>
+    <string name="open_glossary">Edit Glossary</string>
     <string name="exit_title">Exit App</string>
     <string name="exit_message">Your work is auto-saved locally, but not yet exported. Do you want to exit?</string>
     <string name="exit_button">Exit</string>
