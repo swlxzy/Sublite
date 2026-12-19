@@ -473,7 +473,13 @@ private fun SubLiteApp(
                         onRetryPlayback = {
                             videoUri?.let { loadVideoUri(it, startPositionMs = currentPositionMs, autoPlay = true) }
                         },
-                        onEditCue = { idx -> editingIndex = idx }
+                        onEditCue = { idx -> editingIndex = idx },
+                        onSaveCueText = { idx, newText ->
+                            val c = cues.getOrNull(idx)
+                            if (c != null) {
+                                viewModel.updateCue(idx, c.startMs, c.endMs, newText)
+                            }
+                        }
                     )
 
                     1 -> SubtitleEditorTab(

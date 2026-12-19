@@ -209,6 +209,12 @@ data class LocalizedStrings(
     val glossaryDesc: String,
     val glossaryHint: String,
     val openGlossary: String,
+    val visualEditorMode: String,
+    val visualSizeLabel: String,
+    val visualRotZLabel: String,
+    val visualRotXLabel: String,
+    val visualRotYLabel: String,
+    val visualNoActiveCue: String,
 
     // Exit dialog
     val exitTitle: String,
@@ -407,6 +413,12 @@ private val trStrings = LocalizedStrings(
     glossaryDesc = "Bu proje için karakter isimleri, hitap (sen/siz) ve özel terim listesi. AI çevirilere otomatik eklenir.",
     glossaryHint = "Örn: Tetsuo -> Tetsuo (sen)\nSensei -> Hocam",
     openGlossary = "Sözlüğü Düzenle",
+    visualEditorMode = "Görsel Konumlandırma",
+    visualSizeLabel = "Boyut",
+    visualRotZLabel = "Döndür Z",
+    visualRotXLabel = "3D X",
+    visualRotYLabel = "3D Y",
+    visualNoActiveCue = "Konumlandırmak için aktif bir satırın üzerine sarın.",
 
     exitTitle = "Uygulamadan Çık",
     exitMessage = "Çalışmanız yerel depolamaya otomatik kaydedildi, ancak henüz dışa aktarmadınız. Çıkmak istiyor musunuz?",
@@ -604,6 +616,12 @@ private val enStrings = LocalizedStrings(
     glossaryDesc = "Per-project character names, tone rules, and terms automatically included in AI translations.",
     glossaryHint = "e.g. Tetsuo -> Tetsuo (informal)\nSensei -> Teacher",
     openGlossary = "Edit Glossary",
+    visualEditorMode = "Visual Positioning",
+    visualSizeLabel = "Size",
+    visualRotZLabel = "Rotate Z",
+    visualRotXLabel = "3D X",
+    visualRotYLabel = "3D Y",
+    visualNoActiveCue = "Seek to an active line to position it visually.",
 
     exitTitle = "Exit App",
     exitMessage = "Your work is auto-saved locally, but not yet exported. Do you want to exit?",

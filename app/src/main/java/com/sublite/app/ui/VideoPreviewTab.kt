@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.FastRewind
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.OpenWith
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -82,7 +83,8 @@ fun VideoPreviewTab(
     onTogglePlayPause: () -> Unit,
     onSeekTo: (Long) -> Unit,
     onRetryPlayback: () -> Unit,
-    onEditCue: (Int) -> Unit
+    onEditCue: (Int) -> Unit,
+    onSaveCueText: (Int, String) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
     val strings = LocalStrings.current
@@ -110,6 +112,29 @@ fun VideoPreviewTab(
     var isScrubbing by remember { mutableStateOf(false) }
     var scrubPosMs by remember { mutableLongStateOf(0L) }
     var showTracksDialog by remember { mutableStateOf(false) }
+    var visualEditEnabled by remember { mutableStateOf(false) }
+    var visualOverride by remember { mutableStateOf<AssVisualOverride?>(null) }
+
+    val primaryActiveIdx = activeCueIndices.firstOrNull()
+    val primaryActiveCue = primaryActiveIdx?.let { cues.getOrNull(it) }
+
+    LaunchedEffect(visualEditEnabled, primaryActiveCue?.id) {
+        if (!visualEditEnabled || primaryActiveCue == null) {
+            visualOverride = null
+        } else if (visualOverride?.cueId != primaryActiveCue.id) {
+            val baseStyle = metadata.styles[primaryActiveCue.style] ?: metadata.styles["Default"] ?: com.sublite.app.model.AssStyle()
+            val parsed = parseAssCueForRender(primaryActiveCue.text, baseStyle, 1f, 1f)
+            visualOverride = AssVisualOverride(
+                cueId = primaryActiveCue.id,
+                posX = parsed.posX ?: (metadata.scriptInfo.playResX / 2f),
+                posY = parsed.posY ?: (metadata.scriptInfo.playResY * 0.85f),
+                fontSize = parsed.rawFontSize,
+                rotZ = -parsed.rotZ,
+                rotX = parsed.rotX,
+                rotY = parsed.rotY
+            )
+        }
+    }
 
     // Fixed drawer height default = sized cleanly for 2 lines + handle + metadata bar
     val defaultDrawerHeightPx = with(density) { 116.dp.toPx() }
@@ -240,7 +265,18 @@ fun VideoPreviewTab(
                         scriptInfo = metadata.scriptInfo,
                         currentPositionMs = effectiveSubtitlePosMs,
                         videoWidth = videoWidth,
-                        videoHeight = videoHeight
+                        videoHeight = videoHeight,
+                        visualEditEnabled = visualEditEnabled && primaryActiveCue != null,
+                        visualOverride = visualOverride,
+                        onVisualDragPlayRes = { dxRes, dyRes ->
+                            val cur = visualOverride ?: return@AssOverlayLayer
+                            visualOverride = cur.copy(
+                                posX = ((cur.posX ?: (metadata.scriptInfo.playResX / 2f)) + dxRes)
+                                    .coerceIn(0f, metadata.scriptInfo.playResX.coerceAtLeast(1f)),
+                                posY = ((cur.posY ?: (metadata.scriptInfo.playResY * 0.85f)) + dyRes)
+                                    .coerceIn(0f, metadata.scriptInfo.playResY.coerceAtLeast(1f))
+                            )
+                        }
                     )
 
                     if (isBuffering) {
@@ -412,6 +448,18 @@ fun VideoPreviewTab(
                             }
                             if (firstIdx != null) {
                                 IconButton(
+                                    onClick = { visualEditEnabled = !visualEditEnabled },
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.OpenWith,
+                                        contentDescription = strings.visualEditorMode,
+                                        modifier = Modifier.size(17.dp),
+                                        tint = if (visualEditEnabled) MaterialTheme.colorScheme.secondary
+                                        else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                IconButton(
                                     onClick = { onEditCue(firstIdx) },
                                     modifier = Modifier.size(28.dp)
                                 ) {
@@ -448,6 +496,132 @@ fun VideoPreviewTab(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
                             )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Optional Visual Positioning & 3D Perspective Panel (off by default)
+        if (visualEditEnabled) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.96f),
+                tonalElevation = 3.dp
+            ) {
+                val vo = visualOverride
+                val pIdx = primaryActiveIdx
+                val pCue = primaryActiveCue
+                if (vo == null || pIdx == null || pCue == null) {
+                    Text(
+                        text = strings.visualNoActiveCue,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                    )
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "\\pos(${(vo.posX ?: 0f).toInt()}, ${(vo.posY ?: 0f).toInt()})",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                TextButton(
+                                    onClick = {
+                                        val baseStyle = metadata.styles[pCue.style] ?: metadata.styles["Default"] ?: com.sublite.app.model.AssStyle()
+                                        val parsed = parseAssCueForRender(pCue.text, baseStyle, 1f, 1f)
+                                        visualOverride = AssVisualOverride(
+                                            cueId = pCue.id,
+                                            posX = parsed.posX ?: (metadata.scriptInfo.playResX / 2f),
+                                            posY = parsed.posY ?: (metadata.scriptInfo.playResY * 0.85f),
+                                            fontSize = parsed.rawFontSize,
+                                            rotZ = -parsed.rotZ,
+                                            rotX = parsed.rotX,
+                                            rotY = parsed.rotY
+                                        )
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                    modifier = Modifier.height(28.dp)
+                                ) { Text(strings.reset, style = MaterialTheme.typography.labelSmall) }
+                                Button(
+                                    onClick = {
+                                        val updatedText = updateAssVisualTags(
+                                            rawText = pCue.text,
+                                            posX = vo.posX,
+                                            posY = vo.posY,
+                                            fontSize = vo.fontSize,
+                                            rotZ = vo.rotZ,
+                                            rotX = vo.rotX,
+                                            rotY = vo.rotY
+                                        )
+                                        onSaveCueText(pIdx, updatedText)
+                                        visualEditEnabled = false
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                    modifier = Modifier.height(28.dp)
+                                ) { Text(strings.save, style = MaterialTheme.typography.labelSmall) }
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text("${strings.visualSizeLabel} ${(vo.fontSize ?: 54f).toInt()}", style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(68.dp))
+                            Slider(
+                                value = (vo.fontSize ?: 54f).coerceIn(12f, 180f),
+                                onValueChange = { visualOverride = vo.copy(fontSize = it) },
+                                valueRange = 12f..180f,
+                                modifier = Modifier.weight(1f).height(24.dp)
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text("${strings.visualRotZLabel} ${(vo.rotZ ?: 0f).toInt()}°", style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(68.dp))
+                            Slider(
+                                value = (vo.rotZ ?: 0f).coerceIn(-180f, 180f),
+                                onValueChange = { visualOverride = vo.copy(rotZ = it) },
+                                valueRange = -180f..180f,
+                                modifier = Modifier.weight(1f).height(24.dp)
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                                Text("${strings.visualRotXLabel} ${(vo.rotX ?: 0f).toInt()}°", style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(48.dp))
+                                Slider(
+                                    value = (vo.rotX ?: 0f).coerceIn(-75f, 75f),
+                                    onValueChange = { visualOverride = vo.copy(rotX = it) },
+                                    valueRange = -75f..75f,
+                                    modifier = Modifier.weight(1f).height(24.dp)
+                                )
+                            }
+                            Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                                Text("${strings.visualRotYLabel} ${(vo.rotY ?: 0f).toInt()}°", style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(48.dp))
+                                Slider(
+                                    value = (vo.rotY ?: 0f).coerceIn(-75f, 75f),
+                                    onValueChange = { visualOverride = vo.copy(rotY = it) },
+                                    valueRange = -75f..75f,
+                                    modifier = Modifier.weight(1f).height(24.dp)
+                                )
+                            }
                         }
                     }
                 }

@@ -1,6 +1,7 @@
 package com.sublite.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,6 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
@@ -27,14 +29,24 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sublite.app.model.AssScriptInfo
 import com.sublite.app.model.AssStyle
 import com.sublite.app.model.SubtitleCue
 import com.sublite.app.parser.SubtitleParser
+import java.util.Locale
 import kotlin.math.roundToInt
+
+data class AssVisualOverride(
+    val cueId: Long,
+    val posX: Float? = null,
+    val posY: Float? = null,
+    val fontSize: Float? = null,
+    val rotZ: Float? = null,
+    val rotX: Float? = null,
+    val rotY: Float? = null
+)
 
 data class ParsedAssLine(
     val annotatedText: AnnotatedString,
@@ -56,6 +68,9 @@ data class ParsedAssLine(
     val shadowSize: Float,
     val blurRadius: Float,
     val rotZ: Float,
+    val rotX: Float,
+    val rotY: Float,
+    val rawFontSize: Float,
     val scaleX: Float,
     val scaleY: Float,
     val alphaMultiplier: Float
@@ -72,14 +87,65 @@ private val fsRegex = Regex("\\\\fs(\\d+(?:\\.\\d+)?)")
 private val fscxRegex = Regex("\\\\fscx(\\d+(?:\\.\\d+)?)")
 private val fscyRegex = Regex("\\\\fscy(\\d+(?:\\.\\d+)?)")
 private val frzRegex = Regex("\\\\frz?(-?\\d+(?:\\.\\d+)?)")
+private val frxRegex = Regex("\\\\frx(-?\\d+(?:\\.\\d+)?)")
+private val fryRegex = Regex("\\\\fry(-?\\d+(?:\\.\\d+)?)")
 private val bordRegex = Regex("\\\\bord(\\d+(?:\\.\\d+)?)")
 private val shadRegex = Regex("\\\\shad(\\d+(?:\\.\\d+)?)")
 private val blurRegex = Regex("\\\\(?:blur|be)(\\d+(?:\\.\\d+)?)")
 
+/**
+ * Updates or inserts \pos(x,y), \fs, \frz, \frx, \fry inside the first ASS override block
+ * without stripping or altering any other tags or dialogue text.
+ */
+fun updateAssVisualTags(
+    rawText: String,
+    posX: Float?,
+    posY: Float?,
+    fontSize: Float?,
+    rotZ: Float?,
+    rotX: Float?,
+    rotY: Float?
+): String {
+    val fmt = { v: Float -> String.format(Locale.US, "%.1f", v).removeSuffix(".0") }
+    val firstMatch = tagBlockRegex.find(rawText)
+    var block = firstMatch?.groupValues?.get(1).orEmpty()
+
+    if (posX != null && posY != null) {
+        val tag = "\\pos(${fmt(posX)},${fmt(posY)})"
+        block = if (posRegex.containsMatchIn(block)) posRegex.replace(block, tag) else block + tag
+    }
+    if (fontSize != null) {
+        val tag = "\\fs${fmt(fontSize.coerceAtLeast(1f))}"
+        block = if (fsRegex.containsMatchIn(block)) fsRegex.replace(block, tag) else block + tag
+    }
+    if (rotZ != null) {
+        val tag = "\\frz${fmt(rotZ)}"
+        block = if (frzRegex.containsMatchIn(block)) frzRegex.replace(block, tag) else block + tag
+    }
+    if (rotX != null) {
+        val tag = "\\frx${fmt(rotX)}"
+        block = if (frxRegex.containsMatchIn(block)) frxRegex.replace(block, tag) else block + tag
+    }
+    if (rotY != null) {
+        val tag = "\\fry${fmt(rotY)}"
+        block = if (fryRegex.containsMatchIn(block)) fryRegex.replace(block, tag) else block + tag
+    }
+
+    return if (firstMatch != null) {
+        rawText.replaceRange(firstMatch.range, "{$block}")
+    } else if (block.isNotEmpty()) {
+        "{$block}$rawText"
+    } else {
+        rawText
+    }
+}
+
 fun parseAssCueForRender(
     rawText: String,
     baseStyle: AssStyle,
-    scaleFactor: Float
+    scaleFactor: Float,
+    pxToSpFactor: Float = 1f,
+    visualOverride: AssVisualOverride? = null
 ): ParsedAssLine {
     var alignment = baseStyle.alignment
     var posX: Float? = null
@@ -93,6 +159,8 @@ fun parseAssCueForRender(
     var fadIn = 0L
     var fadOut = 0L
     var rotZ = baseStyle.angle
+    var rotX = 0f
+    var rotY = 0f
     var scX = baseStyle.scaleX / 100f
     var scY = baseStyle.scaleY / 100f
     var outlineSize = baseStyle.outline
@@ -105,7 +173,11 @@ fun parseAssCueForRender(
     var curUnderline = baseStyle.underline
     var curStrike = baseStyle.strikeOut
     var curColor = baseStyle.primaryColor
-    var curFontSize = (baseStyle.fontSize * scaleFactor).coerceIn(10f, 38f)
+    var rawFontSize = baseStyle.fontSize
+    val calcSp = { assFs: Float ->
+        (assFs * scaleFactor * pxToSpFactor).coerceIn(6f, 120f)
+    }
+    var curFontSizeSp = calcSp(rawFontSize)
 
     val builder = AnnotatedString.Builder()
     var lastIndex = 0
@@ -117,7 +189,16 @@ fun parseAssCueForRender(
     for (match in tagBlockRegex.findAll(normalized)) {
         if (match.range.first > lastIndex) {
             val chunk = normalized.substring(lastIndex, match.range.first)
-            appendStyled(builder, chunk, curBold, curItalic, curUnderline, curStrike, curColor, curFontSize)
+            appendStyled(
+                builder,
+                chunk,
+                curBold,
+                curItalic,
+                curUnderline,
+                curStrike,
+                curColor,
+                visualOverride?.fontSize?.let { calcSp(it) } ?: curFontSizeSp
+            )
         }
         val tags = match.groupValues[1]
 
@@ -149,7 +230,8 @@ fun parseAssCueForRender(
             curUnderline = baseStyle.underline
             curStrike = baseStyle.strikeOut
             curColor = baseStyle.primaryColor
-            curFontSize = (baseStyle.fontSize * scaleFactor).coerceIn(10f, 38f)
+            rawFontSize = baseStyle.fontSize
+            curFontSizeSp = calcSp(rawFontSize)
         }
 
         colorRegex.find(tags)?.let { curColor = SubtitleParser.parseAssColor(it.groupValues[1], curColor) }
@@ -159,11 +241,16 @@ fun parseAssCueForRender(
             if (aVal != null) alphaMult = ((255 - aVal.coerceIn(0, 255)) / 255f)
         }
         fsRegex.find(tags)?.let { m ->
-            m.groupValues[1].toFloatOrNull()?.let { curFontSize = (it * scaleFactor).coerceIn(10f, 40f) }
+            m.groupValues[1].toFloatOrNull()?.let {
+                rawFontSize = it
+                curFontSizeSp = calcSp(it)
+            }
         }
         fscxRegex.find(tags)?.let { m -> m.groupValues[1].toFloatOrNull()?.let { scX = (it / 100f).coerceIn(0.2f, 3f) } }
         fscyRegex.find(tags)?.let { m -> m.groupValues[1].toFloatOrNull()?.let { scY = (it / 100f).coerceIn(0.2f, 3f) } }
         frzRegex.find(tags)?.let { m -> m.groupValues[1].toFloatOrNull()?.let { rotZ = -it } }
+        frxRegex.find(tags)?.let { m -> m.groupValues[1].toFloatOrNull()?.let { rotX = it } }
+        fryRegex.find(tags)?.let { m -> m.groupValues[1].toFloatOrNull()?.let { rotY = it } }
         bordRegex.find(tags)?.let { m -> m.groupValues[1].toFloatOrNull()?.let { outlineSize = it } }
         shadRegex.find(tags)?.let { m -> m.groupValues[1].toFloatOrNull()?.let { shadowSize = it } }
         blurRegex.find(tags)?.let { m -> m.groupValues[1].toFloatOrNull()?.let { blur = it } }
@@ -172,18 +259,34 @@ fun parseAssCueForRender(
     }
 
     if (lastIndex < normalized.length) {
-        appendStyled(builder, normalized.substring(lastIndex), curBold, curItalic, curUnderline, curStrike, curColor, curFontSize)
+        appendStyled(
+            builder,
+            normalized.substring(lastIndex),
+            curBold,
+            curItalic,
+            curUnderline,
+            curStrike,
+            curColor,
+            visualOverride?.fontSize?.let { calcSp(it) } ?: curFontSizeSp
+        )
     }
+
+    val finalPosX = visualOverride?.posX ?: posX
+    val finalPosY = visualOverride?.posY ?: posY
+    val finalRotZ = visualOverride?.rotZ?.let { -it } ?: rotZ
+    val finalRotX = visualOverride?.rotX ?: rotX
+    val finalRotY = visualOverride?.rotY ?: rotY
+    val finalRawFs = visualOverride?.fontSize ?: rawFontSize
 
     return ParsedAssLine(
         annotatedText = builder.toAnnotatedString(),
         alignment = alignment,
-        posX = posX,
-        posY = posY,
-        moveStartX = mX1,
-        moveStartY = mY1,
-        moveEndX = mX2,
-        moveEndY = mY2,
+        posX = finalPosX,
+        posY = finalPosY,
+        moveStartX = if (visualOverride?.posX != null) null else mX1,
+        moveStartY = if (visualOverride?.posY != null) null else mY1,
+        moveEndX = if (visualOverride?.posX != null) null else mX2,
+        moveEndY = if (visualOverride?.posY != null) null else mY2,
         moveT1 = mT1,
         moveT2 = mT2,
         fadInMs = fadIn,
@@ -194,7 +297,10 @@ fun parseAssCueForRender(
         outlineSize = outlineSize,
         shadowSize = shadowSize,
         blurRadius = blur,
-        rotZ = rotZ,
+        rotZ = finalRotZ,
+        rotX = finalRotX,
+        rotY = finalRotY,
+        rawFontSize = finalRawFs,
         scaleX = scX,
         scaleY = scY,
         alphaMultiplier = alphaMult
@@ -239,11 +345,13 @@ fun AssOverlayLayer(
     currentPositionMs: Long,
     videoWidth: Int,
     videoHeight: Int,
+    visualEditEnabled: Boolean = false,
+    visualOverride: AssVisualOverride? = null,
+    onVisualDragPlayRes: ((dxPlayRes: Float, dyPlayRes: Float) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     if (activeCues.isEmpty()) return
 
-    // Sort by ASS Layer so higher layers render on top
     val layeredCues = remember(activeCues) {
         activeCues.sortedBy { it.layer.toIntOrNull() ?: 0 }
     }
@@ -252,8 +360,9 @@ fun AssOverlayLayer(
         val density = LocalDensity.current
         val containerW = with(density) { maxWidth.toPx() }
         val containerH = with(density) { maxHeight.toPx() }
+        // Convert physical pixel font height accurately to Compose sp without double-scaling
+        val pxToSpFactor = 1f / (density.density * density.fontScale).coerceAtLeast(0.5f)
 
-        // Compute actual rendered video rectangle accounting for letterbox/pillarbox
         val vidAspect = if (videoWidth > 0 && videoHeight > 0) {
             videoWidth.toFloat() / videoHeight.toFloat()
         } else {
@@ -272,22 +381,38 @@ fun AssOverlayLayer(
         val vidHDp = with(density) { vidH.toDp() }
         val offXDp = with(density) { offsetX.toDp() }
         val offYDp = with(density) { offsetY.toDp() }
-        val scaleFactor = (vidH / scriptInfo.playResY.coerceAtLeast(360f)).coerceIn(0.20f, 1.4f)
+        val playResX = scriptInfo.playResX.coerceAtLeast(1f)
+        val playResY = scriptInfo.playResY.coerceAtLeast(360f)
+        val scaleFactor = (vidH / playResY).coerceIn(0.10f, 3.0f)
+
+        val dragMod = if (visualEditEnabled && onVisualDragPlayRes != null) {
+            Modifier.pointerInput(vidW, vidH, playResX, playResY) {
+                detectDragGestures { change, dragAmount ->
+                    change.consume()
+                    val dxRes = (dragAmount.x / vidW.coerceAtLeast(1f)) * playResX
+                    val dyRes = (dragAmount.y / vidH.coerceAtLeast(1f)) * playResY
+                    onVisualDragPlayRes(dxRes, dyRes)
+                }
+            }
+        } else {
+            Modifier
+        }
 
         Box(
             modifier = Modifier
                 .offset(x = offXDp, y = offYDp)
                 .size(width = vidWDp, height = vidHDp)
+                .then(dragMod)
         ) {
             for (cue in layeredCues) {
                 if (!cue.isDialogue) continue
                 val baseStyle = styles[cue.style] ?: styles["Default"] ?: AssStyle()
-                val parsed = remember(cue.id, cue.text, cue.style, scaleFactor) {
-                    parseAssCueForRender(cue.text, baseStyle, scaleFactor)
+                val overrideForCue = if (visualOverride?.cueId == cue.id) visualOverride else null
+                val parsed = remember(cue.id, cue.text, cue.style, scaleFactor, pxToSpFactor, overrideForCue) {
+                    parseAssCueForRender(cue.text, baseStyle, scaleFactor, pxToSpFactor, overrideForCue)
                 }
                 if (parsed.annotatedText.isEmpty()) continue
 
-                // Interpolate \fad(in, out)
                 val fadAlpha = computeFadeAlpha(
                     posMs = currentPositionMs,
                     startMs = cue.startMs,
@@ -296,9 +421,8 @@ fun AssOverlayLayer(
                     fadOut = parsed.fadOutMs
                 )
                 val finalAlpha = (parsed.alphaMultiplier * fadAlpha).coerceIn(0f, 1f)
-                if (finalAlpha <= 0.01f) continue
+                if (finalAlpha <= 0.01f && overrideForCue == null) continue
 
-                // Interpolate \move or use \pos
                 val targetPos: Pair<Float, Float>? = when {
                     parsed.moveStartX != null && parsed.moveStartY != null &&
                         parsed.moveEndX != null && parsed.moveEndY != null -> {
@@ -329,13 +453,20 @@ fun AssOverlayLayer(
                         Modifier
                             .background(parsed.backColor, RoundedCornerShape(4.dp))
                             .padding(horizontal = 8.dp, vertical = 4.dp)
+                    } else if (visualEditEnabled && overrideForCue != null) {
+                        Modifier
+                            .background(Color(0x336C9EFF), RoundedCornerShape(4.dp))
+                            .padding(horizontal = 4.dp, vertical = 2.dp)
                     } else {
                         Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
                     }
                     Box(
                         modifier = bgMod.graphicsLayer {
-                            alpha = finalAlpha
+                            alpha = if (overrideForCue != null) finalAlpha.coerceAtLeast(0.75f) else finalAlpha
                             rotationZ = parsed.rotZ
+                            rotationX = parsed.rotX
+                            rotationY = parsed.rotY
+                            cameraDistance = 12f * density.density
                             scaleX = parsed.scaleX
                             scaleY = parsed.scaleY
                             transformOrigin = TransformOrigin.Center
@@ -359,10 +490,9 @@ fun AssOverlayLayer(
                 }
 
                 if (targetPos != null) {
-                    val anchorPxX = (targetPos.first / scriptInfo.playResX.coerceAtLeast(1f)) * vidW
-                    val anchorPxY = (targetPos.second / scriptInfo.playResY.coerceAtLeast(1f)) * vidH
+                    val anchorPxX = (targetPos.first / playResX) * vidW
+                    val anchorPxY = (targetPos.second / playResY) * vidH
 
-                    // Anchor child according to ASS \an1..9!
                     Layout(content = contentBox) { measurables, constraints ->
                         val placeable = measurables.first().measure(constraints)
                         val w = placeable.width

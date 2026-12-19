@@ -408,7 +408,7 @@ fun SettingsTab(
                         }
                     }
                     Text(
-                        text = "${strings.cardBorderWidthLabel}: ${String.format("%.1f", settings.cardBorderWidthDp)} dp",
+                        text = "${strings.cardBorderWidthLabel}: ${String.format(java.util.Locale.US, "%.1f", settings.cardBorderWidthDp)} dp",
                         style = MaterialTheme.typography.bodySmall
                     )
                     Slider(

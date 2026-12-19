@@ -471,7 +471,7 @@ private fun ComparePane(
                                 color = MaterialTheme.colorScheme.primary
                             )
                             Text(
-                                text = "${SubtitleParser.formatAssTime(cue.startMs)} → ${SubtitleParser.formatAssTime(cue.endMs)}",
+                                text = "${SubtitleParser.formatAssTime(cue.startMs)} -> ${SubtitleParser.formatAssTime(cue.endMs)}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (timeDiff) Color(0xFFFFB300) else MaterialTheme.colorScheme.onSurfaceVariant
                             )

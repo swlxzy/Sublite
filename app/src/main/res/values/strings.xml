@@ -165,6 +165,12 @@
     <string name="glossary_desc">Bu proje için karakter isimleri, hitap (sen/siz) ve özel terim listesi. AI çevirilere otomatik eklenir.</string>
     <string name="glossary_hint">Örn: Tetsuo -> Tetsuo (sen)\nSensei -> Hocam</string>
     <string name="open_glossary">Sözlüğü Düzenle</string>
+    <string name="visual_editor_mode">Görsel Konumlandırma</string>
+    <string name="visual_size_label">Boyut</string>
+    <string name="visual_rot_z_label">Döndür Z</string>
+    <string name="visual_rot_x_label">3D X</string>
+    <string name="visual_rot_y_label">3D Y</string>
+    <string name="visual_no_active_cue">Konumlandırmak için aktif bir satırın üzerine sarın.</string>
     <string name="exit_title">Uygulamadan Çık</string>
     <string name="exit_message">Çalışmanız yerel depolamaya otomatik kaydedildi, ancak henüz dışa aktarmadınız. Çıkmak istiyor musunuz?</string>
     <string name="exit_button">Çık</string>

@@ -165,6 +165,12 @@
     <string name="glossary_desc">Per-project character names, tone rules, and terms automatically included in AI translations.</string>
     <string name="glossary_hint">e.g. Tetsuo -> Tetsuo (informal)\nSensei -> Teacher</string>
     <string name="open_glossary">Edit Glossary</string>
+    <string name="visual_editor_mode">Visual Positioning</string>
+    <string name="visual_size_label">Size</string>
+    <string name="visual_rot_z_label">Rotate Z</string>
+    <string name="visual_rot_x_label">3D X</string>
+    <string name="visual_rot_y_label">3D Y</string>
+    <string name="visual_no_active_cue">Seek to an active line to position it visually.</string>
     <string name="exit_title">Exit App</string>
     <string name="exit_message">Your work is auto-saved locally, but not yet exported. Do you want to exit?</string>
     <string name="exit_button">Exit</string>
