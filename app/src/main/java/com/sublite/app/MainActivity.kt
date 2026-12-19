@@ -255,7 +255,7 @@ private fun SubLiteApp(
         val safe = if (durationMs > 0L) targetMs.coerceIn(0L, durationMs) else targetMs.coerceAtLeast(0L)
         hasEnded = false
         runCatching {
-            mediaPlayer.setTime(safe, true)
+            mediaPlayer.setTime(safe, false)
         }.onFailure {
             mediaPlayer.time = safe
         }
@@ -288,7 +288,7 @@ private fun SubLiteApp(
                 runCatching { mediaPlayer.spuDelay = subtitleDelayMs * 1000L }
             }
             if (startPositionMs > 0L) {
-                runCatching { mediaPlayer.setTime(startPositionMs, true) }
+                runCatching { mediaPlayer.setTime(startPositionMs, false) }
             }
             if (!autoPlay) {
                 mediaPlayer.pause()
