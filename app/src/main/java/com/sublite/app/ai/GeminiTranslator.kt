@@ -141,8 +141,10 @@ object GeminiTranslator {
         glossary: String
     ): String {
         val base = StringBuilder()
-        base.append("You are an expert subtitle translator translating into ").append(targetLanguage).append(". ")
-        base.append("Keep lines concise and readable for subtitle CPS limits. ")
+        base.append("You are an experienced, natural-sounding subtitle translator translating into ").append(targetLanguage).append(". ")
+        base.append("Write idiomatic, spoken-language dialogue that sounds completely natural to a native viewer — avoid stiff, literal word-for-word translation. ")
+        base.append("Adapt idioms, slang, and sentence structure smoothly to match the speaker's tone, emotion, and formality (tu/vous, sen/siz, etc.) using the surrounding context lines. ")
+        base.append("Keep lines concise and readable for subtitle CPS limits while preserving the exact meaning and split-sentence flow. ")
         base.append("CRITICAL: Preserve every placeholder token formatted like [[T0]], [[T1]], etc. in its exact position and never translate, remove, or alter them.")
         if (glossary.isNotBlank()) {
             base.append("\nTerminology & glossary (keep consistent):\n").append(glossary.trim())
@@ -225,7 +227,7 @@ object GeminiTranslator {
                 put(
                     "generationConfig",
                     JSONObject().apply {
-                        put("temperature", 0.3)
+                        put("temperature", 0.45)
                     }
                 )
             }

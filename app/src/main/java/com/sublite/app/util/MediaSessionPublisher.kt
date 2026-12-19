@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
+import android.os.SystemClock
 
 /**
  * Passive, zero-dependency MediaSession metadata publisher for companion apps
@@ -13,6 +14,10 @@ import android.media.session.PlaybackState
 object MediaSessionPublisher {
 
     private var session: MediaSession? = null
+    private var lastTitle: String? = null
+    private var lastStatus: String? = null
+    private var lastFormat: String? = null
+    private var lastDurationMs: Long = -1L
 
     fun update(
         context: Context,
@@ -26,28 +31,44 @@ object MediaSessionPublisher {
         runCatching {
             val activeSession = session ?: MediaSession(context.applicationContext, "SubLite").also {
                 session = it
+                lastTitle = null
+                lastStatus = null
+                lastFormat = null
+                lastDurationMs = -1L
             }
 
-            val metaBuilder = MediaMetadata.Builder()
-                .putString(MediaMetadata.METADATA_KEY_TITLE, projectTitle.ifBlank { "SubLite" })
-                .putString(MediaMetadata.METADATA_KEY_ARTIST, subtitleStatus)
-                .putString(MediaMetadata.METADATA_KEY_ALBUM, formatLabel)
+            val safeTitle = projectTitle.ifBlank { "SubLite" }
+            if (safeTitle != lastTitle || subtitleStatus != lastStatus ||
+                formatLabel != lastFormat || durationMs != lastDurationMs
+            ) {
+                val metaBuilder = MediaMetadata.Builder()
+                    .putString(MediaMetadata.METADATA_KEY_TITLE, safeTitle)
+                    .putString(MediaMetadata.METADATA_KEY_ARTIST, subtitleStatus)
+                    .putString(MediaMetadata.METADATA_KEY_ALBUM, formatLabel)
 
-            if (durationMs > 0L) {
-                metaBuilder.putLong(MediaMetadata.METADATA_KEY_DURATION, durationMs)
+                if (durationMs > 0L) {
+                    metaBuilder.putLong(MediaMetadata.METADATA_KEY_DURATION, durationMs)
+                }
+                activeSession.setMetadata(metaBuilder.build())
+                lastTitle = safeTitle
+                lastStatus = subtitleStatus
+                lastFormat = formatLabel
+                lastDurationMs = durationMs
             }
-            activeSession.setMetadata(metaBuilder.build())
 
             val state = PlaybackState.Builder()
                 .setActions(0L)
                 .setState(
                     if (isPlaying) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED,
                     positionMs.coerceAtLeast(0L),
-                    if (isPlaying) 1f else 0f
+                    if (isPlaying) 1f else 0f,
+                    SystemClock.elapsedRealtime()
                 )
                 .build()
             activeSession.setPlaybackState(state)
-            activeSession.isActive = true
+            if (!activeSession.isActive) {
+                activeSession.isActive = true
+            }
         }
     }
 
@@ -57,5 +78,9 @@ object MediaSessionPublisher {
             session?.release()
         }
         session = null
+        lastTitle = null
+        lastStatus = null
+        lastFormat = null
+        lastDurationMs = -1L
     }
 }

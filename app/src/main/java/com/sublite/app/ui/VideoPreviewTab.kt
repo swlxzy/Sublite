@@ -82,6 +82,8 @@ fun VideoPreviewTab(
     onVideoPicked: (Uri) -> Unit,
     onTogglePlayPause: () -> Unit,
     onSeekTo: (Long) -> Unit,
+    onSeekBy: (Long) -> Unit = {},
+    onJumpToSubtitleLine: (Int) -> Unit = {},
     onRetryPlayback: () -> Unit,
     onEditCue: (Int) -> Unit,
     onSaveCueText: (Int, String) -> Unit = { _, _ -> }
@@ -115,7 +117,12 @@ fun VideoPreviewTab(
     var visualEditEnabled by remember { mutableStateOf(false) }
     var visualOverride by remember { mutableStateOf<AssVisualOverride?>(null) }
 
-    val primaryActiveIdx = activeCueIndices.firstOrNull()
+    var selectedActiveCueIdx by remember { mutableStateOf<Int?>(null) }
+    val primaryActiveIdx = if (selectedActiveCueIdx != null && selectedActiveCueIdx in activeCueIndices) {
+        selectedActiveCueIdx
+    } else {
+        activeCueIndices.firstOrNull()
+    }
     val primaryActiveCue = primaryActiveIdx?.let { cues.getOrNull(it) }
 
     LaunchedEffect(visualEditEnabled, primaryActiveCue?.id) {
@@ -447,7 +454,7 @@ fun VideoPreviewTab(
                                     )
                                 }
                             }
-                            if (firstIdx != null) {
+                            if (primaryActiveIdx != null) {
                                 IconButton(
                                     onClick = { visualEditEnabled = !visualEditEnabled },
                                     modifier = Modifier.size(28.dp)
@@ -461,7 +468,7 @@ fun VideoPreviewTab(
                                     )
                                 }
                                 IconButton(
-                                    onClick = { onEditCue(firstIdx) },
+                                    onClick = { onEditCue(primaryActiveIdx) },
                                     modifier = Modifier.size(28.dp)
                                 ) {
                                     Icon(
@@ -475,28 +482,102 @@ fun VideoPreviewTab(
                         }
                     }
 
-                    // Fixed-height scrollable text body (2 lines visible by default, more if dragged open)
-                    Box(
+                    // Fixed-height scrollable body showing ALL simultaneous/overlapping active cues.
+                    // Tap any line to jump directly to it in the Subtitle Editor; each cue has its own Edit & Visual buttons.
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
-                            .padding(horizontal = 12.dp, vertical = 4.dp)
-                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 12.dp, vertical = 2.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        if (activeCue != null) {
-                            Text(
-                                text = activeCue.text.replace("\\N", "\n").replace("\\n", "\n"),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = if (clampedDrawerHeightPx <= defaultDrawerHeightPx + 12f) 2 else Int.MAX_VALUE,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        } else {
+                        if (activeCueIndices.isEmpty()) {
                             Text(
                                 text = if (cues.isEmpty()) strings.noSubtitle else strings.noActiveSubtitle,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
                             )
+                        } else if (activeCueIndices.size == 1 && activeCue != null) {
+                            Text(
+                                text = activeCue.text.replace("\\N", "\n").replace("\\n", "\n"),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = if (clampedDrawerHeightPx <= defaultDrawerHeightPx + 12f) 2 else Int.MAX_VALUE,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable { onJumpToSubtitleLine(activeCueIndices.first()) }
+                                    .padding(vertical = 2.dp)
+                            )
+                        } else {
+                            activeCueIndices.forEach { idx ->
+                                val cueItem = cues.getOrNull(idx) ?: return@forEach
+                                val isSelectedForVisual = idx == primaryActiveIdx
+                                val itemBg = if (isSelectedForVisual) {
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(itemBg)
+                                        .clickable {
+                                            selectedActiveCueIdx = idx
+                                            onJumpToSubtitleLine(idx)
+                                        }
+                                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = "#${idx + 1}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    Text(
+                                        text = cueItem.text.replace("\\N", " ").replace("\\n", " "),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    IconButton(
+                                        onClick = {
+                                            selectedActiveCueIdx = idx
+                                            visualEditEnabled = true
+                                        },
+                                        modifier = Modifier.size(24.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.OpenWith,
+                                            contentDescription = strings.visualEditorMode,
+                                            modifier = Modifier.size(14.dp),
+                                            tint = if (visualEditEnabled && isSelectedForVisual) MaterialTheme.colorScheme.secondary
+                                            else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            selectedActiveCueIdx = idx
+                                            onEditCue(idx)
+                                        },
+                                        modifier = Modifier.size(24.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Edit,
+                                            contentDescription = strings.editLine,
+                                            modifier = Modifier.size(14.dp),
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -690,7 +771,7 @@ fun VideoPreviewTab(
                         )
                     }
                     OutlinedButton(
-                        onClick = { onSeekTo(((if (isScrubbing) scrubPosMs else currentPositionMs) - 5_000L).coerceAtLeast(0L)) },
+                        onClick = { onSeekBy(-5_000L) },
                         enabled = videoUri != null,
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                         modifier = Modifier
@@ -702,7 +783,7 @@ fun VideoPreviewTab(
                         Text("-5s", style = MaterialTheme.typography.labelMedium)
                     }
                     OutlinedButton(
-                        onClick = { onSeekTo((if (isScrubbing) scrubPosMs else currentPositionMs) + 5_000L) },
+                        onClick = { onSeekBy(5_000L) },
                         enabled = videoUri != null,
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                         modifier = Modifier

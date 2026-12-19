@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import kotlin.math.abs
@@ -175,6 +176,8 @@ private fun SubLiteApp(
     var selectedTab by remember { mutableIntStateOf(0) }
     var editingIndex by remember { mutableStateOf<Int?>(null) }
     var showExitConfirm by remember { mutableStateOf(false) }
+    val editorListState = rememberLazyListState()
+    var pendingScrollToCueIndex by remember { mutableStateOf<Int?>(null) }
 
     val projects by viewModel.projects.collectAsState()
     val currentProject by viewModel.currentProject.collectAsState()
@@ -263,10 +266,10 @@ private fun SubLiteApp(
         val safe = if (durationMs > 0L) targetMs.coerceIn(0L, durationMs) else targetMs.coerceAtLeast(0L)
         hasEnded = false
         pendingSeekTargetMs = safe
-        pendingSeekDeadlineMs = System.currentTimeMillis() + 1_800L
+        pendingSeekDeadlineMs = System.currentTimeMillis() + 2_500L
         runCatching {
-            // Fast keyframe seek prevents grey corrupted reference frames on 10-bit codecs and eliminates 1-2s stalls
-            mediaPlayer.setTime(safe, true)
+            // Accurate seek prevents LibVLC from snapping backwards to an earlier keyframe (e.g. +5s jumping -5s on MKV/HEVC)
+            mediaPlayer.setTime(safe, false)
         }.onFailure {
             mediaPlayer.time = safe
         }
@@ -366,7 +369,7 @@ private fun SubLiteApp(
                         pendingInitialSeekMs = 0L
                         pendingSeekTargetMs = initSeek
                         pendingSeekDeadlineMs = System.currentTimeMillis() + 1_800L
-                        runCatching { mediaPlayer.setTime(initSeek, true) }
+                        runCatching { mediaPlayer.setTime(initSeek, false) }
                         viewModel.updatePlaybackPosition(initSeek)
                     }
                     if (pauseAfterInitialPlay) {
@@ -413,7 +416,7 @@ private fun SubLiteApp(
                     val target = pendingSeekTargetMs
                     if (target != null) {
                         val expired = System.currentTimeMillis() > pendingSeekDeadlineMs
-                        if (abs(reported - target) <= 1_000L || expired) {
+                        if (abs(reported - target) <= 800L || expired) {
                             pendingSeekTargetMs = null
                             viewModel.updatePlaybackPosition(reported)
                         }
@@ -497,7 +500,7 @@ private fun SubLiteApp(
                         cues = cues,
                         metadata = metadata,
                         activeCueIndices = activeCueIndices,
-                        currentPositionMs = currentPositionMs,
+                        currentPositionMs = pendingSeekTargetMs ?: currentPositionMs,
                         settings = settings,
                         audioTracks = audioTracks,
                         selectedAudioTrackId = selectedAudioTrackId,
@@ -542,6 +545,11 @@ private fun SubLiteApp(
                             }
                         },
                         onSeekTo = { ms -> applySeek(ms) },
+                        onSeekBy = { deltaMs -> applySeek((pendingSeekTargetMs ?: currentPositionMs) + deltaMs) },
+                        onJumpToSubtitleLine = { idx ->
+                            pendingScrollToCueIndex = idx
+                            selectedTab = 1
+                        },
                         onRetryPlayback = {
                             videoUri?.let { loadVideoUri(it, startPositionMs = currentPositionMs, autoPlay = true) }
                         },
@@ -613,6 +621,9 @@ private fun SubLiteApp(
                         onApplyTimingReport = viewModel::applyTimingReport,
                         onAiTranslateBatch = viewModel::translateBatchWithAi,
                         onCancelAiTranslation = viewModel::cancelAiTranslation,
+                        listState = editorListState,
+                        pendingScrollToIndex = pendingScrollToCueIndex,
+                        onConsumePendingScroll = { pendingScrollToCueIndex = null },
                         onJumpToVideoTime = { ms ->
                             applySeek(ms)
                             selectedTab = 0

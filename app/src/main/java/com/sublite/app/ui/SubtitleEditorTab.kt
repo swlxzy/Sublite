@@ -7,6 +7,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -84,11 +85,23 @@ fun SubtitleEditorTab(
     onApplyTimingReport: (TimingAnalysisReport) -> Unit,
     onAiTranslateBatch: (Set<Int>?) -> Unit,
     onCancelAiTranslation: () -> Unit,
+    listState: LazyListState = rememberLazyListState(),
+    pendingScrollToIndex: Int? = null,
+    onConsumePendingScroll: () -> Unit = {},
     onJumpToVideoTime: (Long) -> Unit
 ) {
     val strings = LocalStrings.current
-    val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
+
+    LaunchedEffect(pendingScrollToIndex, cues.size) {
+        val target = pendingScrollToIndex ?: return@LaunchedEffect
+        if (target in cues.indices) {
+            if (searchQuery.isNotBlank()) onSearchQueryChange("")
+            if (diagnosticFilter != DiagnosticFilter.ALL) onSetDiagnosticFilter(DiagnosticFilter.ALL)
+            listState.scrollToItem(target)
+            onConsumePendingScroll()
+        }
+    }
 
     var showJumpDialog by remember { mutableStateOf(false) }
     var showReplaceDialog by remember { mutableStateOf(false) }
