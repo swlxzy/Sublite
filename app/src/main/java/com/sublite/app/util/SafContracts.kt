@@ -27,7 +27,7 @@ class OpenDocumentWithInitialUri : ActivityResultContract<OpenDocumentArgs, Uri?
             if (input.mimeTypes.isNotEmpty()) {
                 putExtra(Intent.EXTRA_MIME_TYPES, input.mimeTypes)
             }
-            if (input.initialUri.isNotBlank()) {
+            if (input.initialUri.startsWith("content://")) {
                 runCatching {
                     putExtra(DocumentsContract.EXTRA_INITIAL_URI, Uri.parse(input.initialUri))
                 }
@@ -46,7 +46,7 @@ class CreateDocumentWithInitialUri : ActivityResultContract<CreateDocumentArgs, 
             addCategory(Intent.CATEGORY_OPENABLE)
             type = input.mimeType
             putExtra(Intent.EXTRA_TITLE, input.fileName)
-            if (input.initialUri.isNotBlank()) {
+            if (input.initialUri.startsWith("content://")) {
                 runCatching {
                     putExtra(DocumentsContract.EXTRA_INITIAL_URI, Uri.parse(input.initialUri))
                 }

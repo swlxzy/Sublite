@@ -187,8 +187,8 @@ class MainViewModel : ViewModel() {
         val repository = repo ?: return
         val updated = transform(_settings.value)
         _settings.value = updated
-        viewModelScope.launch {
-            withContext(Dispatchers.IO) { repository.saveSettings(updated) }
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { repository.saveSettings(updated) }
         }
         if (_diagnosticFilter.value == DiagnosticFilter.HIGH_CPS) {
             recomputeFilter()
@@ -409,11 +409,15 @@ class MainViewModel : ViewModel() {
     fun setVideoUri(uri: Uri) {
         _videoUri.value = uri
         val uriStr = uri.toString()
-        updateSettings { it.copy(lastVideoPickerUri = uriStr) }
+        val updatedSettings = _settings.value.copy(lastVideoPickerUri = uriStr)
+        _settings.value = updatedSettings
         val repository = repo
         if (repository != null) {
             viewModelScope.launch(Dispatchers.IO) {
-                repository.setLastVideoUri(uriStr)
+                runCatching {
+                    repository.saveSettings(updatedSettings)
+                    repository.setLastVideoUri(uriStr)
+                }
             }
         }
         val cur = _currentProject.value

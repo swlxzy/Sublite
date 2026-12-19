@@ -3,7 +3,6 @@ package com.sublite.app.ui
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
-import com.sublite.app.ui.theme.LocalCardBorder
 import com.sublite.app.util.OpenDocumentArgs
 import com.sublite.app.util.OpenDocumentWithInitialUri
 import androidx.compose.foundation.background
@@ -94,7 +93,6 @@ fun VideoPreviewTab(
     val strings = LocalStrings.current
     val density = LocalDensity.current
 
-    val cardBorder = LocalCardBorder.current
     val videoPicker = rememberLauncherForActivityResult(
         contract = OpenDocumentWithInitialUri()
     ) { uri ->
@@ -362,9 +360,9 @@ fun VideoPreviewTab(
                     .fillMaxWidth()
                     .height(with(density) { clampedDrawerHeightPx.toDp() })
                     .align(Alignment.BottomCenter),
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+                color = MaterialTheme.colorScheme.surface,
                 shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp),
-                tonalElevation = 4.dp
+                tonalElevation = 0.dp
             ) {
                 Column(
                     modifier = Modifier.fillMaxSize()
@@ -600,9 +598,8 @@ fun VideoPreviewTab(
         if (visualEditEnabled) {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.96f),
-                border = cardBorder,
-                tonalElevation = 3.dp
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 0.dp
             ) {
                 val vo = visualOverride
                 val pIdx = primaryActiveIdx
@@ -727,8 +724,7 @@ fun VideoPreviewTab(
         Surface(
             modifier = Modifier.fillMaxWidth(),
             color = MaterialTheme.colorScheme.surface,
-            border = cardBorder,
-            tonalElevation = 2.dp
+            tonalElevation = 0.dp
         ) {
             Column(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),

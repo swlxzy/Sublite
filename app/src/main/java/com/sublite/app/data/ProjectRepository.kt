@@ -21,6 +21,7 @@ class ProjectRepository(context: Context) {
     private val rootDir = File(context.filesDir, "sublite_projects").apply { mkdirs() }
     private val indexFile = File(rootDir, "projects_index.json")
     private val prefsFile = File(rootDir, "app_prefs.json")
+    private val prefsLock = Any()
 
     private fun projectDir(projectId: String): File =
         File(rootDir, projectId).apply { mkdirs() }
@@ -196,29 +197,29 @@ class ProjectRepository(context: Context) {
         }
     }
 
-    fun getLastActiveProjectId(): String? {
-        return readPrefsObject().optString("lastProjectId").ifBlank { null }
+    fun getLastActiveProjectId(): String? = synchronized(prefsLock) {
+        readPrefsObject().optString("lastProjectId").ifBlank { null }
     }
 
-    fun setLastActiveProjectId(projectId: String?) {
+    fun setLastActiveProjectId(projectId: String?) = synchronized(prefsLock) {
         val obj = readPrefsObject().apply {
             put("lastProjectId", projectId.orEmpty())
         }
         atomicWriteText(prefsFile, obj.toString())
     }
 
-    fun getLastVideoUri(): String? {
-        return readPrefsObject().optString("lastVideoUri").ifBlank { null }
+    fun getLastVideoUri(): String? = synchronized(prefsLock) {
+        readPrefsObject().optString("lastVideoUri").ifBlank { null }
     }
 
-    fun setLastVideoUri(uri: String?) {
+    fun setLastVideoUri(uri: String?) = synchronized(prefsLock) {
         val obj = readPrefsObject().apply {
             put("lastVideoUri", uri.orEmpty())
         }
         atomicWriteText(prefsFile, obj.toString())
     }
 
-    fun loadSettings(): AppSettings {
+    fun loadSettings(): AppSettings = synchronized(prefsLock) {
         val obj = readPrefsObject()
         return AppSettings(
             languageCode = obj.optString("languageCode", "tr").ifBlank { "tr" },
@@ -246,7 +247,7 @@ class ProjectRepository(context: Context) {
         )
     }
 
-    fun saveSettings(settings: AppSettings) {
+    fun saveSettings(settings: AppSettings) = synchronized(prefsLock) {
         val obj = readPrefsObject().apply {
             put("languageCode", settings.languageCode)
             put("defaultExportTreeUri", settings.defaultExportTreeUri)
@@ -467,8 +468,12 @@ class ProjectRepository(context: Context) {
         tmp.writeText(content, Charsets.UTF_8)
         if (target.exists()) target.delete()
         if (!tmp.renameTo(target)) {
-            tmp.copyTo(target, overwrite = true)
-            tmp.delete()
+            if (tmp.exists()) {
+                tmp.copyTo(target, overwrite = true)
+                tmp.delete()
+            } else {
+                target.writeText(content, Charsets.UTF_8)
+            }
         }
     }
 }
