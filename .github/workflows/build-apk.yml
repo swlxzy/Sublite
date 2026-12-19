@@ -3,10 +3,16 @@ name: Build Android APK
 on:
   push:
     branches: [ main ]
-    paths-ignore:
-      - 'README.md'
+    paths:
+      - 'app/build.gradle.kts'
+      - 'RELEASE_NOTES.md'
+
   pull_request:
     branches: [ main, master ]
+    paths:
+      - 'app/build.gradle.kts'
+      - 'RELEASE_NOTES.md'
+
   workflow_dispatch:
 
 permissions:
@@ -20,21 +26,110 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 0
+
+      # Detect changes before installing JDK and Gradle.
+      - name: Check Version and Release Notes
+        id: detect
+        env:
+          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          CURRENT_VERSION=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts)
+
+          if [ -z "$CURRENT_VERSION" ]; then
+            echo "::error::Could not determine current versionName."
+            exit 1
+          fi
+
+          BUILD=false
+          PUBLISH=false
+
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            BUILD=true
+            echo "Manual build requested."
+
+          else
+            if [ -z "$BASE_SHA" ] || [[ "$BASE_SHA" =~ ^0+$ ]]; then
+              OLD_VERSION="0.0.0"
+              VERSION_CHANGED=true
+              NOTES_CHANGED=true
+            else
+              OLD_VERSION=$(git show "$BASE_SHA:app/build.gradle.kts" 2>/dev/null | grep -oP 'versionName\s*=\s*"\K[^"]+' || true)
+
+              if [ -z "$OLD_VERSION" ]; then
+                OLD_VERSION="0.0.0"
+              fi
+
+              if [ "$CURRENT_VERSION" != "$OLD_VERSION" ]; then
+                VERSION_CHANGED=true
+              else
+                VERSION_CHANGED=false
+              fi
+
+              if git diff --quiet "$BASE_SHA" "$GITHUB_SHA" -- RELEASE_NOTES.md; then
+                NOTES_CHANGED=false
+              else
+                NOTES_CHANGED=true
+              fi
+            fi
+
+            echo "Previous version: $OLD_VERSION"
+            echo "Current version: $CURRENT_VERSION"
+            echo "Version changed: $VERSION_CHANGED"
+            echo "Release notes changed: $NOTES_CHANGED"
+
+            SORTED_VERSION=$(printf '%s\n%s\n' "$OLD_VERSION" "$CURRENT_VERSION" | sort -V | tail -n 1)
+
+            if [ "$SORTED_VERSION" = "$CURRENT_VERSION" ]; then
+              VERSION_VALID=true
+            else
+              VERSION_VALID=false
+            fi
+
+            # Version increased: build APK only.
+            if [ "$VERSION_CHANGED" = "true" ] && [ "$VERSION_VALID" = "true" ]; then
+              BUILD=true
+            fi
+
+            # Release notes changed: build APK and publish/update release.
+            if [ "$NOTES_CHANGED" = "true" ] && [ "$VERSION_VALID" = "true" ]; then
+              BUILD=true
+
+              if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+                PUBLISH=true
+              fi
+            fi
+          fi
+
+          echo "version=$CURRENT_VERSION" >> "$GITHUB_OUTPUT"
+          echo "build=$BUILD" >> "$GITHUB_OUTPUT"
+          echo "publish=$PUBLISH" >> "$GITHUB_OUTPUT"
+
+          echo "Build required: $BUILD"
+          echo "Release required: $PUBLISH"
+
+      - name: Skip Unnecessary Build
+        if: steps.detect.outputs.build != 'true'
+        run: |
+          echo "No valid version or release notes changes detected."
+          echo "Skipping APK build and release."
 
       - name: Set up JDK 17
+        if: steps.detect.outputs.build == 'true'
         uses: actions/setup-java@v4
         with:
           java-version: '17'
           distribution: 'temurin'
 
       - name: Setup Gradle
+        if: steps.detect.outputs.build == 'true'
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.10.2'
 
       - name: Check signing secrets
         id: signing
+        if: steps.detect.outputs.build == 'true'
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -51,7 +146,7 @@ jobs:
           fi
 
       - name: Run Unit Tests & Build Signed Release APK
-        if: steps.signing.outputs.enabled == 'true'
+        if: steps.detect.outputs.build == 'true' && steps.signing.outputs.enabled == 'true'
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
@@ -59,11 +154,11 @@ jobs:
         run: gradle testDebugUnitTest assembleRelease --no-daemon
 
       - name: Run Unit Tests & Build Debug APK (Fallback)
-        if: steps.signing.outputs.enabled != 'true'
+        if: steps.detect.outputs.build == 'true' && steps.signing.outputs.enabled != 'true'
         run: gradle testDebugUnitTest assembleDebug --no-daemon
 
       - name: Upload Signed Release APK Artifact
-        if: steps.signing.outputs.enabled == 'true'
+        if: steps.detect.outputs.build == 'true' && steps.signing.outputs.enabled == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: SubLite-release-apk
@@ -71,39 +166,34 @@ jobs:
           retention-days: 30
 
       - name: Upload Debug APK Artifact
-        if: steps.signing.outputs.enabled != 'true'
+        if: steps.detect.outputs.build == 'true' && steps.signing.outputs.enabled != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: SubLite-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30
 
-      - name: Publish or Update Release When RELEASE_NOTES.md Changes
-        if: github.event_name == 'push' && steps.signing.outputs.enabled == 'true'
+      - name: Publish or Update GitHub Release
+        if: steps.detect.outputs.publish == 'true' && steps.signing.outputs.enabled == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if [ ! -f RELEASE_NOTES.md ]; then
-            echo "RELEASE_NOTES.md not found, skipping release."
-            exit 0
-          fi
-
-          if ! git diff --name-only HEAD~1 HEAD | grep -qx 'RELEASE_NOTES.md'; then
-            echo "RELEASE_NOTES.md unchanged in this push, skipping release."
-            exit 0
-          fi
-
-          VER=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts)
+          VER="${{ steps.detect.outputs.version }}"
           TAG="v${VER}"
           APK="SubLite-${TAG}.apk"
+
           cp app/build/outputs/apk/release/app-release.apk "$APK"
 
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Updating existing release $TAG..."
-            gh release edit "$TAG" --notes-file RELEASE_NOTES.md
+
+            gh release edit "$TAG" \
+              --notes-file RELEASE_NOTES.md
+
             gh release upload "$TAG" "$APK" --clobber
           else
             echo "Creating new release $TAG..."
+
             gh release create "$TAG" "$APK" \
               --title "SubLite ${TAG}" \
               --notes-file RELEASE_NOTES.md
