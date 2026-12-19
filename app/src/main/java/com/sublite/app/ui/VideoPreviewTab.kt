@@ -252,7 +252,8 @@ fun VideoPreviewTab(
                             }
                         },
                         update = {
-                            runCatching { mediaPlayer.updateVideoSurfaces() }
+                            // Do NOT call updateVideoSurfaces() on every recomposition;
+                            // doing so tears down/flushes the active surface while playing/seeking.
                         },
                         onRelease = {
                             mediaPlayer.detachViews()
@@ -689,7 +690,7 @@ fun VideoPreviewTab(
                         )
                     }
                     OutlinedButton(
-                        onClick = { onSeekTo((currentPositionMs - 5_000L).coerceAtLeast(0L)) },
+                        onClick = { onSeekTo(((if (isScrubbing) scrubPosMs else currentPositionMs) - 5_000L).coerceAtLeast(0L)) },
                         enabled = videoUri != null,
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                         modifier = Modifier
@@ -701,7 +702,7 @@ fun VideoPreviewTab(
                         Text("-5s", style = MaterialTheme.typography.labelMedium)
                     }
                     OutlinedButton(
-                        onClick = { onSeekTo(currentPositionMs + 5_000L) },
+                        onClick = { onSeekTo((if (isScrubbing) scrubPosMs else currentPositionMs) + 5_000L) },
                         enabled = videoUri != null,
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                         modifier = Modifier

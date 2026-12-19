@@ -386,6 +386,13 @@ fun SubtitleEditorTab(
                         text = strings.aiProgressText(aiProgress.completed, aiProgress.total),
                         style = MaterialTheme.typography.bodyMedium
                     )
+                    if (aiProgress.currentStatus.isNotBlank()) {
+                        Text(
+                            text = aiProgress.currentStatus,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             },
             confirmButton = {

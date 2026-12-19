@@ -3,6 +3,7 @@ package com.sublite.app.data
 import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
+import com.sublite.app.model.AiTranslationState
 import com.sublite.app.model.AppSettings
 import com.sublite.app.model.ProjectInfo
 import com.sublite.app.model.SubtitleCue
@@ -38,6 +39,50 @@ class ProjectRepository(context: Context) {
 
     private fun undoSnapshotFile(projectId: String): File =
         File(projectDir(projectId), "undo_snapshot.sub")
+
+    private fun aiStateFile(projectId: String): File =
+        File(projectDir(projectId), "ai_state.json")
+
+    fun loadAiState(projectId: String): AiTranslationState {
+        val f = aiStateFile(projectId)
+        if (!f.exists() || f.length() == 0L) return AiTranslationState()
+        return runCatching {
+            val obj = JSONObject(f.readText(Charsets.UTF_8))
+            val lastIdx = obj.optInt("lastTranslatedIndex", -1)
+            val cacheObj = obj.optJSONObject("translationCache")
+            val cache = LinkedHashMap<String, String>()
+            if (cacheObj != null) {
+                val keys = cacheObj.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    val v = cacheObj.optString(k, "")
+                    if (k.isNotEmpty() && v.isNotEmpty()) {
+                        cache[k] = v
+                    }
+                }
+            }
+            AiTranslationState(lastTranslatedIndex = lastIdx, translationCache = cache)
+        }.getOrDefault(AiTranslationState())
+    }
+
+    fun saveAiState(projectId: String, state: AiTranslationState) {
+        val cacheObj = JSONObject()
+        // Cap persisted cache to last 2500 entries to keep disk reads fast
+        val entries = state.translationCache.entries.toList()
+        val start = (entries.size - 2500).coerceAtLeast(0)
+        for (i in start until entries.size) {
+            cacheObj.put(entries[i].key, entries[i].value)
+        }
+        val obj = JSONObject().apply {
+            put("lastTranslatedIndex", state.lastTranslatedIndex)
+            put("translationCache", cacheObj)
+        }
+        atomicWriteText(aiStateFile(projectId), obj.toString())
+    }
+
+    fun clearAiState(projectId: String) {
+        runCatching { aiStateFile(projectId).delete() }
+    }
 
     fun loadGlossary(projectId: String): String {
         val f = glossaryFile(projectId)
@@ -193,7 +238,8 @@ class ProjectRepository(context: Context) {
             aiTargetLanguage = obj.optString("aiTargetLanguage", "Turkish").ifBlank { "Turkish" },
             aiCustomPrompt = obj.optString("aiCustomPrompt", ""),
             originalTextAbove = obj.optBoolean("originalTextAbove", true),
-            mediaSessionRpcEnabled = obj.optBoolean("mediaSessionRpcEnabled", false)
+            mediaSessionRpcEnabled = obj.optBoolean("mediaSessionRpcEnabled", false),
+            videoSoftwareDecode = obj.optBoolean("videoSoftwareDecode", false)
         )
     }
 
@@ -217,6 +263,7 @@ class ProjectRepository(context: Context) {
             put("aiCustomPrompt", settings.aiCustomPrompt)
             put("originalTextAbove", settings.originalTextAbove)
             put("mediaSessionRpcEnabled", settings.mediaSessionRpcEnabled)
+            put("videoSoftwareDecode", settings.videoSoftwareDecode)
         }
         atomicWriteText(prefsFile, obj.toString())
     }

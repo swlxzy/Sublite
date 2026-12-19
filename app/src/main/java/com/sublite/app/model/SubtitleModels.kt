@@ -124,7 +124,13 @@ data class AppSettings(
     val aiTargetLanguage: String = "Turkish",
     val aiCustomPrompt: String = "",
     val originalTextAbove: Boolean = true,
-    val mediaSessionRpcEnabled: Boolean = false
+    val mediaSessionRpcEnabled: Boolean = false,
+    val videoSoftwareDecode: Boolean = false
+)
+
+data class AiTranslationState(
+    val lastTranslatedIndex: Int = -1,
+    val translationCache: Map<String, String> = emptyMap()
 )
 
 data class AiTranslationProgress(

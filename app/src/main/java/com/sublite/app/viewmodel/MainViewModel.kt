@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import com.sublite.app.ai.GeminiTranslator
 import com.sublite.app.data.ProjectRepository
 import com.sublite.app.model.AiTranslationProgress
+import com.sublite.app.model.AiTranslationState
 import com.sublite.app.model.AppSettings
 import com.sublite.app.model.AssStyle
 import com.sublite.app.model.DiagnosticFilter
@@ -130,6 +131,10 @@ class MainViewModel : ViewModel() {
     private var aiJob: Job? = null
     private val saveMutex = Mutex()
     private var initialized = false
+
+    // Persistent per-project AI translation cache & checkpoint (reduces API requests and enables resume)
+    private val aiTranslationCache = LinkedHashMap<String, String>()
+    private var lastAiTranslatedIndex: Int = -1
 
     fun initAndRestore(context: Context) {
         if (initialized) return
@@ -275,6 +280,10 @@ class MainViewModel : ViewModel() {
         val orig = withContext(Dispatchers.IO) { repository.loadOriginalCues(project) }
         val projGlossary = withContext(Dispatchers.IO) { repository.loadGlossary(project.id) }
         val savedUndo = withContext(Dispatchers.IO) { repository.loadUndoSnapshot(project) }
+        val savedAiState = withContext(Dispatchers.IO) { repository.loadAiState(project.id) }
+        aiTranslationCache.clear()
+        aiTranslationCache.putAll(savedAiState.translationCache)
+        lastAiTranslatedIndex = savedAiState.lastTranslatedIndex
         _currentProject.value = project
         _metadata.value = meta
         _cues.value = parsed
@@ -369,6 +378,8 @@ class MainViewModel : ViewModel() {
                     } else {
                         _currentProject.value = null
                         _cues.value = emptyList()
+                        aiTranslationCache.clear()
+                        lastAiTranslatedIndex = -1
                         rebuildIntervalIndex(emptyList())
                         _videoUri.value = null
                         _saveState.value = SaveState.Idle
@@ -951,6 +962,26 @@ class MainViewModel : ViewModel() {
         }
     }
 
+    private fun normalizeAiCacheKey(text: String): String =
+        text.trim().replace(Regex("\\s+"), " ")
+
+    fun resetAiTranslationProgress() {
+        lastAiTranslatedIndex = -1
+        aiTranslationCache.clear()
+        val repository = repo
+        val projectId = _currentProject.value?.id
+        if (repository != null && projectId != null) {
+            viewModelScope.launch(Dispatchers.IO) {
+                repository.clearAiState(projectId)
+            }
+        }
+        _statusMessage.value = if (_settings.value.languageCode == "en") {
+            "AI translation cache and checkpoint cleared"
+        } else {
+            "AI çeviri önbelleği ve kaldığı yer sıfırlandı"
+        }
+    }
+
     fun translateBatchWithAi(targetIndices: Set<Int>?) {
         val s = _settings.value
         if (s.geminiApiKey.isBlank()) {
@@ -962,11 +993,31 @@ class MainViewModel : ViewModel() {
             return
         }
         val current = _cues.value
-        val indicesToTranslate = current.indices.filter { idx ->
+        val allDialogueIndices = current.indices.filter { idx ->
             val cue = current[idx]
             cue.isDialogue && cue.text.isNotBlank() && (targetIndices == null || idx in targetIndices)
         }
-        if (indicesToTranslate.isEmpty()) return
+        if (allDialogueIndices.isEmpty()) return
+
+        // Resume support for full-file translation: never restart from line 1 if we already saved progress
+        val isFullPass = targetIndices == null
+        var resumeAnchorIdx = -1
+        val indicesToTranslate = if (isFullPass && lastAiTranslatedIndex >= 0) {
+            val remaining = allDialogueIndices.filter { it > lastAiTranslatedIndex }
+            if (remaining.isNotEmpty()) {
+                resumeAnchorIdx = lastAiTranslatedIndex
+                remaining
+            } else {
+                // Already finished the file previously; start a fresh pass
+                lastAiTranslatedIndex = -1
+                allDialogueIndices
+            }
+        } else {
+            allDialogueIndices
+        }
+
+        val repository = repo
+        val projectId = _currentProject.value?.id
 
         aiJob?.cancel()
         aiJob = viewModelScope.launch {
@@ -977,68 +1028,151 @@ class MainViewModel : ViewModel() {
             val projGlossary = _glossary.value
             pushUndo(UndoAction.BatchSnapshot("AI Translate", current))
             var completed = 0
-            _aiProgress.value = AiTranslationProgress(0, total)
+            var cacheHits = 0
+            var apiChunksSent = 0
+            val isResuming = resumeAnchorIdx >= 0
+
+            _aiProgress.value = AiTranslationProgress(
+                0,
+                total,
+                if (isResuming) {
+                    if (s.languageCode == "en") "Resuming with last 75 translated dialogues as context..."
+                    else "Kaldığı yerden devam ediliyor (son 75 diyalog bağlam)..."
+                } else {
+                    ""
+                }
+            )
 
             try {
                 for ((chunkIdx, chunk) in chunks.withIndex()) {
-                    if (chunkIdx > 0) {
-                        val waitSec = 4
-                        _aiProgress.value = AiTranslationProgress(
-                            completed,
-                            total,
-                            if (s.languageCode == "en") "Pacing (${waitSec}s)..." else "Hız sınırı koruması (${waitSec}sn)..."
-                        )
-                        delay(4_200L)
-                    }
-                    val firstIdx = chunk.first()
-                    val lastIdx = chunk.last()
-                    val prevContext = ((firstIdx - 6).coerceAtLeast(0) until firstIdx)
-                        .map { working[it].text }
-                        .filter { it.isNotBlank() }
-                    val nextContext = ((lastIdx + 1)..(lastIdx + 3).coerceAtMost(working.lastIndex))
-                        .map { working[it].text }
-                        .filter { it.isNotBlank() }
-                    val texts = chunk.map { working[it].text }
-                    val res = GeminiTranslator.translateBatch(
-                        texts = texts,
-                        apiKey = s.geminiApiKey,
-                        model = s.geminiModel,
-                        targetLanguage = s.aiTargetLanguage,
-                        customPrompt = s.aiCustomPrompt,
-                        glossary = projGlossary,
-                        prevContext = prevContext,
-                        nextContext = nextContext,
-                        onRetryWait = { sec ->
-                            _aiProgress.value = AiTranslationProgress(
-                                completed,
-                                total,
-                                if (s.languageCode == "en") "Rate limit, retrying in ${sec}s..."
-                                else "Hız sınırı, ${sec}sn sonra tekrar denenecek..."
-                            )
+                    // Fill any repeated lines straight from in-memory/disk cache (saves API requests)
+                    val uncachedLocalIndices = ArrayList<Int>(chunk.size)
+                    val uncachedSourceTexts = ArrayList<String>(chunk.size)
+                    var chunkCacheHits = 0
+                    for (localIdx in chunk.indices) {
+                        val origIdx = chunk[localIdx]
+                        val origText = working[origIdx].text
+                        val key = normalizeAiCacheKey(origText)
+                        val cached = aiTranslationCache[key]
+                        if (cached != null && isFullPass) {
+                            working[origIdx] = working[origIdx].copy(text = cached, isModified = true)
+                            cacheHits++
+                            chunkCacheHits++
+                        } else {
+                            uncachedLocalIndices.add(localIdx)
+                            uncachedSourceTexts.add(origText)
                         }
-                    )
-                    val translated = res.getOrElse { err ->
-                        throw err
                     }
-                    chunk.forEachIndexed { localIdx, origIdx ->
-                        val newText = translated.getOrNull(localIdx) ?: working[origIdx].text
-                        working[origIdx] = working[origIdx].copy(text = newText, isModified = true)
+
+                    if (uncachedSourceTexts.isNotEmpty()) {
+                        if (apiChunksSent > 0) {
+                            for (sec in 4 downTo 1) {
+                                _aiProgress.value = AiTranslationProgress(
+                                    completed,
+                                    total,
+                                    if (s.languageCode == "en") "Pacing (${sec}s)..."
+                                    else "Hız sınırı koruması (${sec}sn)..."
+                                )
+                                delay(1_000L)
+                            }
+                        }
+
+                        val firstIdx = chunk.first()
+                        val lastIdx = chunk.last()
+                        // On the very first resumed chunk, load up to 75 previously translated dialogues as context.
+                        // On every regular chunk, always check the previous 10 dialogue lines.
+                        val prevContextCount = if (isResuming && chunkIdx == 0) 75 else 10
+                        val prevContext = working.indices
+                            .asSequence()
+                            .filter { it < firstIdx && working[it].isDialogue && working[it].text.isNotBlank() }
+                            .toList()
+                            .takeLast(prevContextCount)
+                            .map { working[it].text }
+
+                        val nextContext = working.indices
+                            .asSequence()
+                            .filter { it > lastIdx && working[it].isDialogue && working[it].text.isNotBlank() }
+                            .take(3)
+                            .map { working[it].text }
+                            .toList()
+
+                        val res = GeminiTranslator.translateBatch(
+                            texts = uncachedSourceTexts,
+                            apiKey = s.geminiApiKey,
+                            model = s.geminiModel,
+                            targetLanguage = s.aiTargetLanguage,
+                            customPrompt = s.aiCustomPrompt,
+                            glossary = projGlossary,
+                            prevContext = prevContext,
+                            nextContext = nextContext,
+                            onRetryWait = { sec ->
+                                _aiProgress.value = AiTranslationProgress(
+                                    completed,
+                                    total,
+                                    if (s.languageCode == "en") "Rate limit, retrying in ${sec}s..."
+                                    else "Hız sınırı, ${sec}sn sonra tekrar denenecek..."
+                                )
+                            }
+                        )
+                        val translated = res.getOrElse { err ->
+                            throw err
+                        }
+                        apiChunksSent++
+
+                        uncachedLocalIndices.forEachIndexed { pos, localIdx ->
+                            val origIdx = chunk[localIdx]
+                            val origText = working[origIdx].text
+                            val newText = translated.getOrNull(pos) ?: origText
+                            val key = normalizeAiCacheKey(origText)
+                            if (key.isNotEmpty() && newText.isNotBlank()) {
+                                aiTranslationCache[key] = newText
+                            }
+                            working[origIdx] = working[origIdx].copy(text = newText, isModified = true)
+                        }
+                    }
+
+                    if (isFullPass) {
+                        lastAiTranslatedIndex = maxOf(lastAiTranslatedIndex, chunk.last())
                     }
                     completed += chunk.size
                     applyListUpdate(working.toList())
-                    _aiProgress.value = AiTranslationProgress(completed, total)
+
+                    // Persist checkpoint & cache immediately after every chunk
+                    if (repository != null && projectId != null) {
+                        val snapshotState = AiTranslationState(
+                            lastTranslatedIndex = lastAiTranslatedIndex,
+                            translationCache = HashMap(aiTranslationCache)
+                        )
+                        withContext(Dispatchers.IO) {
+                            runCatching { repository.saveAiState(projectId, snapshotState) }
+                        }
+                    }
+
+                    val statusHint = when {
+                        chunkCacheHits > 0 && uncachedSourceTexts.isEmpty() ->
+                            if (s.languageCode == "en") "Loaded $chunkCacheHits lines from memory"
+                            else "$chunkCacheHits satır önbellekten alındı"
+                        cacheHits > 0 ->
+                            if (s.languageCode == "en") "$cacheHits lines reused from memory"
+                            else "$cacheHits satır önbellekten kullanıldı"
+                        else -> ""
+                    }
+                    _aiProgress.value = AiTranslationProgress(completed, total, statusHint)
                 }
+
                 _statusMessage.value = if (s.languageCode == "en") {
-                    "AI translated $completed lines"
+                    if (cacheHits > 0) "AI translated $completed lines ($cacheHits from memory)"
+                    else "AI translated $completed lines"
                 } else {
-                    "AI ile $completed satır çevrildi"
+                    if (cacheHits > 0) "AI ile $completed satır çevrildi ($cacheHits önbellekten)"
+                    else "AI ile $completed satır çevrildi"
                 }
             } catch (_: CancellationException) {
                 if (completed > 0) applyListUpdate(working)
                 _statusMessage.value = if (s.languageCode == "en") {
-                    "AI translation cancelled ($completed/$total applied)"
+                    "AI paused ($completed/$total saved, will resume)"
                 } else {
-                    "AI çeviri iptal edildi ($completed/$total uygulandı)"
+                    "AI duraklatıldı ($completed/$total kaydedildi, kaldığı yerden devam eder)"
                 }
             } catch (e: Exception) {
                 if (completed > 0) applyListUpdate(working)
@@ -1275,6 +1409,8 @@ class MainViewModel : ViewModel() {
                 _cues.value = parsed
                 _originalCues.value = parsed
                 _glossary.value = ""
+                aiTranslationCache.clear()
+                lastAiTranslatedIndex = -1
                 rebuildIntervalIndex(parsed)
                 undoStack.clear()
                 redoStack.clear()

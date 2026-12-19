@@ -41,6 +41,8 @@ import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlin.math.abs
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -124,17 +126,17 @@ private fun SubLiteApp(
     val settings by viewModel.settings.collectAsState()
     val strings = remember(settings.languageCode) { resolveStrings(settings.languageCode) }
 
-    // Seek-friendly LibVLC flags:
-    // Removed --no-drop-late-frames and --no-skip-frames which caused 2-3s audio dropouts after seeking.
+    // Seek-friendly & 10-bit resilient LibVLC flags:
+    // Higher caching + auto FFmpeg threads prevent grey frames/stalls on 10-bit x265 seeking.
     val libVLC = remember {
         LibVLC(
             context,
             arrayListOf(
                 "--avcodec-hw=any",
-                "--file-caching=300",
-                "--network-caching=300",
-                "--live-caching=300",
-                "--clock-jitter=0",
+                "--avcodec-threads=0",
+                "--file-caching=800",
+                "--network-caching=800",
+                "--live-caching=800",
                 "--audio-time-stretch"
             )
         )
@@ -227,6 +229,12 @@ private fun SubLiteApp(
     var videoHeight by remember { mutableIntStateOf(0) }
     var playerError by remember { mutableStateOf<String?>(null) }
     var loadedVideoUri by remember { mutableStateOf<Uri?>(null) }
+    var pendingSeekTargetMs by remember { mutableStateOf<Long?>(null) }
+    var pendingSeekDeadlineMs by remember { mutableLongStateOf(0L) }
+    var pendingInitialSeekMs by remember { mutableLongStateOf(0L) }
+    var pauseAfterInitialPlay by remember { mutableStateOf(false) }
+    var wasPlayingBeforeTabSwitch by remember { mutableStateOf(false) }
+    var lastSoftwareDecodeFlag by remember { mutableStateOf(settings.videoSoftwareDecode) }
 
     var audioTracks by remember { mutableStateOf<List<TrackOption>>(emptyList()) }
     var selectedAudioTrackId by remember { mutableIntStateOf(-1) }
@@ -254,8 +262,11 @@ private fun SubLiteApp(
     fun applySeek(targetMs: Long) {
         val safe = if (durationMs > 0L) targetMs.coerceIn(0L, durationMs) else targetMs.coerceAtLeast(0L)
         hasEnded = false
+        pendingSeekTargetMs = safe
+        pendingSeekDeadlineMs = System.currentTimeMillis() + 1_800L
         runCatching {
-            mediaPlayer.setTime(safe, false)
+            // Fast keyframe seek prevents grey corrupted reference frames on 10-bit codecs and eliminates 1-2s stalls
+            mediaPlayer.setTime(safe, true)
         }.onFailure {
             mediaPlayer.time = safe
         }
@@ -267,6 +278,9 @@ private fun SubLiteApp(
         isBuffering = true
         hasEnded = false
         bufferPercent = 0
+        pendingSeekTargetMs = null
+        pendingInitialSeekMs = startPositionMs.coerceAtLeast(0L)
+        pauseAfterInitialPlay = !autoPlay
         try {
             mediaPlayer.stop()
             currentPfd?.close()
@@ -275,9 +289,15 @@ private fun SubLiteApp(
             currentPfd = pfd
             loadedVideoUri = uri
             val media = Media(libVLC, pfd.fileDescriptor)
-            media.setHWDecoderEnabled(true, false)
-            media.addOption(":file-caching=300")
-            media.addOption(":clock-jitter=0")
+            if (settings.videoSoftwareDecode) {
+                // Force clean FFmpeg software decoding for 10-bit videos on devices with incompatible HW codecs
+                media.setHWDecoderEnabled(false, false)
+                media.addOption(":codec=avcodec,all")
+                media.addOption(":avcodec-threads=0")
+            } else {
+                media.setHWDecoderEnabled(true, false)
+            }
+            media.addOption(":file-caching=800")
             mediaPlayer.media = media
             media.release()
             mediaPlayer.play()
@@ -287,14 +307,10 @@ private fun SubLiteApp(
             if (subtitleDelayMs != 0L) {
                 runCatching { mediaPlayer.spuDelay = subtitleDelayMs * 1000L }
             }
-            if (startPositionMs > 0L) {
-                runCatching { mediaPlayer.setTime(startPositionMs, false) }
-            }
-            if (!autoPlay) {
-                mediaPlayer.pause()
-            }
         } catch (e: Exception) {
             isBuffering = false
+            pauseAfterInitialPlay = false
+            pendingInitialSeekMs = 0L
             playerError = "Video: ${e.localizedMessage ?: "Unknown error"}"
         }
     }
@@ -313,6 +329,29 @@ private fun SubLiteApp(
         }
     }
 
+    LaunchedEffect(settings.videoSoftwareDecode) {
+        if (lastSoftwareDecodeFlag != settings.videoSoftwareDecode) {
+            lastSoftwareDecodeFlag = settings.videoSoftwareDecode
+            val uri = videoUri ?: return@LaunchedEffect
+            val keepPlaying = mediaPlayer.isPlaying
+            loadVideoUri(uri, startPositionMs = currentPositionMs, autoPlay = keepPlaying)
+        }
+    }
+
+    LaunchedEffect(selectedTab) {
+        if (selectedTab != 0) {
+            if (mediaPlayer.isPlaying) {
+                wasPlayingBeforeTabSwitch = true
+                mediaPlayer.pause()
+            }
+        } else {
+            if (wasPlayingBeforeTabSwitch && videoUri != null && !hasEnded) {
+                wasPlayingBeforeTabSwitch = false
+                mediaPlayer.play()
+            }
+        }
+    }
+
     DisposableEffect(mediaPlayer) {
         val listener = MediaPlayer.EventListener { event ->
             when (event.type) {
@@ -322,10 +361,26 @@ private fun SubLiteApp(
                     isBuffering = pct < 100
                 }
                 MediaPlayer.Event.Playing -> {
-                    isPlaying = true
-                    hasEnded = false
-                    isBuffering = false
-                    playerError = null
+                    val initSeek = pendingInitialSeekMs
+                    if (initSeek > 0L) {
+                        pendingInitialSeekMs = 0L
+                        pendingSeekTargetMs = initSeek
+                        pendingSeekDeadlineMs = System.currentTimeMillis() + 1_800L
+                        runCatching { mediaPlayer.setTime(initSeek, true) }
+                        viewModel.updatePlaybackPosition(initSeek)
+                    }
+                    if (pauseAfterInitialPlay) {
+                        pauseAfterInitialPlay = false
+                        isPlaying = false
+                        isBuffering = false
+                        playerError = null
+                        runCatching { mediaPlayer.pause() }
+                    } else {
+                        isPlaying = true
+                        hasEnded = false
+                        isBuffering = false
+                        playerError = null
+                    }
                     refreshTracks()
                 }
                 MediaPlayer.Event.Vout -> {
@@ -354,7 +409,18 @@ private fun SubLiteApp(
                     durationMs = event.lengthChanged.coerceAtLeast(0L)
                 }
                 MediaPlayer.Event.TimeChanged -> {
-                    viewModel.updatePlaybackPosition(event.timeChanged.coerceAtLeast(0L))
+                    val reported = event.timeChanged.coerceAtLeast(0L)
+                    val target = pendingSeekTargetMs
+                    if (target != null) {
+                        val expired = System.currentTimeMillis() > pendingSeekDeadlineMs
+                        if (abs(reported - target) <= 1_000L || expired) {
+                            pendingSeekTargetMs = null
+                            viewModel.updatePlaybackPosition(reported)
+                        }
+                        // Otherwise ignore stale pre-seek TimeChanged to stop jump-back flicker
+                    } else {
+                        viewModel.updatePlaybackPosition(reported)
+                    }
                 }
                 MediaPlayer.Event.EncounteredError -> {
                     isPlaying = false
@@ -411,8 +477,14 @@ private fun SubLiteApp(
                     .fillMaxSize()
                     .padding(innerPadding)
             ) {
-                when (selectedTab) {
-                    0 -> VideoPreviewTab(
+                // Keep VideoPreviewTab permanently mounted so VLCVideoLayout/TextureView
+                // is never detached or recreated when switching between Subtitle and Video tabs.
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { alpha = if (selectedTab == 0) 1f else 0f }
+                ) {
+                    VideoPreviewTab(
                         mediaPlayer = mediaPlayer,
                         videoUri = videoUri,
                         videoWidth = videoWidth,
@@ -481,7 +553,15 @@ private fun SubLiteApp(
                             }
                         }
                     )
+                }
 
+                if (selectedTab != 0) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.background)
+                    ) {
+                        when (selectedTab) {
                     1 -> SubtitleEditorTab(
                         cues = cues,
                         format = metadata.format,
@@ -577,6 +657,8 @@ private fun SubLiteApp(
                         },
                         onTestAiConnection = viewModel::testAiConnection
                     )
+                        }
+                    }
                 }
             }
         }

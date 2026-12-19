@@ -217,6 +217,8 @@ data class LocalizedStrings(
     val visualNoActiveCue: String,
     val mediaSessionRpcTitle: String,
     val mediaSessionRpcDesc: String,
+    val videoSoftwareDecodeTitle: String,
+    val videoSoftwareDecodeDesc: String,
 
     // Exit dialog
     val exitTitle: String,
@@ -423,6 +425,8 @@ private val trStrings = LocalizedStrings(
     visualNoActiveCue = "Konumlandırmak için aktif bir satırın üzerine sarın.",
     mediaSessionRpcTitle = "MediaSession RPC Yayını",
     mediaSessionRpcDesc = "Ses odağı almadan aktif proje ve satır bilgisini Kizzy gibi yardımcı RPC uygulamalarıyla paylaşır.",
+    videoSoftwareDecodeTitle = "Yazılım Kod Çözücü (10-bit Düzeltme)",
+    videoSoftwareDecodeDesc = "İleri/geri sarmada gri ekran veya renk bozulması oluyorsa açın. FFmpeg yazılım çözücüsünü kullanır.",
 
     exitTitle = "Uygulamadan Çık",
     exitMessage = "Çalışmanız yerel depolamaya otomatik kaydedildi, ancak henüz dışa aktarmadınız. Çıkmak istiyor musunuz?",
@@ -628,6 +632,8 @@ private val enStrings = LocalizedStrings(
     visualNoActiveCue = "Seek to an active line to position it visually.",
     mediaSessionRpcTitle = "MediaSession RPC Broadcast",
     mediaSessionRpcDesc = "Shares active project and line progress passively with companion RPC apps like Kizzy (no audio focus stolen).",
+    videoSoftwareDecodeTitle = "Software Video Decoder (10-bit Fix)",
+    videoSoftwareDecodeDesc = "Enable if seeking causes grey frames or color corruption. Uses FFmpeg software decoding.",
 
     exitTitle = "Exit App",
     exitMessage = "Your work is auto-saved locally, but not yet exported. Do you want to exit?",
