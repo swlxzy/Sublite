@@ -440,8 +440,13 @@ private fun SubLiteApp(
 
     CompositionLocalProvider(LocalStrings provides strings) {
         Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            contentColor = MaterialTheme.colorScheme.onBackground,
             bottomBar = {
-                NavigationBar {
+                NavigationBar(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.onSurface
+                ) {
                     NavigationBarItem(
                         selected = selectedTab == 0,
                         onClick = { selectedTab = 0 },
@@ -652,7 +657,8 @@ private fun SubLiteApp(
                         onQuickExportDefaultFolder = { viewModel.exportSubtitleToDefaultFolder(context, videoWidth, videoHeight) },
                         onExportUri = { uri, format -> viewModel.exportSubtitle(context, uri, format, videoWidth, videoHeight) },
                         onExportBackupUri = { uri -> viewModel.exportProjectBackup(context, uri) },
-                        onImportBackupUri = { uri -> viewModel.importProjectBackup(context, uri) }
+                        onImportBackupUri = { uri -> viewModel.importProjectBackup(context, uri) },
+                        onAutoExportSuffixChange = viewModel::setAutoExportSuffix
                     )
 
                     4 -> SettingsTab(

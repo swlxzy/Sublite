@@ -1,7 +1,13 @@
 package com.sublite.app.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import com.sublite.app.ui.theme.LocalCardBorder
+import com.sublite.app.util.CreateDocumentArgs
+import com.sublite.app.util.CreateDocumentWithInitialUri
+import com.sublite.app.util.OpenDocumentArgs
+import com.sublite.app.util.OpenDocumentWithInitialUri
+import com.sublite.app.util.applyExportSuffix
+import com.sublite.app.util.subtitleExportMimeType
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -49,37 +55,42 @@ fun ImportExportTab(
     onQuickExportDefaultFolder: () -> Unit,
     onExportUri: (android.net.Uri, SubtitleFormat) -> Unit,
     onExportBackupUri: (android.net.Uri) -> Unit,
-    onImportBackupUri: (android.net.Uri) -> Unit
+    onImportBackupUri: (android.net.Uri) -> Unit,
+    onAutoExportSuffixChange: (String) -> Unit = {}
 ) {
     val strings = LocalStrings.current
+    val cardBorder = LocalCardBorder.current
 
     val importLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
+        contract = OpenDocumentWithInitialUri()
     ) { uri -> if (uri != null) onImportUri(uri) }
 
     val exportSrtLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/x-subrip")
+        contract = CreateDocumentWithInitialUri()
     ) { uri -> if (uri != null) onExportUri(uri, SubtitleFormat.SRT) }
 
     val exportAssLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("text/plain")
+        contract = CreateDocumentWithInitialUri()
     ) { uri -> if (uri != null) onExportUri(uri, SubtitleFormat.ASS) }
 
     val exportBackupLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/json")
+        contract = CreateDocumentWithInitialUri()
     ) { uri -> if (uri != null) onExportBackupUri(uri) }
 
     val importBackupLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
+        contract = OpenDocumentWithInitialUri()
     ) { uri -> if (uri != null) onImportBackupUri(uri) }
 
     var showNewProjectDialog by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<ProjectInfo?>(null) }
     var deleteTarget by remember { mutableStateOf<ProjectInfo?>(null) }
     var showSrtLossWarning by remember { mutableStateOf(false) }
+    var suffixDraft by remember(settings.autoExportSuffix) { mutableStateOf(settings.autoExportSuffix) }
 
-    val baseName = (currentProject?.name ?: metadata.fileName.substringBeforeLast("."))
+    val rawBaseName = (currentProject?.name ?: metadata.fileName.substringBeforeLast("."))
         .ifBlank { "altyazi_duzenlenmis" }
+    val exportBaseName = applyExportSuffix(rawBaseName, settings.autoExportSuffix)
+    val initialSubUri = settings.lastSubtitlePickerUri.ifBlank { settings.defaultExportTreeUri }
 
     val timeFmt = remember { SimpleDateFormat("dd.MM.yyyy HH:mm:ss", Locale.getDefault()) }
 
@@ -108,7 +119,8 @@ fun ImportExportTab(
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = cardBorder
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
@@ -150,7 +162,8 @@ fun ImportExportTab(
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = cardBorder
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
@@ -158,7 +171,14 @@ fun ImportExportTab(
                 ) {
                     Text(strings.importCreateTitle, style = MaterialTheme.typography.titleSmall)
                     Button(
-                        onClick = { importLauncher.launch(arrayOf("*/*")) },
+                        onClick = {
+                            importLauncher.launch(
+                                OpenDocumentArgs(
+                                    mimeTypes = arrayOf("*/*"),
+                                    initialUri = initialSubUri
+                                )
+                            )
+                        },
                         enabled = !isBusy,
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -183,13 +203,37 @@ fun ImportExportTab(
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = cardBorder
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(strings.exportBackupTitle, style = MaterialTheme.typography.titleSmall)
+                    OutlinedTextField(
+                        value = suffixDraft,
+                        onValueChange = { value ->
+                            suffixDraft = value
+                            onAutoExportSuffixChange(value)
+                        },
+                        label = { Text(strings.autoExportSuffixLabel) },
+                        placeholder = { Text(strings.autoExportSuffixPlaceholder) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (suffixDraft.isNotBlank()) {
+                        val previewExt = when (metadata.format) {
+                            SubtitleFormat.SRT -> "srt"
+                            SubtitleFormat.SSA -> "ssa"
+                            SubtitleFormat.ASS -> "ass"
+                        }
+                        Text(
+                            text = "${rawBaseName}.$previewExt → ${applyExportSuffix(rawBaseName, suffixDraft)}.$previewExt",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     if (settings.defaultExportTreeUri.isNotBlank()) {
                         Button(
                             onClick = onQuickExportDefaultFolder,
@@ -206,7 +250,13 @@ fun ImportExportTab(
                             if (metadata.format == SubtitleFormat.ASS || metadata.format == SubtitleFormat.SSA) {
                                 showSrtLossWarning = true
                             } else {
-                                exportSrtLauncher.launch("$baseName.srt")
+                                exportSrtLauncher.launch(
+                                    CreateDocumentArgs(
+                                        fileName = "$exportBaseName.srt",
+                                        mimeType = subtitleExportMimeType(SubtitleFormat.SRT),
+                                        initialUri = initialSubUri
+                                    )
+                                )
                             }
                         },
                         enabled = !isBusy && cueCount > 0,
@@ -218,8 +268,15 @@ fun ImportExportTab(
                     }
                     OutlinedButton(
                         onClick = {
-                            val ext = if (metadata.format == SubtitleFormat.SSA) "ssa" else "ass"
-                            exportAssLauncher.launch("$baseName.$ext")
+                            val targetFmt = if (metadata.format == SubtitleFormat.SSA) SubtitleFormat.SSA else SubtitleFormat.ASS
+                            val ext = if (targetFmt == SubtitleFormat.SSA) "ssa" else "ass"
+                            exportAssLauncher.launch(
+                                CreateDocumentArgs(
+                                    fileName = "$exportBaseName.$ext",
+                                    mimeType = subtitleExportMimeType(targetFmt),
+                                    initialUri = initialSubUri
+                                )
+                            )
                         },
                         enabled = !isBusy && cueCount > 0,
                         modifier = Modifier.fillMaxWidth()
@@ -230,7 +287,15 @@ fun ImportExportTab(
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         FilledTonalButton(
-                            onClick = { exportBackupLauncher.launch("${baseName}_yedek.json") },
+                            onClick = {
+                                exportBackupLauncher.launch(
+                                    CreateDocumentArgs(
+                                        fileName = "${rawBaseName}_yedek.json",
+                                        mimeType = "application/json",
+                                        initialUri = initialSubUri
+                                    )
+                                )
+                            },
                             enabled = !isBusy && currentProject != null,
                             modifier = Modifier.weight(1f)
                         ) {
@@ -239,7 +304,14 @@ fun ImportExportTab(
                             Text(strings.backupTake)
                         }
                         FilledTonalButton(
-                            onClick = { importBackupLauncher.launch(arrayOf("application/json", "*/*")) },
+                            onClick = {
+                                importBackupLauncher.launch(
+                                    OpenDocumentArgs(
+                                        mimeTypes = arrayOf("application/json", "*/*"),
+                                        initialUri = initialSubUri
+                                    )
+                                )
+                            },
                             enabled = !isBusy,
                             modifier = Modifier.weight(1f)
                         ) {
@@ -267,7 +339,7 @@ fun ImportExportTab(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable(enabled = !isCurrent && !isBusy) { onSwitchProject(proj) },
-                border = if (isCurrent) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
+                border = if (isCurrent) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else cardBorder,
                 colors = CardDefaults.cardColors(
                     containerColor = if (isCurrent) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
                     else MaterialTheme.colorScheme.surface
@@ -389,7 +461,13 @@ fun ImportExportTab(
             confirmButton = {
                 Button(onClick = {
                     showSrtLossWarning = false
-                    exportSrtLauncher.launch("$baseName.srt")
+                    exportSrtLauncher.launch(
+                        CreateDocumentArgs(
+                            fileName = "$exportBaseName.srt",
+                            mimeType = subtitleExportMimeType(SubtitleFormat.SRT),
+                            initialUri = initialSubUri
+                        )
+                    )
                 }) { Text(strings.continueAction) }
             },
             dismissButton = { TextButton(onClick = { showSrtLossWarning = false }) { Text(strings.cancel) } }

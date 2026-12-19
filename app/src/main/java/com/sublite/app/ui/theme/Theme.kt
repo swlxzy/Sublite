@@ -6,9 +6,13 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
+import android.app.Activity
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -242,39 +246,67 @@ fun SubLiteTheme(
     borderColorHex: String = "",
     content: @Composable () -> Unit
 ) {
+    val resolvedBorderColor = parseHexColorOrNull(borderColorHex) ?: themeDef.defaultBorderColor
+    val clampedWidth = borderWidthDp.coerceIn(0f, 4f)
+    val cardBorder = if (clampedWidth > 0.05f) BorderStroke(clampedWidth.dp, resolvedBorderColor) else null
+
     val scheme = if (themeDef.isDark) {
         darkColorScheme(
             primary = themeDef.primary,
             onPrimary = themeDef.onPrimary,
+            primaryContainer = themeDef.surfaceVariant,
+            onPrimaryContainer = themeDef.primary,
             secondary = themeDef.secondary,
+            secondaryContainer = themeDef.surfaceVariant,
+            onSecondaryContainer = themeDef.onSurface,
             background = themeDef.background,
             surface = themeDef.surface,
             surfaceVariant = themeDef.surfaceVariant,
+            surfaceContainerLowest = themeDef.background,
+            surfaceContainerLow = themeDef.surface,
+            surfaceContainer = themeDef.surface,
+            surfaceContainerHigh = themeDef.surfaceVariant,
+            surfaceContainerHighest = themeDef.surfaceVariant,
             onBackground = themeDef.onBackground,
             onSurface = themeDef.onSurface,
             onSurfaceVariant = themeDef.onSurfaceVariant,
-            outline = themeDef.defaultBorderColor,
-            outlineVariant = themeDef.defaultBorderColor.copy(alpha = 0.7f)
+            outline = resolvedBorderColor,
+            outlineVariant = resolvedBorderColor.copy(alpha = 0.7f)
         )
     } else {
         lightColorScheme(
             primary = themeDef.primary,
             onPrimary = themeDef.onPrimary,
+            primaryContainer = themeDef.surfaceVariant,
+            onPrimaryContainer = themeDef.primary,
             secondary = themeDef.secondary,
+            secondaryContainer = themeDef.surfaceVariant,
+            onSecondaryContainer = themeDef.onSurface,
             background = themeDef.background,
             surface = themeDef.surface,
             surfaceVariant = themeDef.surfaceVariant,
+            surfaceContainerLowest = themeDef.surface,
+            surfaceContainerLow = themeDef.surface,
+            surfaceContainer = themeDef.surface,
+            surfaceContainerHigh = themeDef.surfaceVariant,
+            surfaceContainerHighest = themeDef.surfaceVariant,
             onBackground = themeDef.onBackground,
             onSurface = themeDef.onSurface,
             onSurfaceVariant = themeDef.onSurfaceVariant,
-            outline = themeDef.defaultBorderColor,
-            outlineVariant = themeDef.defaultBorderColor.copy(alpha = 0.7f)
+            outline = resolvedBorderColor,
+            outlineVariant = resolvedBorderColor.copy(alpha = 0.7f)
         )
     }
 
-    val resolvedBorderColor = parseHexColorOrNull(borderColorHex) ?: themeDef.defaultBorderColor
-    val clampedWidth = borderWidthDp.coerceIn(0f, 4f)
-    val cardBorder = if (clampedWidth > 0.05f) BorderStroke(clampedWidth.dp, resolvedBorderColor) else null
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = (view.context as? Activity)?.window ?: return@SideEffect
+            val controller = WindowCompat.getInsetsController(window, view)
+            controller.isAppearanceLightStatusBars = !themeDef.isDark
+            controller.isAppearanceLightNavigationBars = !themeDef.isDark
+        }
+    }
 
     CompositionLocalProvider(
         LocalSubliteTheme provides themeDef,

@@ -3,7 +3,9 @@ package com.sublite.app.ui
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import com.sublite.app.ui.theme.LocalCardBorder
+import com.sublite.app.util.OpenDocumentArgs
+import com.sublite.app.util.OpenDocumentWithInitialUri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -92,8 +94,9 @@ fun VideoPreviewTab(
     val strings = LocalStrings.current
     val density = LocalDensity.current
 
+    val cardBorder = LocalCardBorder.current
     val videoPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
+        contract = OpenDocumentWithInitialUri()
     ) { uri ->
         if (uri != null) {
             try {
@@ -228,7 +231,16 @@ fun VideoPreviewTab(
                         style = MaterialTheme.typography.titleMedium,
                         color = Color.White
                     )
-                    Button(onClick = { videoPicker.launch(arrayOf("video/*", "*/*")) }) {
+                    Button(
+                        onClick = {
+                            videoPicker.launch(
+                                OpenDocumentArgs(
+                                    mimeTypes = arrayOf("video/*", "*/*"),
+                                    initialUri = settings.lastVideoPickerUri
+                                )
+                            )
+                        }
+                    ) {
                         Icon(Icons.Default.VideoFile, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
                         Text(strings.pickVideo)
@@ -589,6 +601,7 @@ fun VideoPreviewTab(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.96f),
+                border = cardBorder,
                 tonalElevation = 3.dp
             ) {
                 val vo = visualOverride
@@ -714,6 +727,7 @@ fun VideoPreviewTab(
         Surface(
             modifier = Modifier.fillMaxWidth(),
             color = MaterialTheme.colorScheme.surface,
+            border = cardBorder,
             tonalElevation = 2.dp
         ) {
             Column(
@@ -821,7 +835,14 @@ fun VideoPreviewTab(
                         Icon(Icons.Default.OpenInNew, contentDescription = strings.openExternalPlayer, modifier = Modifier.size(18.dp))
                     }
                     FilledTonalButton(
-                        onClick = { videoPicker.launch(arrayOf("video/*", "*/*")) },
+                        onClick = {
+                            videoPicker.launch(
+                                OpenDocumentArgs(
+                                    mimeTypes = arrayOf("video/*", "*/*"),
+                                    initialUri = settings.lastVideoPickerUri
+                                )
+                            )
+                        },
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                         modifier = Modifier.height(36.dp)
                     ) {

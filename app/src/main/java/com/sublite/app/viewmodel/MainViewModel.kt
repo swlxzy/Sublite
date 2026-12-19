@@ -25,6 +25,8 @@ import com.sublite.app.util.MediaSessionPublisher
 import com.sublite.app.util.TimingAnalysisReport
 import com.sublite.app.util.TimingAnalyzer
 import com.sublite.app.util.TimingOptimizerConfig
+import com.sublite.app.util.applyExportSuffix
+import com.sublite.app.util.subtitleExportMimeType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -279,7 +281,10 @@ class MainViewModel : ViewModel() {
         val (meta, parsed) = withContext(Dispatchers.IO) { repository.loadWorkingCopy(project) }
         val orig = withContext(Dispatchers.IO) { repository.loadOriginalCues(project) }
         val projGlossary = withContext(Dispatchers.IO) { repository.loadGlossary(project.id) }
-        val savedUndo = withContext(Dispatchers.IO) { repository.loadUndoSnapshot(project) }
+        val savedUndo = withContext(Dispatchers.IO) {
+            val loaded = repository.loadUndoSnapshot(project)
+            if (loaded != null && loaded != parsed) loaded else null
+        }
         val savedAiState = withContext(Dispatchers.IO) { repository.loadAiState(project.id) }
         aiTranslationCache.clear()
         aiTranslationCache.putAll(savedAiState.translationCache)
@@ -296,7 +301,7 @@ class MainViewModel : ViewModel() {
         updatePlaybackPosition(project.lastPositionMs)
         undoStack.clear()
         redoStack.clear()
-        if (savedUndo != null && savedUndo != parsed) {
+        if (savedUndo != null) {
             undoStack.addLast(UndoAction.BatchSnapshot("Previous session", savedUndo))
         }
         syncUndoRedoFlags()
@@ -377,7 +382,16 @@ class MainViewModel : ViewModel() {
                         openProjectInternal(repository, next)
                     } else {
                         _currentProject.value = null
+                        _metadata.value = SubtitleDocumentMetadata()
                         _cues.value = emptyList()
+                        _originalCues.value = emptyList()
+                        _glossary.value = ""
+                        _searchQuery.value = ""
+                        _diagnosticFilter.value = DiagnosticFilter.ALL
+                        _filteredIndices.value = emptyList()
+                        undoStack.clear()
+                        redoStack.clear()
+                        syncUndoRedoFlags()
                         aiTranslationCache.clear()
                         lastAiTranslatedIndex = -1
                         rebuildIntervalIndex(emptyList())
@@ -394,16 +408,31 @@ class MainViewModel : ViewModel() {
 
     fun setVideoUri(uri: Uri) {
         _videoUri.value = uri
+        val uriStr = uri.toString()
+        updateSettings { it.copy(lastVideoPickerUri = uriStr) }
         val repository = repo
         if (repository != null) {
             viewModelScope.launch(Dispatchers.IO) {
-                repository.setLastVideoUri(uri.toString())
+                repository.setLastVideoUri(uriStr)
             }
         }
         val cur = _currentProject.value
         if (cur != null) {
-            _currentProject.value = cur.copy(videoUri = uri.toString(), updatedAt = System.currentTimeMillis())
+            _currentProject.value = cur.copy(videoUri = uriStr, updatedAt = System.currentTimeMillis())
             scheduleDebouncedAutosave(immediate = true)
+        }
+    }
+
+    private fun rememberSubtitlePickerUri(uri: Uri) {
+        val uriStr = uri.toString()
+        if (_settings.value.lastSubtitlePickerUri != uriStr) {
+            updateSettings { it.copy(lastSubtitlePickerUri = uriStr) }
+        }
+    }
+
+    fun setAutoExportSuffix(suffix: String) {
+        if (_settings.value.autoExportSuffix != suffix) {
+            updateSettings { it.copy(autoExportSuffix = suffix) }
         }
     }
 
@@ -1082,19 +1111,26 @@ class MainViewModel : ViewModel() {
                         // On the very first resumed chunk, load up to 75 previously translated dialogues as context.
                         // On every regular chunk, always check the previous 10 dialogue lines.
                         val prevContextCount = if (isResuming && chunkIdx == 0) 75 else 10
-                        val prevContext = working.indices
-                            .asSequence()
-                            .filter { it < firstIdx && working[it].isDialogue && working[it].text.isNotBlank() }
-                            .toList()
-                            .takeLast(prevContextCount)
-                            .map { working[it].text }
+                        val prevContext = ArrayList<String>(prevContextCount)
+                        var pIdx = firstIdx - 1
+                        while (pIdx >= 0 && prevContext.size < prevContextCount) {
+                            val item = working[pIdx]
+                            if (item.isDialogue && item.text.isNotBlank()) {
+                                prevContext.add(item.text)
+                            }
+                            pIdx--
+                        }
+                        prevContext.reverse()
 
-                        val nextContext = working.indices
-                            .asSequence()
-                            .filter { it > lastIdx && working[it].isDialogue && working[it].text.isNotBlank() }
-                            .take(3)
-                            .map { working[it].text }
-                            .toList()
+                        val nextContext = ArrayList<String>(3)
+                        var nIdx = lastIdx + 1
+                        while (nIdx < working.size && nextContext.size < 3) {
+                            val item = working[nIdx]
+                            if (item.isDialogue && item.text.isNotBlank()) {
+                                nextContext.add(item.text)
+                            }
+                            nIdx++
+                        }
 
                         val res = GeminiTranslator.translateBatch(
                             texts = uncachedSourceTexts,
@@ -1303,8 +1339,9 @@ class MainViewModel : ViewModel() {
         _saveState.value = SaveState.Saving
         saveMutex.withLock {
             try {
+                val latestProject = _currentProject.value?.takeIf { it.id == project.id } ?: project
                 val now = System.currentTimeMillis()
-                var unexported = project.hasUnexportedChanges
+                var unexported = latestProject.hasUnexportedChanges
 
                 val currentSettings = _settings.value
                 val ctx = appContext
@@ -1316,8 +1353,8 @@ class MainViewModel : ViewModel() {
                 ) {
                     val exportRes = runCatching {
                         val treeUri = Uri.parse(currentSettings.defaultExportTreeUri)
-                        val fileName = buildExportFileName(project, meta)
-                        val mime = if (meta.format == SubtitleFormat.SRT) "application/x-subrip" else "text/plain"
+                        val fileName = buildExportFileName(latestProject, meta, currentSettings.autoExportSuffix)
+                        val mime = subtitleExportMimeType(meta.format)
                         withContext(Dispatchers.IO) {
                             repository.writeFileToTreeUri(ctx, treeUri, fileName, mime) { out ->
                                 when (meta.format) {
@@ -1332,7 +1369,7 @@ class MainViewModel : ViewModel() {
                     }
                 }
 
-                val updatedProject = project.copy(
+                val updatedProject = latestProject.copy(
                     cueCount = list.size,
                     videoUri = _videoUri.value?.toString().orEmpty(),
                     lastPositionMs = _currentPositionMs.value,
@@ -1340,14 +1377,15 @@ class MainViewModel : ViewModel() {
                     lastSavedAt = now,
                     hasUnexportedChanges = unexported
                 )
-                withContext(Dispatchers.IO) {
+                val sortedIndex = withContext(Dispatchers.IO) {
                     repository.saveWorkingCopy(updatedProject, meta, list)
                     val newIndex = repository.loadProjectsIndex().map {
                         if (it.id == updatedProject.id) updatedProject else it
-                    }
+                    }.sortedByDescending { it.updatedAt }
                     repository.saveProjectsIndex(newIndex)
-                    _projects.value = newIndex.sortedByDescending { it.updatedAt }
+                    newIndex
                 }
+                _projects.value = sortedIndex
                 _currentProject.value = updatedProject
                 _saveState.value = SaveState.Saved(now)
             } catch (e: Exception) {
@@ -1356,8 +1394,9 @@ class MainViewModel : ViewModel() {
         }
     }
 
-    private fun buildExportFileName(project: ProjectInfo, meta: SubtitleDocumentMetadata): String {
-        val base = project.name.ifBlank { meta.fileName.substringBeforeLast(".") }.ifBlank { "sublite_export" }
+    private fun buildExportFileName(project: ProjectInfo, meta: SubtitleDocumentMetadata, suffix: String = ""): String {
+        val rawBase = project.name.ifBlank { meta.fileName.substringBeforeLast(".") }.ifBlank { "sublite_export" }
+        val base = applyExportSuffix(rawBase, suffix)
         val ext = when (meta.format) {
             SubtitleFormat.SRT -> "srt"
             SubtitleFormat.ASS -> "ass"
@@ -1371,14 +1410,29 @@ class MainViewModel : ViewModel() {
     // -------------------------------------------------------------------------
     fun importSubtitleAsNewProject(context: Context, uri: Uri) {
         val repository = repo ?: return
+        rememberSubtitlePickerUri(uri)
         viewModelScope.launch {
             flushPendingSave()
             _isBusy.value = true
             try {
                 val fileName = queryFileName(context, uri) ?: "altyazi.srt"
                 val rawBytes = withContext(Dispatchers.IO) {
-                    context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                        ?: throw IllegalStateException("Dosya açılamadı")
+                    val maxBytes = 25 * 1024 * 1024
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        val out = java.io.ByteArrayOutputStream()
+                        val buf = ByteArray(16 * 1024)
+                        var total = 0
+                        while (true) {
+                            val r = input.read(buf)
+                            if (r == -1) break
+                            total += r
+                            if (total > maxBytes) {
+                                throw IllegalStateException("Dosya çok büyük (>25 MB)")
+                            }
+                            out.write(buf, 0, r)
+                        }
+                        out.toByteArray()
+                    } ?: throw IllegalStateException("Dosya açılamadı")
                 }
                 val (meta, parsed) = withContext(Dispatchers.Default) {
                     SubtitleParser.parse(rawBytes.inputStream(), fileName)
@@ -1396,14 +1450,15 @@ class MainViewModel : ViewModel() {
                     lastSavedAt = now,
                     hasUnexportedChanges = false
                 )
-                withContext(Dispatchers.IO) {
+                val idxList = withContext(Dispatchers.IO) {
                     repository.saveOriginalCopy(project.id, rawBytes)
                     repository.saveWorkingCopy(project, meta, parsed)
-                    val idxList = repository.loadProjectsIndex().toMutableList().apply { add(0, project) }
-                    repository.saveProjectsIndex(idxList)
+                    val updatedList = repository.loadProjectsIndex().toMutableList().apply { add(0, project) }
+                    repository.saveProjectsIndex(updatedList)
                     repository.setLastActiveProjectId(project.id)
-                    _projects.value = idxList
+                    updatedList
                 }
+                _projects.value = idxList
                 _currentProject.value = project
                 _metadata.value = meta
                 _cues.value = parsed
@@ -1460,8 +1515,8 @@ class MainViewModel : ViewModel() {
             _isBusy.value = true
             try {
                 val meta = _metadata.value
-                val fileName = buildExportFileName(project, meta)
-                val mime = if (meta.format == SubtitleFormat.SRT) "application/x-subrip" else "text/plain"
+                val fileName = buildExportFileName(project, meta, s.autoExportSuffix)
+                val mime = subtitleExportMimeType(meta.format)
                 withContext(Dispatchers.IO) {
                     repository.writeFileToTreeUri(context, Uri.parse(treeUriStr), fileName, mime) { out ->
                         when (meta.format) {
@@ -1472,13 +1527,14 @@ class MainViewModel : ViewModel() {
                 }
                 val updated = project.copy(hasUnexportedChanges = false)
                 _currentProject.value = updated
-                withContext(Dispatchers.IO) {
-                    val idxList = repository.loadProjectsIndex().map {
+                val idxList = withContext(Dispatchers.IO) {
+                    val updatedList = repository.loadProjectsIndex().map {
                         if (it.id == updated.id) updated else it
                     }
-                    repository.saveProjectsIndex(idxList)
-                    _projects.value = idxList
+                    repository.saveProjectsIndex(updatedList)
+                    updatedList
                 }
+                _projects.value = idxList
                 _statusMessage.value = if (s.languageCode == "en") {
                     "Saved $fileName to default folder"
                 } else {
@@ -1493,35 +1549,40 @@ class MainViewModel : ViewModel() {
     }
 
     fun exportSubtitle(context: Context, uri: Uri, targetFormat: SubtitleFormat, fallbackPlayResX: Int = 1920, fallbackPlayResY: Int = 1080) {
+        rememberSubtitlePickerUri(uri)
         val repository = repo
         viewModelScope.launch {
             val list = _cues.value
             if (list.isEmpty()) {
-                _statusMessage.value = "Dışa aktarılacak altyazı yok"
+                _statusMessage.value = if (_settings.value.languageCode == "en") "No subtitles to export" else "Dışa aktarılacak altyazı yok"
                 return@launch
             }
             _isBusy.value = true
             try {
                 val meta = _metadata.value
                 withContext(Dispatchers.IO) {
-                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                    val stream = context.contentResolver.openOutputStream(uri, "wt")
+                        ?: context.contentResolver.openOutputStream(uri)
+                        ?: throw IllegalStateException("Dosya yazılamadı")
+                    stream.use { out ->
                         when (targetFormat) {
                             SubtitleFormat.SRT -> SubtitleParser.writeSrt(out, list)
                             SubtitleFormat.ASS, SubtitleFormat.SSA -> SubtitleParser.writeAss(out, list, meta, fallbackPlayResX, fallbackPlayResY)
                         }
-                    } ?: throw IllegalStateException("Dosya yazılamadı")
+                    }
                 }
                 val cur = _currentProject.value
                 if (cur != null && repository != null) {
                     val updated = cur.copy(hasUnexportedChanges = false)
                     _currentProject.value = updated
-                    withContext(Dispatchers.IO) {
-                        val idxList = repository.loadProjectsIndex().map {
+                    val idxList = withContext(Dispatchers.IO) {
+                        val updatedList = repository.loadProjectsIndex().map {
                             if (it.id == updated.id) updated else it
                         }
-                        repository.saveProjectsIndex(idxList)
-                        _projects.value = idxList
+                        repository.saveProjectsIndex(updatedList)
+                        updatedList
                     }
+                    _projects.value = idxList
                 }
                 _statusMessage.value = if (_settings.value.languageCode == "en") {
                     "${list.size} lines saved as ${targetFormat.name}"
@@ -1537,6 +1598,7 @@ class MainViewModel : ViewModel() {
     }
 
     fun exportProjectBackup(context: Context, uri: Uri) {
+        rememberSubtitlePickerUri(uri)
         val repository = repo ?: return
         val project = _currentProject.value ?: return
         viewModelScope.launch {
@@ -1546,11 +1608,14 @@ class MainViewModel : ViewModel() {
                     repository.exportProjectBackupJson(project, _metadata.value, _cues.value)
                 }
                 withContext(Dispatchers.IO) {
-                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                    val stream = context.contentResolver.openOutputStream(uri, "wt")
+                        ?: context.contentResolver.openOutputStream(uri)
+                        ?: throw IllegalStateException("Yedek dosyası yazılamadı")
+                    stream.use { out ->
                         out.write(json.toByteArray(Charsets.UTF_8))
-                    } ?: throw IllegalStateException("Yedek dosyası yazılamadı")
+                    }
                 }
-                _statusMessage.value = "Proje yedeği dışa aktarıldı"
+                _statusMessage.value = if (_settings.value.languageCode == "en") "Project backup exported" else "Proje yedeği dışa aktarıldı"
             } catch (e: Exception) {
                 _statusMessage.value = "Yedekleme hatası: ${e.localizedMessage}"
             } finally {
@@ -1560,6 +1625,7 @@ class MainViewModel : ViewModel() {
     }
 
     fun importProjectBackup(context: Context, uri: Uri) {
+        rememberSubtitlePickerUri(uri)
         val repository = repo ?: return
         viewModelScope.launch {
             flushPendingSave()
@@ -1572,14 +1638,29 @@ class MainViewModel : ViewModel() {
                 val (info, meta, parsed) = withContext(Dispatchers.IO) {
                     repository.importProjectBackupJson(raw)
                 }
-                _projects.value = withContext(Dispatchers.IO) { repository.loadProjectsIndex() }
+                val updatedList = withContext(Dispatchers.IO) { repository.loadProjectsIndex() }
+                _projects.value = updatedList
                 _currentProject.value = info
                 _metadata.value = meta
                 _cues.value = parsed
+                _originalCues.value = parsed
+                _glossary.value = ""
+                aiTranslationCache.clear()
+                lastAiTranslatedIndex = -1
+                undoStack.clear()
+                redoStack.clear()
+                syncUndoRedoFlags()
+                _searchQuery.value = ""
+                _diagnosticFilter.value = DiagnosticFilter.ALL
+                _filteredIndices.value = emptyList()
                 rebuildIntervalIndex(parsed)
                 _videoUri.value = info.videoUri.takeIf { it.isNotBlank() }?.let { Uri.parse(it) }
                 updatePlaybackPosition(info.lastPositionMs)
-                _statusMessage.value = "Yedek geri yüklendi: ${info.name} (${parsed.size} satır)"
+                _statusMessage.value = if (_settings.value.languageCode == "en") {
+                    "Backup restored: ${info.name} (${parsed.size} lines)"
+                } else {
+                    "Yedek geri yüklendi: ${info.name} (${parsed.size} satır)"
+                }
             } catch (e: Exception) {
                 _statusMessage.value = "Yedekten yükleme hatası: ${e.localizedMessage}"
             } finally {

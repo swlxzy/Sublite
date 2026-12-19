@@ -49,6 +49,7 @@ import com.sublite.app.model.SubtitleFormat
 import com.sublite.app.parser.SubtitleParser
 import com.sublite.app.util.CpsCalculator
 import com.sublite.app.util.CpsLevel
+import com.sublite.app.ui.theme.LocalCardBorder
 import com.sublite.app.util.TimingAnalysisReport
 import kotlinx.coroutines.launch
 
@@ -255,6 +256,7 @@ fun SubtitleEditorTab(
         if (selectedIndices.isNotEmpty()) {
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                border = LocalCardBorder.current,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -700,7 +702,7 @@ private fun SubtitleCueRow(
             isActive -> BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
             isCpsProblem -> BorderStroke(1.dp, Color(0xFFEF5350).copy(alpha = 0.7f))
             isCpsWarning -> BorderStroke(1.dp, Color(0xFFFFB300).copy(alpha = 0.45f))
-            else -> null
+            else -> LocalCardBorder.current
         }
     ) {
         Row(
