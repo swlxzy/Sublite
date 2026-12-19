@@ -1,6 +1,8 @@
 # BIG UPDATE 
 
-## SubLite v4.0
+
+-
+# SubLite v4.0
 
 ### What's New
 - **Optional Visual Positioning & 3D Perspective Editor:** Added a toggleable visual editor button in the video preview drawer (off by default to keep the normal preview clean). When enabled on an active subtitle line, you can:
