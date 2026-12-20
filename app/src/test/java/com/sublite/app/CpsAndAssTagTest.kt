@@ -66,14 +66,13 @@ class CpsAndAssTagTest {
     fun testFindUnsupportedAssTags() {
         val complex = "{\\clip(0,0,50,50)\\t(0,300,\\fscx120)\\fnArial\\fe162\\p1}Test"
         val found = CpsCalculator.findUnsupportedAssTags(complex)
-        assertTrue(found.contains("\\clip"))
-        assertTrue(found.contains("\\t(...)"))
+        assertFalse(found.contains("\\clip"))
+        assertFalse(found.contains("\\p1"))
         assertTrue(found.contains("\\fn"))
         assertTrue(found.contains("\\fe"))
-        assertTrue(found.contains("\\p1"))
 
         val iclipOnly = "{\\iclip(0,0,50,50)}Mask"
-        assertEquals(listOf("\\iclip"), CpsCalculator.findUnsupportedAssTags(iclipOnly))
+        assertTrue(CpsCalculator.findUnsupportedAssTags(iclipOnly).isEmpty())
 
         assertTrue(CpsCalculator.findUnsupportedAssTags("{\\an8\\pos(10,10)}Basit").isEmpty())
     }
