@@ -1,8 +1,7 @@
-# 4.3.0
+# 4.3.1
 
-# NEW
-- Added multi-provider AI translation support via a single MIUIX-style dropdown picker in Settings: Google Gemini, DeepSeek, Z.ai (GLM), OpenAI, OpenRouter (free/paid), Groq (free/fast), and Custom OpenAI-compatible endpoints (e.g. Ollama, LM Studio)
-- API keys and model names are stored separately per provider so switching never overwrites previously entered keys
-- Added configurable AI Naturalness (`temperature`) slider (`0.00` – `1.50`, default `0.45`) wired to both Gemini and OpenAI-compatible API requests
-- Made the read-only Original Text reference box in the Edit Cue dialog selectable/copyable via long-press (`SelectionContainer`)
-- Auto-truncated Original Text references longer than 300 characters with a "Show all / Show less" toggle so long vector/clip cues no longer take over the screen
+# FIX & IMPROVEMENT
+- Fixed silent 1-line index shift during batch AI translation by adding strict JSON length and index (`0..N-1`, no duplicates, no blank dropped lines) validation in `GeminiTranslator` with automatic recursive split-and-retry (falling back to single-line translation when needed)
+- Reduced resume previous-context window from `75` to `20` dialogue lines to improve stability and reduce token usage
+- Added configurable AI Chunk Size (`10`–`60`, default `25`) in Settings with a compact `?` info dialog explaining accuracy vs. API quota trade-offs
+- Added configurable Request Pacing Delay (`2`–`30` seconds, default `4s`, minimum enforced at `2s`) in Settings to help prevent 429 rate-limit errors

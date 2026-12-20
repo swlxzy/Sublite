@@ -185,6 +185,8 @@ data class AppSettings(
     val aiModelsJson: String = "{}",
     val aiCustomBaseUrl: String = "",
     val aiTemperature: Float = 0.45f,
+    val aiChunkSize: Int = 25,
+    val aiPacingSeconds: Int = 4,
     val geminiApiKey: String = "",
     val geminiModel: String = "gemini-3.5-flash-lite",
     val aiTargetLanguage: String = "Turkish",

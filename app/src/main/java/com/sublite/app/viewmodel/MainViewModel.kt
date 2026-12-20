@@ -1100,7 +1100,7 @@ class MainViewModel : ViewModel() {
         aiJob?.cancel()
         aiJob = viewModelScope.launch {
             val total = indicesToTranslate.size
-            val chunkSize = 50
+            val chunkSize = s.aiChunkSize.coerceIn(10, 60)
             val chunks = indicesToTranslate.chunked(chunkSize)
             val working = current.toMutableList()
             val projGlossary = _glossary.value
@@ -1114,8 +1114,8 @@ class MainViewModel : ViewModel() {
                 0,
                 total,
                 if (isResuming) {
-                    if (s.languageCode == "en") "Resuming with last 75 translated dialogues as context..."
-                    else "Kaldığı yerden devam ediliyor (son 75 diyalog bağlam)..."
+                    if (s.languageCode == "en") "Resuming with last 20 translated dialogues as context..."
+                    else "Kaldığı yerden devam ediliyor (son 20 diyalog bağlam)..."
                 } else {
                     ""
                 }
@@ -1144,7 +1144,8 @@ class MainViewModel : ViewModel() {
 
                     if (uncachedSourceTexts.isNotEmpty()) {
                         if (apiChunksSent > 0) {
-                            for (sec in 4 downTo 1) {
+                            val waitSec = s.aiPacingSeconds.coerceIn(2, 30)
+                            for (sec in waitSec downTo 1) {
                                 _aiProgress.value = AiTranslationProgress(
                                     completed,
                                     total,
@@ -1159,7 +1160,7 @@ class MainViewModel : ViewModel() {
                         val lastIdx = chunk.last()
                         // On the very first resumed chunk, load up to 75 previously translated dialogues as context.
                         // On every regular chunk, always check the previous 10 dialogue lines.
-                        val prevContextCount = if (isResuming && chunkIdx == 0) 75 else 10
+                        val prevContextCount = if (isResuming && chunkIdx == 0) 20 else 10
                         val prevContext = ArrayList<String>(prevContextCount)
                         var pIdx = firstIdx - 1
                         while (pIdx >= 0 && prevContext.size < prevContextCount) {

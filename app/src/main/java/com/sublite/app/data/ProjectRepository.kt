@@ -242,6 +242,8 @@ class ProjectRepository(context: Context) {
             aiModelsJson = obj.optString("aiModelsJson", "{}").ifBlank { "{}" },
             aiCustomBaseUrl = obj.optString("aiCustomBaseUrl", ""),
             aiTemperature = obj.optDouble("aiTemperature", 0.45).toFloat().coerceIn(0f, 1.5f),
+            aiChunkSize = obj.optInt("aiChunkSize", 25).coerceIn(10, 60),
+            aiPacingSeconds = obj.optInt("aiPacingSeconds", 4).coerceIn(2, 30),
             geminiApiKey = obj.optString("geminiApiKey", ""),
             geminiModel = obj.optString("geminiModel", "gemini-3.5-flash-lite").ifBlank { "gemini-3.5-flash-lite" },
             aiTargetLanguage = obj.optString("aiTargetLanguage", "Turkish").ifBlank { "Turkish" },
@@ -274,6 +276,8 @@ class ProjectRepository(context: Context) {
             put("aiModelsJson", settings.aiModelsJson)
             put("aiCustomBaseUrl", settings.aiCustomBaseUrl)
             put("aiTemperature", settings.aiTemperature.toDouble())
+            put("aiChunkSize", settings.aiChunkSize.coerceIn(10, 60))
+            put("aiPacingSeconds", settings.aiPacingSeconds.coerceIn(2, 30))
             put("geminiApiKey", settings.geminiApiKey)
             put("geminiModel", settings.geminiModel)
             put("aiTargetLanguage", settings.aiTargetLanguage)

@@ -139,13 +139,76 @@ object GeminiTranslator {
             ).trim()
 
             val cleanedJson = stripMarkdownFences(rawReply)
-            val outArr = JSONArray(cleanedJson)
+            val outArr = runCatching { JSONArray(cleanedJson) }.getOrNull()
             val resultByIdx = HashMap<Int, String>(texts.size)
-            for (k in 0 until outArr.length()) {
-                val obj = outArr.getJSONObject(k)
-                val idx = obj.getInt("i")
-                val translated = obj.optString("t", "")
-                resultByIdx[idx] = translated
+            var isValidBatch = outArr != null && outArr.length() == texts.size
+            if (isValidBatch && outArr != null) {
+                for (k in 0 until outArr.length()) {
+                    val obj = outArr.optJSONObject(k)
+                    if (obj == null || !obj.has("i")) {
+                        isValidBatch = false
+                        break
+                    }
+                    val idx = obj.optInt("i", -1)
+                    if (idx !in texts.indices || resultByIdx.containsKey(idx)) {
+                        isValidBatch = false
+                        break
+                    }
+                    val translated = obj.optString("t", "")
+                    if (translated.isBlank() && texts[idx].isNotBlank()) {
+                        isValidBatch = false
+                        break
+                    }
+                    resultByIdx[idx] = translated
+                }
+            }
+            if (!isValidBatch || resultByIdx.size != texts.size) {
+                // Prevent silent index-shift corruption by splitting the misaligned batch in half and retrying
+                if (texts.size > 1) {
+                    val mid = texts.size / 2
+                    val leftRes = translateBatch(
+                        texts = texts.subList(0, mid),
+                        apiKey = apiKey,
+                        model = model,
+                        targetLanguage = targetLanguage,
+                        customPrompt = customPrompt,
+                        glossary = glossary,
+                        prevContext = prevContext,
+                        nextContext = texts.subList(mid, minOf(mid + 3, texts.size)),
+                        provider = provider,
+                        customBaseUrl = customBaseUrl,
+                        temperature = temperature,
+                        onRetryWait = onRetryWait
+                    ).getOrThrow()
+                    val rightRes = translateBatch(
+                        texts = texts.subList(mid, texts.size),
+                        apiKey = apiKey,
+                        model = model,
+                        targetLanguage = targetLanguage,
+                        customPrompt = customPrompt,
+                        glossary = glossary,
+                        prevContext = leftRes.takeLast(5),
+                        nextContext = nextContext,
+                        provider = provider,
+                        customBaseUrl = customBaseUrl,
+                        temperature = temperature,
+                        onRetryWait = onRetryWait
+                    ).getOrThrow()
+                    return@runCatching leftRes + rightRes
+                } else {
+                    val single = translateSingle(
+                        text = texts.first(),
+                        apiKey = apiKey,
+                        model = model,
+                        targetLanguage = targetLanguage,
+                        customPrompt = customPrompt,
+                        glossary = glossary,
+                        provider = provider,
+                        customBaseUrl = customBaseUrl,
+                        temperature = temperature
+                    ).getOrThrow()
+                    return@runCatching listOf(single)
+                }
             }
 
             texts.mapIndexed { idx, original ->

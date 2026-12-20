@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material.icons.filled.UnfoldMore
 import androidx.compose.ui.draw.clip
 import java.util.Locale
@@ -88,6 +89,9 @@ fun SettingsTab(
     }
     var customBaseUrlDraft by remember(settings.aiCustomBaseUrl) { mutableStateOf(settings.aiCustomBaseUrl) }
     var temperatureDraft by remember(settings.aiTemperature) { mutableStateOf(settings.aiTemperature) }
+    var chunkSizeDraft by remember(settings.aiChunkSize) { mutableStateOf(settings.aiChunkSize) }
+    var pacingDraft by remember(settings.aiPacingSeconds) { mutableStateOf(settings.aiPacingSeconds) }
+    var showChunkInfo by remember { mutableStateOf(false) }
     var targetLangDraft by remember(settings.aiTargetLanguage) { mutableStateOf(settings.aiTargetLanguage) }
     var customPromptDraft by remember(settings.aiCustomPrompt) { mutableStateOf(settings.aiCustomPrompt) }
     var showApiKey by remember { mutableStateOf(false) }
@@ -451,6 +455,81 @@ fun SettingsTab(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                    // Chunk size slider with compact circular '?' info button
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = strings.aiChunkSizeLabel,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                IconButton(
+                                    onClick = { showChunkInfo = true },
+                                    modifier = Modifier.size(22.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.HelpOutline,
+                                        contentDescription = strings.aiChunkInfoTitle,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = "$chunkSizeDraft",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        Slider(
+                            value = chunkSizeDraft.toFloat(),
+                            onValueChange = { v ->
+                                chunkSizeDraft = (((v / 5f).toInt()) * 5).coerceIn(10, 60)
+                            },
+                            valueRange = 10f..60f
+                        )
+                    }
+                    // Pacing delay slider (minimum 2s enforced)
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = strings.aiPacingLabel,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = "${pacingDraft}s",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        Slider(
+                            value = pacingDraft.toFloat(),
+                            onValueChange = { v ->
+                                pacingDraft = v.toInt().coerceIn(2, 30)
+                            },
+                            valueRange = 2f..30f
+                        )
+                        Text(
+                            text = strings.aiPacingHint,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     OutlinedTextField(
                         value = targetLangDraft,
                         onValueChange = { targetLangDraft = it },
@@ -485,6 +564,8 @@ fun SettingsTab(
                                         customBaseUrl = customBaseUrlDraft,
                                         temperature = temperatureDraft
                                     ).copy(
+                                        aiChunkSize = chunkSizeDraft.coerceIn(10, 60),
+                                        aiPacingSeconds = pacingDraft.coerceIn(2, 30),
                                         aiTargetLanguage = targetLangDraft.trim().ifEmpty { "Turkish" },
                                         aiCustomPrompt = customPromptDraft.trim()
                                     )
@@ -504,6 +585,8 @@ fun SettingsTab(
                                         customBaseUrl = customBaseUrlDraft,
                                         temperature = temperatureDraft
                                     ).copy(
+                                        aiChunkSize = chunkSizeDraft.coerceIn(10, 60),
+                                        aiPacingSeconds = pacingDraft.coerceIn(2, 30),
                                         aiTargetLanguage = targetLangDraft.trim().ifEmpty { "Turkish" },
                                         aiCustomPrompt = customPromptDraft.trim()
                                     )
@@ -750,6 +833,18 @@ fun SettingsTab(
         }
     }
 
+    if (showChunkInfo) {
+        AlertDialog(
+            onDismissRequest = { showChunkInfo = false },
+            title = { Text(strings.aiChunkInfoTitle, style = MaterialTheme.typography.titleMedium) },
+            text = { Text(strings.aiChunkInfoBody, style = MaterialTheme.typography.bodySmall) },
+            confirmButton = {
+                TextButton(onClick = { showChunkInfo = false }) {
+                    Text(strings.ok)
+                }
+            }
+        )
+    }
     if (showThemePicker) {
         ThemePickerDialog(
             selectedThemeId = settings.themeId,
