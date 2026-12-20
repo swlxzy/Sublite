@@ -37,13 +37,6 @@ object CpsCalculator {
     }
 
     private val unsupportedTagMatchers = listOf(
-        "\\iclip" to "\\iclip",
-        "\\clip" to "\\clip",
-        "\\t(" to "\\t(...)",
-        "\\p1" to "\\p1",
-        "\\p2" to "\\p2",
-        "\\p3" to "\\p3",
-        "\\p4" to "\\p4",
         "\\fn" to "\\fn",
         "\\fe" to "\\fe"
     )
@@ -58,7 +51,6 @@ object CpsCalculator {
             val inner = block.groupValues[0]
             for ((needle, label) in unsupportedTagMatchers) {
                 if (inner.contains(needle, ignoreCase = true)) {
-                    if (label == "\\clip" && "\\iclip" in found) continue
                     found.add(label)
                 }
             }

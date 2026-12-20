@@ -814,7 +814,21 @@ fun EditCueDialog(
 
     var startText by remember(cue.id) { mutableStateOf(initialStart) }
     var endText by remember(cue.id) { mutableStateOf(initialEnd) }
-    var bodyText by remember(cue.id) { mutableStateOf(cue.text) }
+    // Strictly lossless separation: only split leading {tag} blocks when remaining dialogue has no '{' or '}'
+    val splitResult = remember(cue.id) {
+        val m = Regex("^((?:\\{[^}]*\\})+)(.*)$", RegexOption.DOT_MATCHES_ALL).matchEntire(cue.text)
+        if (m != null) {
+            val lead = m.groupValues[1]
+            val rest = m.groupValues[2]
+            if (!rest.contains('{') && !rest.contains('}')) lead to rest else null
+        } else {
+            null
+        }
+    }
+    val leadingEffectTags = splitResult?.first
+    var showEffectDetails by remember(cue.id) { mutableStateOf(false) }
+    var bodyText by remember(cue.id) { mutableStateOf(splitResult?.second ?: cue.text) }
+    val fullTextToSave = if (leadingEffectTags != null) leadingEffectTags + bodyText else bodyText
     var timeError by remember(cue.id) { mutableStateOf(false) }
     var aiError by remember(cue.id) { mutableStateOf<String?>(null) }
     var aiLoading by remember(cue.id) { mutableStateOf(false) }
@@ -836,8 +850,8 @@ fun EditCueDialog(
     }
 
     val origTagCount = remember(cue.id) { CpsCalculator.countAssTagBlocks(cue.text) }
-    val curTagCount = CpsCalculator.countAssTagBlocks(bodyText)
-    val unsupportedTags = remember(bodyText) { CpsCalculator.findUnsupportedAssTags(bodyText) }
+    val curTagCount = CpsCalculator.countAssTagBlocks(fullTextToSave)
+    val unsupportedTags = remember(fullTextToSave) { CpsCalculator.findUnsupportedAssTags(fullTextToSave) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -886,7 +900,7 @@ fun EditCueDialog(
                         modifier = Modifier.weight(1f)
                     )
                 }
-                val showOrigRef = !originalText.isNullOrBlank() && originalText != bodyText
+                val showOrigRef = !originalText.isNullOrBlank() && originalText != fullTextToSave && originalText != bodyText
                 val origRefBlock: @Composable () -> Unit = {
                     if (showOrigRef) {
                         Column(
@@ -912,6 +926,54 @@ fun EditCueDialog(
                     }
                 }
                 if (settings.originalTextAbove) origRefBlock()
+                if (leadingEffectTags != null) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(
+                                MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                                RoundedCornerShape(8.dp)
+                            )
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "${strings.effectTagsLabel} (${leadingEffectTags.length} ch)",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                            TextButton(
+                                onClick = { showEffectDetails = !showEffectDetails },
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                modifier = Modifier.height(24.dp)
+                            ) {
+                                Text(
+                                    text = if (showEffectDetails) strings.effectTagsToggleHide else strings.effectTagsToggleShow,
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                            }
+                        }
+                        Text(
+                            text = strings.effectTagsHint,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.78f)
+                        )
+                        if (showEffectDetails) {
+                            Text(
+                                text = leadingEffectTags,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.9f),
+                                maxLines = 8
+                            )
+                        }
+                    }
+                }
                 OutlinedTextField(
                     value = bodyText,
                     onValueChange = { bodyText = it },
@@ -1043,7 +1105,7 @@ fun EditCueDialog(
                     if (s == null || e == null) {
                         timeError = true
                     } else {
-                        onSave(s, e, bodyText)
+                        onSave(s, e, fullTextToSave)
                     }
                 }
             ) { Text(strings.save) }
