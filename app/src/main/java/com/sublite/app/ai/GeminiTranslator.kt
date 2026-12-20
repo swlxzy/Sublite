@@ -1,5 +1,6 @@
 package com.sublite.app.ai
 
+import com.sublite.app.model.AiProvider
 import com.sublite.app.util.CpsCalculator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -14,21 +15,33 @@ import java.net.URL
 
 object GeminiTranslator {
 
-    private const val BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models"
+    private const val GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models"
     const val DEFAULT_MODEL = "gemini-3.5-flash-lite"
 
     private val retrySecondsRegex = Regex("retry in ([0-9]+(?:\\.[0-9]+)?)s", RegexOption.IGNORE_CASE)
 
-    suspend fun testConnection(apiKey: String, model: String): Result<String> = withContext(Dispatchers.IO) {
+    suspend fun testConnection(
+        apiKey: String,
+        model: String,
+        provider: AiProvider = AiProvider.GEMINI,
+        customBaseUrl: String = "",
+        temperature: Float = 0.45f
+    ): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             val cleanKey = apiKey.trim()
-            require(cleanKey.isNotEmpty()) { "API key is empty" }
-            val cleanModel = model.trim().ifEmpty { DEFAULT_MODEL }
-            val response = callGemini(
+            if (provider != AiProvider.CUSTOM) {
+                require(cleanKey.isNotEmpty()) { "API key is empty" }
+            }
+            val cleanModel = model.trim().ifEmpty { provider.defaultModel }
+            require(cleanModel.isNotEmpty()) { "Model name is empty" }
+            val response = callProvider(
+                provider = provider,
                 apiKey = cleanKey,
                 model = cleanModel,
+                customBaseUrl = customBaseUrl,
                 systemInstruction = "Reply with only OK.",
-                userPrompt = "Ping"
+                userPrompt = "Ping",
+                temperature = temperature
             )
             response.trim().ifEmpty { "OK" }
         }
@@ -40,7 +53,10 @@ object GeminiTranslator {
         model: String,
         targetLanguage: String,
         customPrompt: String,
-        glossary: String = ""
+        glossary: String = "",
+        provider: AiProvider = AiProvider.GEMINI,
+        customBaseUrl: String = "",
+        temperature: Float = 0.45f
     ): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             val (masked, mappings) = CpsCalculator.maskAssTags(text)
@@ -48,19 +64,22 @@ object GeminiTranslator {
 
             val sys = buildSystemInstruction(targetLanguage, customPrompt, glossary)
             val prompt = "Translate the following subtitle line into $targetLanguage. Return ONLY the translated text without quotes or commentary:\n$masked"
-            val rawReply = callGemini(
+            val rawReply = callProvider(
+                provider = provider,
                 apiKey = apiKey.trim(),
-                model = model.trim().ifEmpty { DEFAULT_MODEL },
+                model = model.trim().ifEmpty { provider.defaultModel },
+                customBaseUrl = customBaseUrl,
                 systemInstruction = sys,
-                userPrompt = prompt
+                userPrompt = prompt,
+                temperature = temperature
             ).trim()
             CpsCalculator.unmaskAssTags(rawReply, mappings)
         }
     }
 
     /**
-     * Translates a chunk of subtitle lines in a single Gemini request using JSON array format.
-     * Supports read-only sliding window context (prevContext/nextContext) and project glossary.
+     * Translates a chunk of subtitle lines in a single request using JSON array format.
+     * Supports Gemini native REST API and OpenAI-compatible providers (DeepSeek, Z.ai, OpenAI, OpenRouter, Groq, Custom).
      */
     suspend fun translateBatch(
         texts: List<String>,
@@ -71,6 +90,9 @@ object GeminiTranslator {
         glossary: String = "",
         prevContext: List<String> = emptyList(),
         nextContext: List<String> = emptyList(),
+        provider: AiProvider = AiProvider.GEMINI,
+        customBaseUrl: String = "",
+        temperature: Float = 0.45f,
         onRetryWait: (Int) -> Unit = {}
     ): Result<List<String>> = withContext(Dispatchers.IO) {
         runCatching {
@@ -104,11 +126,14 @@ object GeminiTranslator {
             promptBuilder.append("Translate each item's \"t\" field into $targetLanguage. Keep the exact \"i\" indices and every placeholder token like [[T0]] untouched:\n")
             promptBuilder.append(inputArray.toString())
 
-            val rawReply = callGemini(
+            val rawReply = callProvider(
+                provider = provider,
                 apiKey = apiKey.trim(),
-                model = model.trim().ifEmpty { DEFAULT_MODEL },
+                model = model.trim().ifEmpty { provider.defaultModel },
+                customBaseUrl = customBaseUrl,
                 systemInstruction = sys,
                 userPrompt = promptBuilder.toString(),
+                temperature = temperature,
                 maxAttempts = 3,
                 onRetryWait = onRetryWait
             ).trim()
@@ -132,6 +157,57 @@ object GeminiTranslator {
                     CpsCalculator.unmaskAssTags(rawTranslated.orEmpty(), mappings)
                 }
             }
+        }
+    }
+
+    private suspend fun callProvider(
+        provider: AiProvider,
+        apiKey: String,
+        model: String,
+        customBaseUrl: String,
+        systemInstruction: String,
+        userPrompt: String,
+        temperature: Float,
+        maxAttempts: Int = 2,
+        onRetryWait: (Int) -> Unit = {}
+    ): String {
+        val safeTemp = temperature.coerceIn(0f, 1.5f).toDouble()
+        return if (provider.isGeminiNative) {
+            callGemini(
+                apiKey = apiKey,
+                model = model,
+                systemInstruction = systemInstruction,
+                userPrompt = userPrompt,
+                temperature = safeTemp,
+                maxAttempts = maxAttempts,
+                onRetryWait = onRetryWait
+            )
+        } else {
+            val endpoint = resolveOpenAiEndpoint(provider, customBaseUrl)
+            callOpenAiCompatible(
+                provider = provider,
+                endpoint = endpoint,
+                apiKey = apiKey,
+                model = model,
+                systemInstruction = systemInstruction,
+                userPrompt = userPrompt,
+                temperature = safeTemp,
+                maxAttempts = maxAttempts,
+                onRetryWait = onRetryWait
+            )
+        }
+    }
+
+    private fun resolveOpenAiEndpoint(provider: AiProvider, customBaseUrl: String): String {
+        if (provider != AiProvider.CUSTOM) return provider.defaultEndpoint
+        val raw = customBaseUrl.trim().trimEnd('/')
+        require(raw.startsWith("http://") || raw.startsWith("https://")) {
+            "Custom Base URL must start with http:// or https://"
+        }
+        return when {
+            raw.endsWith("/chat/completions") -> raw
+            raw.endsWith("/v1") || raw.endsWith("/v4") -> "$raw/chat/completions"
+            else -> "$raw/chat/completions"
         }
     }
 
@@ -174,7 +250,10 @@ object GeminiTranslator {
 
     private fun formatReadableError(code: Int, rawBody: String): String {
         val errMsg = runCatching {
-            JSONObject(rawBody).optJSONObject("error")?.optString("message").orEmpty()
+            val json = JSONObject(rawBody)
+            json.optJSONObject("error")?.optString("message")
+                ?.takeIf { it.isNotBlank() }
+                ?: json.optString("message").orEmpty()
         }.getOrDefault("").ifBlank { rawBody.take(180) }
 
         if (code == 429) {
@@ -186,11 +265,98 @@ object GeminiTranslator {
                 "HTTP 429: Rate limit exceeded. Wait a moment and try again."
             }
         }
-        if (code == 404) {
-            val short = errMsg.replace(Regex("\\s+"), " ").trim().take(160)
-            return "HTTP 404: $short"
+        return "HTTP $code: ${errMsg.replace(Regex("\\s+"), " ").trim().take(180)}"
+    }
+
+    private suspend fun callOpenAiCompatible(
+        provider: AiProvider,
+        endpoint: String,
+        apiKey: String,
+        model: String,
+        systemInstruction: String,
+        userPrompt: String,
+        temperature: Double,
+        maxAttempts: Int,
+        onRetryWait: (Int) -> Unit
+    ): String {
+        var lastError: Exception? = null
+
+        for (attempt in 1..maxAttempts) {
+            val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 20_000
+                readTimeout = 90_000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                if (apiKey.isNotBlank()) {
+                    setRequestProperty("Authorization", "Bearer $apiKey")
+                }
+                if (provider == AiProvider.OPENROUTER) {
+                    setRequestProperty("HTTP-Referer", "https://github.com/swlxzy/Sublite")
+                    setRequestProperty("X-Title", "SubLite")
+                }
+            }
+
+            val messages = JSONArray().apply {
+                put(JSONObject().put("role", "system").put("content", systemInstruction))
+                put(JSONObject().put("role", "user").put("content", userPrompt))
+            }
+            val payload = JSONObject().apply {
+                put("model", model)
+                put("messages", messages)
+                put("temperature", temperature)
+            }
+
+            try {
+                OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
+                    writer.write(payload.toString())
+                }
+                val code = conn.responseCode
+                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                val body = if (stream != null) {
+                    BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { it.readText() }
+                } else {
+                    ""
+                }
+
+                if (code !in 200..299) {
+                    val readable = formatReadableError(code, body)
+                    if ((code == 429 || code == 503) && attempt < maxAttempts) {
+                        val headerRetryMs = conn.getHeaderField("Retry-After")?.toLongOrNull()?.times(1000L)
+                        val bodyRetryMs = retrySecondsRegex.find(body)?.groupValues?.getOrNull(1)
+                            ?.toDoubleOrNull()?.times(1000.0)?.toLong()
+                        val waitMs = (headerRetryMs ?: bodyRetryMs ?: 12_000L).coerceIn(2_000L, 65_000L)
+                        var remainingSec = ((waitMs + 999L) / 1000L).toInt()
+                        while (remainingSec > 0) {
+                            onRetryWait(remainingSec)
+                            delay(1_000L)
+                            remainingSec--
+                        }
+                        lastError = IllegalStateException(readable)
+                        continue
+                    }
+                    throw IllegalStateException(readable)
+                }
+
+                val root = JSONObject(body)
+                val choices = root.optJSONArray("choices")
+                    ?: throw IllegalStateException("${provider.displayName} API returned no choices")
+                if (choices.length() == 0) {
+                    throw IllegalStateException("${provider.displayName} API returned empty choices")
+                }
+                val content = choices.getJSONObject(0)
+                    .optJSONObject("message")
+                    ?.optString("content", "")
+                    .orEmpty()
+                if (content.isBlank()) {
+                    throw IllegalStateException("${provider.displayName} API returned empty content")
+                }
+                return content
+            } finally {
+                conn.disconnect()
+            }
         }
-        return "HTTP $code: ${errMsg.replace(Regex("\\s+"), " ").trim().take(160)}"
+        throw lastError ?: IllegalStateException("${provider.displayName} API request failed")
     }
 
     private suspend fun callGemini(
@@ -198,13 +364,14 @@ object GeminiTranslator {
         model: String,
         systemInstruction: String,
         userPrompt: String,
+        temperature: Double,
         maxAttempts: Int = 2,
         onRetryWait: (Int) -> Unit = {}
     ): String {
         var lastError: Exception? = null
 
         for (attempt in 1..maxAttempts) {
-            val endpoint = "$BASE_URL/$model:generateContent?key=$apiKey"
+            val endpoint = "$GEMINI_BASE_URL/$model:generateContent?key=$apiKey"
             val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 connectTimeout = 20_000
@@ -227,7 +394,7 @@ object GeminiTranslator {
                 put(
                     "generationConfig",
                     JSONObject().apply {
-                        put("temperature", 0.45)
+                        put("temperature", temperature)
                     }
                 )
             }

@@ -1,9 +1,8 @@
-# 4.2.0
+# 4.3.0
 
 # NEW
-- Added ASS vector & clipping preview support in `AssRenderer`: `\clip` and `\iclip` (both rectangular and vector path forms) rendered in PlayRes video coordinate space
--  Added animated `\t(...)` transform support for `\clip`, `\iclip`, and alpha overrides (`\alpha`, `\1a`, `\3a`, `\4a`) with acceleration curve support
-- Added vector drawing mode (`\p1`–`\p8`, `\p0`) and baseline offset (`\pbo`) rendering with `m`, `n`, `l`, `b` (cubic Bézier), and `c` (close contour) path commands
-- Added `\3c`, `\4c`, `\3a`, `\4a`, `\xshad`, and `\yshad` parsing for more accurate outline/shadow rendering
-- Added strictly lossless effect-tag separation in the Edit Cue dialog: leading `{...}` effect blocks are shown in a compact collapsible read-only box when the remaining dialogue contains no inline braces, so long vector/clip paths stay out of the editable text and are preserved byte-for-byte on save
-- Removed `\clip`, `\iclip`, and `\p1`–`\p4` from unsupported tag warnings in `CpsCalculator`
+- Added multi-provider AI translation support via a single MIUIX-style dropdown picker in Settings: Google Gemini, DeepSeek, Z.ai (GLM), OpenAI, OpenRouter (free/paid), Groq (free/fast), and Custom OpenAI-compatible endpoints (e.g. Ollama, LM Studio)
+- API keys and model names are stored separately per provider so switching never overwrites previously entered keys
+- Added configurable AI Naturalness (`temperature`) slider (`0.00` – `1.50`, default `0.45`) wired to both Gemini and OpenAI-compatible API requests
+- Made the read-only Original Text reference box in the Edit Cue dialog selectable/copyable via long-press (`SelectionContainer`)
+- Auto-truncated Original Text references longer than 300 characters with a "Show all / Show less" toggle so long vector/clip cues no longer take over the screen

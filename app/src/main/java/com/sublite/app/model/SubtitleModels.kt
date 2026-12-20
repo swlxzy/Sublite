@@ -1,6 +1,7 @@
 package com.sublite.app.model
 
 import androidx.compose.ui.graphics.Color
+import org.json.JSONObject
 
 enum class SubtitleFormat {
     SRT, ASS, SSA
@@ -106,6 +107,63 @@ data class TrackOption(
     val name: String
 )
 
+enum class AiProvider(
+    val id: String,
+    val displayName: String,
+    val defaultModel: String,
+    val defaultEndpoint: String,
+    val isGeminiNative: Boolean = false
+) {
+    GEMINI(
+        id = "gemini",
+        displayName = "Google Gemini",
+        defaultModel = "gemini-3.5-flash-lite",
+        defaultEndpoint = "https://generativelanguage.googleapis.com/v1beta/models",
+        isGeminiNative = true
+    ),
+    DEEPSEEK(
+        id = "deepseek",
+        displayName = "DeepSeek",
+        defaultModel = "deepseek-chat",
+        defaultEndpoint = "https://api.deepseek.com/chat/completions"
+    ),
+    ZAI(
+        id = "zai",
+        displayName = "Z.ai (GLM)",
+        defaultModel = "glm-4.5-flash",
+        defaultEndpoint = "https://api.z.ai/api/paas/v4/chat/completions"
+    ),
+    OPENAI(
+        id = "openai",
+        displayName = "OpenAI",
+        defaultModel = "gpt-4o-mini",
+        defaultEndpoint = "https://api.openai.com/v1/chat/completions"
+    ),
+    OPENROUTER(
+        id = "openrouter",
+        displayName = "OpenRouter (Free / Paid)",
+        defaultModel = "google/gemini-2.0-flash-exp:free",
+        defaultEndpoint = "https://openrouter.ai/api/v1/chat/completions"
+    ),
+    GROQ(
+        id = "groq",
+        displayName = "Groq (Free / Fast)",
+        defaultModel = "llama-3.3-70b-versatile",
+        defaultEndpoint = "https://api.groq.com/openai/v1/chat/completions"
+    ),
+    CUSTOM(
+        id = "custom",
+        displayName = "Custom (OpenAI-Compatible)",
+        defaultModel = "",
+        defaultEndpoint = ""
+    );
+
+    companion object {
+        fun fromId(id: String): AiProvider =
+            entries.firstOrNull { it.id.equals(id, ignoreCase = true) } ?: GEMINI
+    }
+}
+
 data class AppSettings(
     val languageCode: String = "tr",
     val defaultExportTreeUri: String = "",
@@ -122,6 +180,11 @@ data class AppSettings(
     val cardBorderWidthDp: Float = 1f,
     val cardBorderColorHex: String = "",
     val customThemesJson: String = "[]",
+    val aiProviderId: String = "gemini",
+    val aiApiKeysJson: String = "{}",
+    val aiModelsJson: String = "{}",
+    val aiCustomBaseUrl: String = "",
+    val aiTemperature: Float = 0.45f,
     val geminiApiKey: String = "",
     val geminiModel: String = "gemini-3.5-flash-lite",
     val aiTargetLanguage: String = "Turkish",
@@ -129,7 +192,53 @@ data class AppSettings(
     val originalTextAbove: Boolean = true,
     val mediaSessionRpcEnabled: Boolean = false,
     val videoSoftwareDecode: Boolean = false
-)
+) {
+    fun activeAiProvider(): AiProvider = AiProvider.fromId(aiProviderId)
+
+    fun apiKeyFor(provider: AiProvider): String {
+        val fromMap = runCatching {
+            JSONObject(aiApiKeysJson.ifBlank { "{}" }).optString(provider.id, "")
+        }.getOrDefault("")
+        if (fromMap.isNotBlank()) return fromMap
+        return if (provider == AiProvider.GEMINI) geminiApiKey else ""
+    }
+
+    fun modelFor(provider: AiProvider): String {
+        val fromMap = runCatching {
+            JSONObject(aiModelsJson.ifBlank { "{}" }).optString(provider.id, "")
+        }.getOrDefault("")
+        if (fromMap.isNotBlank()) return fromMap
+        return if (provider == AiProvider.GEMINI) {
+            geminiModel.ifBlank { provider.defaultModel }
+        } else {
+            provider.defaultModel
+        }
+    }
+
+    fun withAiProviderConfig(
+        provider: AiProvider,
+        apiKey: String,
+        model: String,
+        customBaseUrl: String = aiCustomBaseUrl,
+        temperature: Float = aiTemperature
+    ): AppSettings {
+        val cleanKey = apiKey.trim()
+        val cleanModel = model.trim().ifEmpty { provider.defaultModel }
+        val keysObj = runCatching { JSONObject(aiApiKeysJson.ifBlank { "{}" }) }.getOrDefault(JSONObject())
+        keysObj.put(provider.id, cleanKey)
+        val modelsObj = runCatching { JSONObject(aiModelsJson.ifBlank { "{}" }) }.getOrDefault(JSONObject())
+        modelsObj.put(provider.id, cleanModel)
+        return copy(
+            aiProviderId = provider.id,
+            aiApiKeysJson = keysObj.toString(),
+            aiModelsJson = modelsObj.toString(),
+            aiCustomBaseUrl = customBaseUrl.trim(),
+            aiTemperature = temperature.coerceIn(0f, 1.5f),
+            geminiApiKey = if (provider == AiProvider.GEMINI) cleanKey else geminiApiKey,
+            geminiModel = if (provider == AiProvider.GEMINI) cleanModel else geminiModel
+        )
+    }
+}
 
 data class AiTranslationState(
     val lastTranslatedIndex: Int = -1,

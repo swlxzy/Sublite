@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -900,9 +901,13 @@ fun EditCueDialog(
                         modifier = Modifier.weight(1f)
                     )
                 }
+                var origExpanded by remember(cue.id) { mutableStateOf(false) }
                 val showOrigRef = !originalText.isNullOrBlank() && originalText != fullTextToSave && originalText != bodyText
                 val origRefBlock: @Composable () -> Unit = {
                     if (showOrigRef) {
+                        val origFull = originalText.orEmpty()
+                        val isOrigLong = origFull.length > 300
+                        val origDisplay = if (isOrigLong && !origExpanded) origFull.take(300) + "…" else origFull
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -910,18 +915,39 @@ fun EditCueDialog(
                                     MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                                     RoundedCornerShape(8.dp)
                                 )
-                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
-                            Text(
-                                text = strings.originalTextLabel,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Text(
-                                text = originalText.orEmpty(),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = if (isOrigLong) "${strings.originalTextLabel} (${origFull.length} ch)" else strings.originalTextLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                if (isOrigLong) {
+                                    TextButton(
+                                        onClick = { origExpanded = !origExpanded },
+                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                        modifier = Modifier.height(22.dp)
+                                    ) {
+                                        Text(
+                                            text = if (origExpanded) strings.showLessText else strings.showAllText,
+                                            style = MaterialTheme.typography.labelSmall
+                                        )
+                                    }
+                                }
+                            }
+                            SelectionContainer {
+                                Text(
+                                    text = origDisplay,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
                 }
@@ -965,12 +991,14 @@ fun EditCueDialog(
                             color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.78f)
                         )
                         if (showEffectDetails) {
-                            Text(
-                                text = leadingEffectTags,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.9f),
-                                maxLines = 8
-                            )
+                            SelectionContainer {
+                                Text(
+                                    text = leadingEffectTags,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.9f),
+                                    maxLines = 8
+                                )
+                            }
                         }
                     }
                 }

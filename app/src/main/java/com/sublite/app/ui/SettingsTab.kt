@@ -4,7 +4,14 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.UnfoldMore
+import androidx.compose.ui.draw.clip
+import java.util.Locale
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -29,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import com.sublite.app.BuildConfig
 import com.sublite.app.i18n.AppLanguage
 import com.sublite.app.i18n.LocalStrings
+import com.sublite.app.model.AiProvider
 import com.sublite.app.model.AppSettings
 import com.sublite.app.model.AssStyle
 import com.sublite.app.ui.theme.LocalCardBorder
@@ -70,8 +78,16 @@ fun SettingsTab(
         }
     }
 
-    var apiKeyDraft by remember(settings.geminiApiKey) { mutableStateOf(settings.geminiApiKey) }
-    var modelDraft by remember(settings.geminiModel) { mutableStateOf(settings.geminiModel) }
+    var selectedProvider by remember(settings.aiProviderId) { mutableStateOf(settings.activeAiProvider()) }
+    var providerMenuExpanded by remember { mutableStateOf(false) }
+    var apiKeyDraft by remember(selectedProvider, settings.aiApiKeysJson, settings.geminiApiKey) {
+        mutableStateOf(settings.apiKeyFor(selectedProvider))
+    }
+    var modelDraft by remember(selectedProvider, settings.aiModelsJson, settings.geminiModel) {
+        mutableStateOf(settings.modelFor(selectedProvider))
+    }
+    var customBaseUrlDraft by remember(settings.aiCustomBaseUrl) { mutableStateOf(settings.aiCustomBaseUrl) }
+    var temperatureDraft by remember(settings.aiTemperature) { mutableStateOf(settings.aiTemperature) }
     var targetLangDraft by remember(settings.aiTargetLanguage) { mutableStateOf(settings.aiTargetLanguage) }
     var customPromptDraft by remember(settings.aiCustomPrompt) { mutableStateOf(settings.aiCustomPrompt) }
     var showApiKey by remember { mutableStateOf(false) }
@@ -300,10 +316,88 @@ fun SettingsTab(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    // MIUIX-style single provider picker row
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f))
+                                .clickable { providerMenuExpanded = true }
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = strings.aiProviderLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = selectedProvider.displayName,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.Default.UnfoldMore,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = providerMenuExpanded,
+                            onDismissRequest = { providerMenuExpanded = false },
+                            shape = RoundedCornerShape(16.dp)
+                        ) {
+                            for (prov in AiProvider.entries) {
+                                val isSelected = prov == selectedProvider
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = prov.displayName,
+                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                        )
+                                    },
+                                    trailingIcon = if (isSelected) {
+                                        {
+                                            Icon(
+                                                imageVector = Icons.Default.Check,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    },
+                                    onClick = {
+                                        selectedProvider = prov
+                                        providerMenuExpanded = false
+                                        onUpdateSettings { it.copy(aiProviderId = prov.id) }
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    if (selectedProvider == AiProvider.CUSTOM) {
+                        OutlinedTextField(
+                            value = customBaseUrlDraft,
+                            onValueChange = { customBaseUrlDraft = it },
+                            label = { Text(strings.aiCustomBaseUrlLabel) },
+                            placeholder = { Text(strings.aiCustomBaseUrlHint) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                     OutlinedTextField(
                         value = apiKeyDraft,
                         onValueChange = { apiKeyDraft = it },
-                        label = { Text(strings.geminiApiKeyLabel) },
+                        label = { Text("${selectedProvider.displayName} ${strings.aiApiKeyLabel}") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                         visualTransformation = if (showApiKey) VisualTransformation.None else PasswordVisualTransformation(),
@@ -319,10 +413,44 @@ fun SettingsTab(
                     OutlinedTextField(
                         value = modelDraft,
                         onValueChange = { modelDraft = it },
-                        label = { Text(strings.geminiModelLabel) },
+                        label = { Text(strings.aiModelLabel) },
+                        placeholder = { Text(selectedProvider.defaultModel) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
+                    // Temperature / Naturalness Slider
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = strings.aiTemperatureLabel,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = String.format(Locale.US, "%.2f", temperatureDraft),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        Slider(
+                            value = temperatureDraft,
+                            onValueChange = { v ->
+                                val stepped = ((v * 20f).toInt() / 20f).coerceIn(0f, 1.5f)
+                                temperatureDraft = stepped
+                            },
+                            valueRange = 0f..1.5f
+                        )
+                        Text(
+                            text = strings.aiTemperatureHint,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     OutlinedTextField(
                         value = targetLangDraft,
                         onValueChange = { targetLangDraft = it },
@@ -339,6 +467,10 @@ fun SettingsTab(
                         maxLines = 5,
                         modifier = Modifier.fillMaxWidth()
                     )
+                    val canTest = !isBusy && (
+                        if (selectedProvider == AiProvider.CUSTOM) customBaseUrlDraft.isNotBlank() && modelDraft.isNotBlank()
+                        else apiKeyDraft.isNotBlank()
+                    )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -346,9 +478,13 @@ fun SettingsTab(
                         Button(
                             onClick = {
                                 onUpdateSettings {
-                                    it.copy(
-                                        geminiApiKey = apiKeyDraft.trim(),
-                                        geminiModel = modelDraft.trim().ifEmpty { "gemini-3.5-flash-lite" },
+                                    it.withAiProviderConfig(
+                                        provider = selectedProvider,
+                                        apiKey = apiKeyDraft,
+                                        model = modelDraft,
+                                        customBaseUrl = customBaseUrlDraft,
+                                        temperature = temperatureDraft
+                                    ).copy(
                                         aiTargetLanguage = targetLangDraft.trim().ifEmpty { "Turkish" },
                                         aiCustomPrompt = customPromptDraft.trim()
                                     )
@@ -361,16 +497,20 @@ fun SettingsTab(
                         OutlinedButton(
                             onClick = {
                                 onUpdateSettings {
-                                    it.copy(
-                                        geminiApiKey = apiKeyDraft.trim(),
-                                        geminiModel = modelDraft.trim().ifEmpty { "gemini-3.5-flash-lite" },
+                                    it.withAiProviderConfig(
+                                        provider = selectedProvider,
+                                        apiKey = apiKeyDraft,
+                                        model = modelDraft,
+                                        customBaseUrl = customBaseUrlDraft,
+                                        temperature = temperatureDraft
+                                    ).copy(
                                         aiTargetLanguage = targetLangDraft.trim().ifEmpty { "Turkish" },
                                         aiCustomPrompt = customPromptDraft.trim()
                                     )
                                 }
                                 onTestAiConnection()
                             },
-                            enabled = !isBusy && apiKeyDraft.isNotBlank()
+                            enabled = canTest
                         ) {
                             Text(strings.testAiConnection)
                         }

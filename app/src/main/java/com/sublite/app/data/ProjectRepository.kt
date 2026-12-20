@@ -237,6 +237,11 @@ class ProjectRepository(context: Context) {
             cardBorderWidthDp = obj.optDouble("cardBorderWidthDp", 1.0).toFloat().coerceIn(0f, 4f),
             cardBorderColorHex = obj.optString("cardBorderColorHex", ""),
             customThemesJson = obj.optString("customThemesJson", "[]").ifBlank { "[]" },
+            aiProviderId = obj.optString("aiProviderId", "gemini").ifBlank { "gemini" },
+            aiApiKeysJson = obj.optString("aiApiKeysJson", "{}").ifBlank { "{}" },
+            aiModelsJson = obj.optString("aiModelsJson", "{}").ifBlank { "{}" },
+            aiCustomBaseUrl = obj.optString("aiCustomBaseUrl", ""),
+            aiTemperature = obj.optDouble("aiTemperature", 0.45).toFloat().coerceIn(0f, 1.5f),
             geminiApiKey = obj.optString("geminiApiKey", ""),
             geminiModel = obj.optString("geminiModel", "gemini-3.5-flash-lite").ifBlank { "gemini-3.5-flash-lite" },
             aiTargetLanguage = obj.optString("aiTargetLanguage", "Turkish").ifBlank { "Turkish" },
@@ -264,6 +269,11 @@ class ProjectRepository(context: Context) {
             put("cardBorderWidthDp", settings.cardBorderWidthDp.toDouble())
             put("cardBorderColorHex", settings.cardBorderColorHex)
             put("customThemesJson", settings.customThemesJson)
+            put("aiProviderId", settings.aiProviderId)
+            put("aiApiKeysJson", settings.aiApiKeysJson)
+            put("aiModelsJson", settings.aiModelsJson)
+            put("aiCustomBaseUrl", settings.aiCustomBaseUrl)
+            put("aiTemperature", settings.aiTemperature.toDouble())
             put("geminiApiKey", settings.geminiApiKey)
             put("geminiModel", settings.geminiModel)
             put("aiTargetLanguage", settings.aiTargetLanguage)

@@ -7,6 +7,7 @@ import android.provider.OpenableColumns
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sublite.app.ai.GeminiTranslator
+import com.sublite.app.model.AiProvider
 import com.sublite.app.data.ProjectRepository
 import com.sublite.app.model.AiTranslationProgress
 import com.sublite.app.model.AiTranslationState
@@ -937,24 +938,41 @@ class MainViewModel : ViewModel() {
     // -------------------------------------------------------------------------
     fun testAiConnection() {
         val s = _settings.value
-        if (s.geminiApiKey.isBlank()) {
+        val provider = s.activeAiProvider()
+        val apiKey = s.apiKeyFor(provider)
+        val model = s.modelFor(provider)
+        if (provider != AiProvider.CUSTOM && apiKey.isBlank()) {
             _statusMessage.value = if (s.languageCode == "en") {
-                "Please enter a Gemini API key first"
+                "Please enter a ${provider.displayName} API key first"
             } else {
-                "Önce Gemini API anahtarı girin"
+                "Önce ${provider.displayName} API anahtarı girin"
+            }
+            return
+        }
+        if (provider == AiProvider.CUSTOM && s.aiCustomBaseUrl.isBlank()) {
+            _statusMessage.value = if (s.languageCode == "en") {
+                "Please enter a Custom Base URL first"
+            } else {
+                "Önce özel API adresini (Base URL) girin"
             }
             return
         }
         viewModelScope.launch {
             _isBusy.value = true
-            val res = GeminiTranslator.testConnection(s.geminiApiKey, s.geminiModel)
+            val res = GeminiTranslator.testConnection(
+                apiKey = apiKey,
+                model = model,
+                provider = provider,
+                customBaseUrl = s.aiCustomBaseUrl,
+                temperature = s.aiTemperature
+            )
             _isBusy.value = false
             _statusMessage.value = res.fold(
                 onSuccess = {
-                    if (s.languageCode == "en") "Gemini connection OK (${s.geminiModel})"
-                    else "Gemini bağlantısı başarılı (${s.geminiModel})"
+                    if (s.languageCode == "en") "${provider.displayName} connection OK ($model)"
+                    else "${provider.displayName} bağlantısı başarılı ($model)"
                 },
-                onFailure = { e -> "Gemini error: ${e.localizedMessage ?: "Connection failed"}" }
+                onFailure = { e -> "${provider.displayName} error: ${e.localizedMessage ?: "Connection failed"}" }
             )
         }
     }
@@ -965,12 +983,25 @@ class MainViewModel : ViewModel() {
         onError: (String) -> Unit = { msg -> _statusMessage.value = msg }
     ) {
         val s = _settings.value
-        if (s.geminiApiKey.isBlank()) {
+        val provider = s.activeAiProvider()
+        val apiKey = s.apiKeyFor(provider)
+        val model = s.modelFor(provider)
+        if (provider != AiProvider.CUSTOM && apiKey.isBlank()) {
             onError(
                 if (s.languageCode == "en") {
-                    "Enter a Gemini API key in Settings first"
+                    "Enter a ${provider.displayName} API key in Settings first"
                 } else {
-                    "AI çeviri için Ayarlar'dan Gemini API anahtarı girin"
+                    "AI çeviri için Ayarlar'dan ${provider.displayName} API anahtarı girin"
+                }
+            )
+            return
+        }
+        if (provider == AiProvider.CUSTOM && s.aiCustomBaseUrl.isBlank()) {
+            onError(
+                if (s.languageCode == "en") {
+                    "Enter a Custom Base URL in Settings first"
+                } else {
+                    "Ayarlar'dan özel API adresini (Base URL) girin"
                 }
             )
             return
@@ -979,11 +1010,14 @@ class MainViewModel : ViewModel() {
             _isBusy.value = true
             val res = GeminiTranslator.translateSingle(
                 text = text,
-                apiKey = s.geminiApiKey,
-                model = s.geminiModel,
+                apiKey = apiKey,
+                model = model,
                 targetLanguage = s.aiTargetLanguage,
                 customPrompt = s.aiCustomPrompt,
-                glossary = _glossary.value
+                glossary = _glossary.value,
+                provider = provider,
+                customBaseUrl = s.aiCustomBaseUrl,
+                temperature = s.aiTemperature
             )
             _isBusy.value = false
             res.fold(
@@ -1017,11 +1051,22 @@ class MainViewModel : ViewModel() {
 
     fun translateBatchWithAi(targetIndices: Set<Int>?) {
         val s = _settings.value
-        if (s.geminiApiKey.isBlank()) {
+        val provider = s.activeAiProvider()
+        val apiKey = s.apiKeyFor(provider)
+        val model = s.modelFor(provider)
+        if (provider != AiProvider.CUSTOM && apiKey.isBlank()) {
             _statusMessage.value = if (s.languageCode == "en") {
-                "Enter a Gemini API key in Settings first"
+                "Enter a ${provider.displayName} API key in Settings first"
             } else {
-                "AI çeviri için Ayarlar'dan Gemini API anahtarı girin"
+                "AI çeviri için Ayarlar'dan ${provider.displayName} API anahtarı girin"
+            }
+            return
+        }
+        if (provider == AiProvider.CUSTOM && s.aiCustomBaseUrl.isBlank()) {
+            _statusMessage.value = if (s.languageCode == "en") {
+                "Enter a Custom Base URL in Settings first"
+            } else {
+                "Ayarlar'dan özel API adresini (Base URL) girin"
             }
             return
         }
@@ -1138,13 +1183,16 @@ class MainViewModel : ViewModel() {
 
                         val res = GeminiTranslator.translateBatch(
                             texts = uncachedSourceTexts,
-                            apiKey = s.geminiApiKey,
-                            model = s.geminiModel,
+                            apiKey = apiKey,
+                            model = model,
                             targetLanguage = s.aiTargetLanguage,
                             customPrompt = s.aiCustomPrompt,
                             glossary = projGlossary,
                             prevContext = prevContext,
                             nextContext = nextContext,
+                            provider = provider,
+                            customBaseUrl = s.aiCustomBaseUrl,
+                            temperature = s.aiTemperature,
                             onRetryWait = { sec ->
                                 _aiProgress.value = AiTranslationProgress(
                                     completed,
