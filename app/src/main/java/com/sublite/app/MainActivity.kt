@@ -180,6 +180,7 @@ private fun SubLiteApp(
     var pendingScrollToCueIndex by remember { mutableStateOf<Int?>(null) }
 
     val projects by viewModel.projects.collectAsState()
+    val folders by viewModel.folders.collectAsState()
     val currentProject by viewModel.currentProject.collectAsState()
     val cues by viewModel.cues.collectAsState()
     val originalCues by viewModel.originalCues.collectAsState()
@@ -209,6 +210,10 @@ private fun SubLiteApp(
         val msg = statusMessage ?: return@LaunchedEffect
         activeToast = msg
         viewModel.clearStatus()
+    }
+
+    LaunchedEffect(activeToast) {
+        val msg = activeToast ?: return@LaunchedEffect
         delay(2200L)
         if (activeToast == msg) activeToast = null
     }
@@ -243,6 +248,18 @@ private fun SubLiteApp(
     var selectedAudioTrackId by remember { mutableIntStateOf(-1) }
     var spuTracks by remember { mutableStateOf<List<TrackOption>>(emptyList()) }
     var selectedSpuTrackId by remember { mutableIntStateOf(-1) }
+    var appliedTrackPrefsForUri by remember { mutableStateOf<String?>(null) }
+
+    val videoDisplayName = remember(videoUri) {
+        val uri = videoUri ?: return@remember ""
+        runCatching {
+            context.contentResolver.query(
+                uri,
+                arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
+                null, null, null
+            )?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+        }.getOrNull().orEmpty().ifBlank { uri.lastPathSegment.orEmpty().substringAfterLast('/') }
+    }
 
     fun refreshTracks() {
         val aList = runCatching {
@@ -251,7 +268,6 @@ private fun SubLiteApp(
             } ?: emptyList()
         }.getOrDefault(emptyList())
         audioTracks = aList
-        selectedAudioTrackId = runCatching { mediaPlayer.audioTrack }.getOrDefault(-1)
 
         val sList = runCatching {
             mediaPlayer.spuTracks?.map { t ->
@@ -259,6 +275,21 @@ private fun SubLiteApp(
             } ?: emptyList()
         }.getOrDefault(emptyList())
         spuTracks = sList
+
+        // Apply saved per-video track preferences once tracks are available (including -1 = Off/Kapalı)
+        val uriStr = loadedVideoUri?.toString().orEmpty()
+        if (uriStr.isNotBlank() && appliedTrackPrefsForUri != uriStr && (aList.isNotEmpty() || sList.isNotEmpty())) {
+            val prefs = viewModel.getVideoTrackPrefs(uriStr)
+            if (prefs.audioTrackId != null && aList.any { it.id == prefs.audioTrackId }) {
+                runCatching { mediaPlayer.audioTrack = prefs.audioTrackId }
+            }
+            if (prefs.spuTrackId != null && (prefs.spuTrackId == -1 || sList.any { it.id == prefs.spuTrackId })) {
+                runCatching { mediaPlayer.spuTrack = prefs.spuTrackId }
+            }
+            appliedTrackPrefsForUri = uriStr
+        }
+
+        selectedAudioTrackId = runCatching { mediaPlayer.audioTrack }.getOrDefault(-1)
         selectedSpuTrackId = runCatching { mediaPlayer.spuTrack }.getOrDefault(-1)
     }
 
@@ -291,16 +322,19 @@ private fun SubLiteApp(
                 ?: throw IllegalStateException("File descriptor could not be opened")
             currentPfd = pfd
             loadedVideoUri = uri
+            appliedTrackPrefsForUri = null
             val media = Media(libVLC, pfd.fileDescriptor)
             if (settings.videoSoftwareDecode) {
-                // Force clean FFmpeg software decoding for 10-bit videos on devices with incompatible HW codecs
+                // Force clean FFmpeg software decoding for 10-bit x265/HEVC videos on devices with incompatible HW codecs
                 media.setHWDecoderEnabled(false, false)
                 media.addOption(":codec=avcodec,all")
                 media.addOption(":avcodec-threads=0")
+                media.addOption(":no-avcodec-hurry-up")
+                media.addOption(":file-caching=1200")
             } else {
                 media.setHWDecoderEnabled(true, false)
+                media.addOption(":file-caching=800")
             }
-            media.addOption(":file-caching=800")
             mediaPlayer.media = media
             media.release()
             mediaPlayer.play()
@@ -495,6 +529,7 @@ private fun SubLiteApp(
                     VideoPreviewTab(
                         mediaPlayer = mediaPlayer,
                         videoUri = videoUri,
+                        videoTitle = videoDisplayName,
                         videoWidth = videoWidth,
                         videoHeight = videoHeight,
                         isPlaying = isPlaying,
@@ -518,11 +553,17 @@ private fun SubLiteApp(
                                 mediaPlayer.audioTrack = id
                                 selectedAudioTrackId = id
                             }
+                            videoUri?.toString()?.let { uriStr ->
+                                viewModel.saveVideoTrackPrefs(uriStr, audioTrackId = id)
+                            }
                         },
                         onSelectSpuTrack = { id ->
                             runCatching {
                                 mediaPlayer.spuTrack = id
                                 selectedSpuTrackId = id
+                            }
+                            videoUri?.toString()?.let { uriStr ->
+                                viewModel.saveVideoTrackPrefs(uriStr, spuTrackId = id)
                             }
                         },
                         onChangeAudioDelay = { ms ->
@@ -638,11 +679,13 @@ private fun SubLiteApp(
                     2 -> SubtitleCompareTab(
                         activeProjectName = currentProject?.name,
                         activeFormat = metadata.format,
-                        activeCues = cues
+                        activeCues = cues,
+                        listFontSizeSp = settings.subtitleListFontSizeSp
                     )
 
                     3 -> ImportExportTab(
                         projects = projects,
+                        folders = folders,
                         currentProject = currentProject,
                         metadata = metadata,
                         cueCount = cues.size,
@@ -653,6 +696,17 @@ private fun SubLiteApp(
                         onSwitchProject = viewModel::switchProject,
                         onRenameProject = viewModel::renameProject,
                         onDeleteProject = viewModel::deleteProject,
+                        onCreateFolder = viewModel::createFolder,
+                        onDeleteFolder = viewModel::deleteFolder,
+                        onAddVideosToFolder = viewModel::addVideosToFolder,
+                        onAddSubtitlesToFolder = viewModel::addSubtitlesToFolder,
+                        onLinkFolderVideoTree = { folderId, treeUri -> viewModel.setFolderVideoTree(context, folderId, treeUri) },
+                        onLinkFolderSubtitleTree = { folderId, treeUri -> viewModel.setFolderSubtitleTree(context, folderId, treeUri) },
+                        onOpenVideoFromFolder = { uri ->
+                            viewModel.setVideoUri(uri)
+                            loadVideoUri(uri, startPositionMs = 0L, autoPlay = true)
+                            selectedTab = 0
+                        },
                         onImportUri = { uri -> viewModel.importSubtitleAsNewProject(context, uri) },
                         onQuickExportDefaultFolder = { viewModel.exportSubtitleToDefaultFolder(context, videoWidth, videoHeight) },
                         onExportUri = { uri, format -> viewModel.exportSubtitle(context, uri, format, videoWidth, videoHeight) },

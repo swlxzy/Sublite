@@ -77,6 +77,23 @@ data class SubtitleDocumentMetadata(
     val parseReport: ParseReport = ParseReport()
 )
 
+data class ProjectFolder(
+    val id: String,
+    val name: String,
+    val videoTreeUri: String = "",
+    val videoTreeName: String = "",
+    val subtitleTreeUri: String = "",
+    val subtitleTreeName: String = "",
+    val videoUris: List<String> = emptyList(),
+    val subtitleUris: List<String> = emptyList(),
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+data class VideoTrackPrefs(
+    val audioTrackId: Int? = null,
+    val spuTrackId: Int? = null
+)
+
 data class ProjectInfo(
     val id: String,
     val name: String,
@@ -84,6 +101,7 @@ data class ProjectInfo(
     val format: SubtitleFormat,
     val cueCount: Int,
     val videoUri: String = "",
+    val folderId: String = "",
     val lastPositionMs: Long = 0L,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
@@ -189,9 +207,10 @@ data class AppSettings(
     val aiPacingSeconds: Int = 4,
     val geminiApiKey: String = "",
     val geminiModel: String = "gemini-3.5-flash-lite",
-    val aiTargetLanguage: String = "Turkish",
+    val aiTargetLanguage: String = "English",
     val aiCustomPrompt: String = "",
     val originalTextAbove: Boolean = true,
+    val subtitleListFontSizeSp: Float = 14f,
     val mediaSessionRpcEnabled: Boolean = false,
     val videoSoftwareDecode: Boolean = false
 ) {

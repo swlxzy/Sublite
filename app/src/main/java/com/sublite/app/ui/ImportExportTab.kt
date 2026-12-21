@@ -1,6 +1,19 @@
 package com.sublite.app.ui
 
+import android.content.Intent
+import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.filled.CreateNewFolder
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Subtitles
+import androidx.compose.material.icons.filled.VideoFile
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import com.sublite.app.model.ProjectFolder
 import com.sublite.app.ui.theme.LocalCardBorder
 import com.sublite.app.util.CreateDocumentArgs
 import com.sublite.app.util.CreateDocumentWithInitialUri
@@ -41,6 +54,7 @@ import java.util.Locale
 @Composable
 fun ImportExportTab(
     projects: List<ProjectInfo>,
+    folders: List<ProjectFolder> = emptyList(),
     currentProject: ProjectInfo?,
     metadata: SubtitleDocumentMetadata,
     cueCount: Int,
@@ -51,6 +65,13 @@ fun ImportExportTab(
     onSwitchProject: (ProjectInfo) -> Unit,
     onRenameProject: (String, String) -> Unit,
     onDeleteProject: (String) -> Unit,
+    onCreateFolder: (String) -> Unit = {},
+    onDeleteFolder: (String) -> Unit = {},
+    onAddVideosToFolder: (String, List<Uri>) -> Unit = { _, _ -> },
+    onAddSubtitlesToFolder: (String, List<Uri>) -> Unit = { _, _ -> },
+    onLinkFolderVideoTree: (String, Uri) -> Unit = { _, _ -> },
+    onLinkFolderSubtitleTree: (String, Uri) -> Unit = { _, _ -> },
+    onOpenVideoFromFolder: (Uri) -> Unit = {},
     onImportUri: (android.net.Uri) -> Unit,
     onQuickExportDefaultFolder: () -> Unit,
     onExportUri: (android.net.Uri, SubtitleFormat) -> Unit,
@@ -58,8 +79,75 @@ fun ImportExportTab(
     onImportBackupUri: (android.net.Uri) -> Unit,
     onAutoExportSuffixChange: (String) -> Unit = {}
 ) {
+    val context = LocalContext.current
     val strings = LocalStrings.current
     val cardBorder = LocalCardBorder.current
+
+    var activeFolderId by remember { mutableStateOf<String?>(null) }
+    var showCreateFolderDialog by remember { mutableStateOf(false) }
+    var deleteFolderTarget by remember { mutableStateOf<ProjectFolder?>(null) }
+
+    val activeFolder = remember(folders, activeFolderId) {
+        folders.firstOrNull { it.id == activeFolderId }
+    }
+
+    val multiVideoLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        val fId = activeFolder?.id ?: return@rememberLauncherForActivityResult
+        if (uris.isNotEmpty()) {
+            uris.forEach { u ->
+                runCatching {
+                    context.contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+            }
+            onAddVideosToFolder(fId, uris)
+        }
+    }
+
+    val multiSubLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        val fId = activeFolder?.id ?: return@rememberLauncherForActivityResult
+        if (uris.isNotEmpty()) {
+            uris.forEach { u ->
+                runCatching {
+                    context.contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+            }
+            onAddSubtitlesToFolder(fId, uris)
+        }
+    }
+
+    val linkVideoTreeLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree()
+    ) { treeUri ->
+        val fId = activeFolder?.id ?: return@rememberLauncherForActivityResult
+        if (treeUri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    treeUri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+            onLinkFolderVideoTree(fId, treeUri)
+        }
+    }
+
+    val linkSubTreeLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree()
+    ) { treeUri ->
+        val fId = activeFolder?.id ?: return@rememberLauncherForActivityResult
+        if (treeUri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    treeUri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+            onLinkFolderSubtitleTree(fId, treeUri)
+        }
+    }
 
     val importLauncher = rememberLauncherForActivityResult(
         contract = OpenDocumentWithInitialUri()
@@ -153,6 +241,204 @@ fun ImportExportTab(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary
                         )
+                    }
+                }
+            }
+        }
+
+        // Project Folders Section (Multi-Video & Multi-Subtitle scoped folders)
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = cardBorder
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(Icons.Default.Folder, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Text(strings.foldersSectionTitle, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        }
+                        FilledTonalButton(
+                            onClick = { showCreateFolderDialog = true },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                            modifier = Modifier.height(30.dp)
+                        ) {
+                            Icon(Icons.Default.CreateNewFolder, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(strings.createFolder, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+
+                    if (folders.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            FilterChip(
+                                selected = activeFolderId == null,
+                                onClick = { activeFolderId = null },
+                                label = { Text(strings.allProjectsFilter) }
+                            )
+                            folders.forEach { folder ->
+                                FilterChip(
+                                    selected = activeFolderId == folder.id,
+                                    onClick = { activeFolderId = folder.id },
+                                    label = { Text(folder.name) }
+                                )
+                            }
+                        }
+                    }
+
+                    if (activeFolder != null) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = activeFolder.name,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            IconButton(
+                                onClick = { deleteFolderTarget = activeFolder },
+                                modifier = Modifier.size(28.dp)
+                            ) {
+                                Icon(Icons.Default.Delete, contentDescription = strings.delete, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                            OutlinedButton(
+                                onClick = { multiVideoLauncher.launch(arrayOf("video/*", "*/*")) },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                modifier = Modifier.weight(1f).height(34.dp)
+                            ) {
+                                Icon(Icons.Default.VideoFile, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(strings.addVideos, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                            }
+                            OutlinedButton(
+                                onClick = { multiSubLauncher.launch(arrayOf("*/*")) },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                modifier = Modifier.weight(1f).height(34.dp)
+                            ) {
+                                Icon(Icons.Default.Subtitles, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(strings.addSubtitles, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                            TextButton(
+                                onClick = { linkVideoTreeLauncher.launch(null) },
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                modifier = Modifier.weight(1f).height(28.dp)
+                            ) {
+                                Text(
+                                    text = if (activeFolder.videoTreeName.isNotBlank()) "📁 ${activeFolder.videoTreeName}" else strings.linkVideoFolder,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            TextButton(
+                                onClick = { linkSubTreeLauncher.launch(null) },
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                modifier = Modifier.weight(1f).height(28.dp)
+                            ) {
+                                Text(
+                                    text = if (activeFolder.subtitleTreeName.isNotBlank()) "📁 ${activeFolder.subtitleTreeName}" else strings.linkSubtitleFolder,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        if (activeFolder.videoUris.isEmpty() && activeFolder.subtitleUris.isEmpty()) {
+                            Text(
+                                text = strings.folderEmptyHint,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        } else {
+                            if (activeFolder.videoUris.isNotEmpty()) {
+                                Text(
+                                    text = "${strings.folderVideosLabel} (${activeFolder.videoUris.size})",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.secondary
+                                )
+                                activeFolder.videoUris.forEach { uriStr ->
+                                    val vUri = remember(uriStr) { Uri.parse(uriStr) }
+                                    val displayName = remember(uriStr) {
+                                        runCatching {
+                                            context.contentResolver.query(
+                                                vUri,
+                                                arrayOf(OpenableColumns.DISPLAY_NAME),
+                                                null, null, null
+                                            )?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+                                        }.getOrNull().orEmpty().ifBlank { vUri.lastPathSegment.orEmpty().substringAfterLast('/') }
+                                    }
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { onOpenVideoFromFolder(vUri) }
+                                            .padding(vertical = 4.dp, horizontal = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Icon(Icons.Default.VideoFile, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                                        Text(displayName, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                    }
+                                }
+                            }
+                            if (activeFolder.subtitleUris.isNotEmpty()) {
+                                Text(
+                                    text = "${strings.folderSubtitlesLabel} (${activeFolder.subtitleUris.size})",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.secondary
+                                )
+                                activeFolder.subtitleUris.forEach { uriStr ->
+                                    val sUri = remember(uriStr) { Uri.parse(uriStr) }
+                                    val displayName = remember(uriStr) {
+                                        runCatching {
+                                            context.contentResolver.query(
+                                                sUri,
+                                                arrayOf(OpenableColumns.DISPLAY_NAME),
+                                                null, null, null
+                                            )?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+                                        }.getOrNull().orEmpty().ifBlank { sUri.lastPathSegment.orEmpty().substringAfterLast('/') }
+                                    }
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { onImportUri(sUri) }
+                                            .padding(vertical = 4.dp, horizontal = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Icon(Icons.Default.Subtitles, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.secondary)
+                                        Text(displayName, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -450,6 +736,52 @@ fun ImportExportTab(
                 }) { Text(strings.delete) }
             },
             dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text(strings.cancel) } }
+        )
+    }
+
+    if (showCreateFolderDialog) {
+        var folderNameInput by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showCreateFolderDialog = false },
+            title = { Text(strings.createFolder) },
+            text = {
+                OutlinedTextField(
+                    value = folderNameInput,
+                    onValueChange = { folderNameInput = it },
+                    label = { Text(strings.folderNameLabel) },
+                    singleLine = true
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onCreateFolder(folderNameInput.trim().ifBlank { "Yeni Klasör" })
+                        showCreateFolderDialog = false
+                    }
+                ) { Text(strings.create) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCreateFolderDialog = false }) { Text(strings.cancel) }
+            }
+        )
+    }
+
+    val dfTarget = deleteFolderTarget
+    if (dfTarget != null) {
+        AlertDialog(
+            onDismissRequest = { deleteFolderTarget = null },
+            title = { Text(strings.deleteFolderTitle) },
+            text = { Text(strings.deleteFolderConfirm(dfTarget.name)) },
+            confirmButton = {
+                Button(onClick = {
+                    onDeleteFolder(dfTarget.id)
+                    if (activeFolderId == dfTarget.id) activeFolderId = null
+                    deleteFolderTarget = null
+                }) { Text(strings.delete) }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteFolderTarget = null }) { Text(strings.cancel) }
+            }
         )
     }
 

@@ -3,6 +3,7 @@ package com.sublite.app.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -41,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.sublite.app.i18n.LocalStrings
 import com.sublite.app.model.AiTranslationProgress
 import com.sublite.app.model.AppSettings
@@ -313,12 +315,27 @@ fun SubtitleEditorTab(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 if (activeCueIndices.isNotEmpty() && !isFiltering) {
-                    val firstActive = activeCueIndices.first()
-                    TextButton(
-                        onClick = { scope.launch { listState.scrollToItem(firstActive) } },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(strings.activeLineShort(firstActive + 1))
+                        activeCueIndices.take(6).forEach { actIdx ->
+                            FilterChip(
+                                selected = true,
+                                onClick = { scope.launch { listState.scrollToItem(actIdx) } },
+                                label = { Text("#${actIdx + 1}", style = MaterialTheme.typography.labelSmall) },
+                                modifier = Modifier.height(26.dp)
+                            )
+                        }
+                        if (activeCueIndices.size > 6) {
+                            Text(
+                                text = "+${activeCueIndices.size - 6}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
             }
@@ -768,7 +785,10 @@ private fun SubtitleCueRow(
                 Spacer(Modifier.height(3.dp))
                 Text(
                     text = cue.text,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = settings.subtitleListFontSizeSp.coerceIn(10f, 22f).sp,
+                        lineHeight = (settings.subtitleListFontSizeSp.coerceIn(10f, 22f) + 4f).sp
+                    ),
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -826,10 +846,11 @@ fun EditCueDialog(
             null
         }
     }
-    val leadingEffectTags = splitResult?.first
+    val initialEffectTags = splitResult?.first
+    var editableEffectTags by remember(cue.id) { mutableStateOf(initialEffectTags.orEmpty()) }
     var showEffectDetails by remember(cue.id) { mutableStateOf(false) }
     var bodyText by remember(cue.id) { mutableStateOf(splitResult?.second ?: cue.text) }
-    val fullTextToSave = if (leadingEffectTags != null) leadingEffectTags + bodyText else bodyText
+    val fullTextToSave = if (initialEffectTags != null) editableEffectTags + bodyText else bodyText
     var timeError by remember(cue.id) { mutableStateOf(false) }
     var aiError by remember(cue.id) { mutableStateOf<String?>(null) }
     var aiLoading by remember(cue.id) { mutableStateOf(false) }
@@ -906,8 +927,8 @@ fun EditCueDialog(
                 val origRefBlock: @Composable () -> Unit = {
                     if (showOrigRef) {
                         val origFull = originalText.orEmpty()
-                        val isOrigLong = origFull.length > 300
-                        val origDisplay = if (isOrigLong && !origExpanded) origFull.take(300) + "…" else origFull
+                        val isOrigLong = origFull.length > 80
+                        val origDisplay = if (isOrigLong && !origExpanded) origFull.take(80) + "…" else origFull
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -952,7 +973,7 @@ fun EditCueDialog(
                     }
                 }
                 if (settings.originalTextAbove) origRefBlock()
-                if (leadingEffectTags != null) {
+                if (initialEffectTags != null) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -960,8 +981,9 @@ fun EditCueDialog(
                                 MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
                                 RoundedCornerShape(8.dp)
                             )
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                            .clickable { showEffectDetails = !showEffectDetails }
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -969,7 +991,7 @@ fun EditCueDialog(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "${strings.effectTagsLabel} (${leadingEffectTags.length} ch)",
+                                text = "${strings.effectTagsLabel} (${editableEffectTags.length} ch)",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer
@@ -991,13 +1013,23 @@ fun EditCueDialog(
                             color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.78f)
                         )
                         if (showEffectDetails) {
-                            SelectionContainer {
-                                Text(
-                                    text = leadingEffectTags,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.9f),
-                                    maxLines = 8
-                                )
+                            OutlinedTextField(
+                                value = editableEffectTags,
+                                onValueChange = { editableEffectTags = it },
+                                label = { Text(strings.effectTagsEditHint, style = MaterialTheme.typography.labelSmall) },
+                                minLines = 2,
+                                maxLines = 6,
+                                modifier = Modifier.fillMaxWidth(),
+                                textStyle = MaterialTheme.typography.bodySmall
+                            )
+                            if (editableEffectTags != initialEffectTags) {
+                                TextButton(
+                                    onClick = { editableEffectTags = initialEffectTags },
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                    modifier = Modifier.height(24.dp)
+                                ) {
+                                    Text(strings.effectTagsReset, style = MaterialTheme.typography.labelSmall)
+                                }
                             }
                         }
                     }

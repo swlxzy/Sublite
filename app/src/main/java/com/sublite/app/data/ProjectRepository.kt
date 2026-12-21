@@ -5,8 +5,10 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import com.sublite.app.model.AiTranslationState
 import com.sublite.app.model.AppSettings
+import com.sublite.app.model.ProjectFolder
 import com.sublite.app.model.ProjectInfo
 import com.sublite.app.model.SubtitleCue
+import com.sublite.app.model.VideoTrackPrefs
 import com.sublite.app.model.SubtitleDocumentMetadata
 import com.sublite.app.model.SubtitleFormat
 import com.sublite.app.parser.SubtitleParser
@@ -152,6 +154,7 @@ class ProjectRepository(context: Context) {
                         }.getOrDefault(SubtitleFormat.SRT),
                         cueCount = obj.optInt("cueCount", 0),
                         videoUri = obj.optString("videoUri", ""),
+                        folderId = obj.optString("folderId", ""),
                         lastPositionMs = obj.optLong("lastPositionMs", 0L),
                         createdAt = obj.optLong("createdAt", System.currentTimeMillis()),
                         updatedAt = obj.optLong("updatedAt", System.currentTimeMillis()),
@@ -177,6 +180,7 @@ class ProjectRepository(context: Context) {
                     put("format", p.format.name)
                     put("cueCount", p.cueCount)
                     put("videoUri", p.videoUri)
+                    put("folderId", p.folderId)
                     put("lastPositionMs", p.lastPositionMs)
                     put("createdAt", p.createdAt)
                     put("updatedAt", p.updatedAt)
@@ -219,6 +223,90 @@ class ProjectRepository(context: Context) {
         atomicWriteText(prefsFile, obj.toString())
     }
 
+    // Per-video persistent audio & subtitle track preferences (stored in filesDir, survives cache clear)
+    fun getVideoTrackPrefs(videoUri: String): VideoTrackPrefs = synchronized(prefsLock) {
+        if (videoUri.isBlank()) return VideoTrackPrefs()
+        val prefsObj = readPrefsObject().optJSONObject("videoTrackPrefs") ?: return VideoTrackPrefs()
+        val item = prefsObj.optJSONObject(videoUri) ?: return VideoTrackPrefs()
+        val audio = if (item.has("audioTrackId")) item.optInt("audioTrackId") else null
+        val spu = if (item.has("spuTrackId")) item.optInt("spuTrackId") else null
+        VideoTrackPrefs(audioTrackId = audio, spuTrackId = spu)
+    }
+
+    fun saveVideoTrackPrefs(videoUri: String, audioTrackId: Int? = null, spuTrackId: Int? = null) = synchronized(prefsLock) {
+        if (videoUri.isBlank()) return
+        val obj = readPrefsObject()
+        val map = obj.optJSONObject("videoTrackPrefs") ?: JSONObject()
+        val item = map.optJSONObject(videoUri) ?: JSONObject()
+        if (audioTrackId != null) item.put("audioTrackId", audioTrackId)
+        if (spuTrackId != null) item.put("spuTrackId", spuTrackId)
+        map.put(videoUri, item)
+        obj.put("videoTrackPrefs", map)
+        atomicWriteText(prefsFile, obj.toString())
+    }
+
+    // Project Folders (multi-video & multi-subtitle scoped folders)
+    private val foldersFile = File(rootDir, "folders_index.json")
+
+    fun loadFolders(): List<ProjectFolder> {
+        if (!foldersFile.exists()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(foldersFile.readText(Charsets.UTF_8))
+            val list = ArrayList<ProjectFolder>(arr.length())
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val vArr = o.optJSONArray("videoUris")
+                val sArr = o.optJSONArray("subtitleUris")
+                val vList = ArrayList<String>()
+                if (vArr != null) {
+                    for (j in 0 until vArr.length()) {
+                        vArr.optString(j).takeIf { it.isNotBlank() }?.let { vList.add(it) }
+                    }
+                }
+                val sList = ArrayList<String>()
+                if (sArr != null) {
+                    for (j in 0 until sArr.length()) {
+                        sArr.optString(j).takeIf { it.isNotBlank() }?.let { sList.add(it) }
+                    }
+                }
+                list.add(
+                    ProjectFolder(
+                        id = o.getString("id"),
+                        name = o.optString("name", "Klasör"),
+                        videoTreeUri = o.optString("videoTreeUri", ""),
+                        videoTreeName = o.optString("videoTreeName", ""),
+                        subtitleTreeUri = o.optString("subtitleTreeUri", ""),
+                        subtitleTreeName = o.optString("subtitleTreeName", ""),
+                        videoUris = vList,
+                        subtitleUris = sList,
+                        createdAt = o.optLong("createdAt", System.currentTimeMillis())
+                    )
+                )
+            }
+            list.sortedByDescending { it.createdAt }
+        }.getOrDefault(emptyList())
+    }
+
+    fun saveFolders(folders: List<ProjectFolder>) {
+        val arr = JSONArray()
+        for (f in folders) {
+            arr.put(
+                JSONObject().apply {
+                    put("id", f.id)
+                    put("name", f.name)
+                    put("videoTreeUri", f.videoTreeUri)
+                    put("videoTreeName", f.videoTreeName)
+                    put("subtitleTreeUri", f.subtitleTreeUri)
+                    put("subtitleTreeName", f.subtitleTreeName)
+                    put("videoUris", JSONArray(f.videoUris))
+                    put("subtitleUris", JSONArray(f.subtitleUris))
+                    put("createdAt", f.createdAt)
+                }
+            )
+        }
+        atomicWriteText(foldersFile, arr.toString())
+    }
+
     fun loadSettings(): AppSettings = synchronized(prefsLock) {
         val obj = readPrefsObject()
         return AppSettings(
@@ -230,7 +318,7 @@ class ProjectRepository(context: Context) {
             lastVideoPickerUri = obj.optString("lastVideoPickerUri", ""),
             lastSubtitlePickerUri = obj.optString("lastSubtitlePickerUri", ""),
             cpsEnabled = obj.optBoolean("cpsEnabled", true),
-            cpsWarningThreshold = obj.optDouble("cpsWarningThreshold", 17.0).toFloat().coerceIn(5f, 40f),
+            cpsWarningThreshold = obj.optDouble("cpsWarningThreshold", 17.0).toFloat().coerceIn(5f, 59f),
             cpsCriticalThreshold = obj.optDouble("cpsCriticalThreshold", 21.0).toFloat().coerceIn(6f, 60f),
             drawerHandleOpacity = obj.optDouble("drawerHandleOpacity", 0.85).toFloat().coerceIn(0.25f, 1.0f),
             themeId = obj.optString("themeId", "slate_dark").ifBlank { "slate_dark" },
@@ -246,9 +334,10 @@ class ProjectRepository(context: Context) {
             aiPacingSeconds = obj.optInt("aiPacingSeconds", 4).coerceIn(2, 30),
             geminiApiKey = obj.optString("geminiApiKey", ""),
             geminiModel = obj.optString("geminiModel", "gemini-3.5-flash-lite").ifBlank { "gemini-3.5-flash-lite" },
-            aiTargetLanguage = obj.optString("aiTargetLanguage", "Turkish").ifBlank { "Turkish" },
+            aiTargetLanguage = obj.optString("aiTargetLanguage", "English").ifBlank { "English" },
             aiCustomPrompt = obj.optString("aiCustomPrompt", ""),
             originalTextAbove = obj.optBoolean("originalTextAbove", true),
+            subtitleListFontSizeSp = obj.optDouble("subtitleListFontSizeSp", 14.0).toFloat().coerceIn(10f, 22f),
             mediaSessionRpcEnabled = obj.optBoolean("mediaSessionRpcEnabled", false),
             videoSoftwareDecode = obj.optBoolean("videoSoftwareDecode", false)
         )
@@ -283,6 +372,7 @@ class ProjectRepository(context: Context) {
             put("aiTargetLanguage", settings.aiTargetLanguage)
             put("aiCustomPrompt", settings.aiCustomPrompt)
             put("originalTextAbove", settings.originalTextAbove)
+            put("subtitleListFontSizeSp", settings.subtitleListFontSizeSp.toDouble())
             put("mediaSessionRpcEnabled", settings.mediaSessionRpcEnabled)
             put("videoSoftwareDecode", settings.videoSoftwareDecode)
         }

@@ -43,120 +43,93 @@ fun ThemePickerDialog(
     val allThemes = remember(customThemes) { (BuiltInThemes + customThemes).distinctBy { it.id } }
     var showAddDialog by remember { mutableStateOf(false) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(strings.selectThemeLabel) },
-        text = {
+    MiuiXModalSheet(
+        title = strings.selectThemeLabel,
+        onDismiss = onDismiss,
+        footer = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                LazyColumn(
-                    modifier = Modifier.heightIn(max = 320.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    items(allThemes, key = { it.id }) { theme ->
-                        val isSelected = theme.id == selectedThemeId
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(
-                                    if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-                                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                                )
-                                .border(
-                                    width = if (isSelected) 1.5.dp else 1.dp,
-                                    color = if (isSelected) MaterialTheme.colorScheme.primary
-                                    else theme.defaultBorderColor,
-                                    shape = RoundedCornerShape(10.dp)
-                                )
-                                .clickable {
-                                    onSelectTheme(theme.id)
-                                    onDismiss()
-                                }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Box(
-                                        Modifier
-                                            .size(16.dp)
-                                            .clip(CircleShape)
-                                            .background(theme.background)
-                                            .border(1.dp, theme.defaultBorderColor, CircleShape)
-                                    )
-                                    Box(
-                                        Modifier
-                                            .size(16.dp)
-                                            .clip(CircleShape)
-                                            .background(theme.surface)
-                                            .border(1.dp, theme.defaultBorderColor, CircleShape)
-                                    )
-                                    Box(
-                                        Modifier
-                                            .size(16.dp)
-                                            .clip(CircleShape)
-                                            .background(theme.primary)
-                                    )
-                                }
-                                Text(
-                                    text = theme.name,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
-                                )
-                            }
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (isSelected) {
-                                    Icon(
-                                        imageVector = Icons.Default.Check,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                                if (theme.isCustom) {
-                                    IconButton(
-                                        onClick = {
-                                            val updated = customThemes.filterNot { it.id == theme.id }
-                                            val nextSelected = if (selectedThemeId == theme.id) {
-                                                BuiltInThemes.first().id
-                                            } else {
-                                                selectedThemeId
-                                            }
-                                            onSaveCustomAndSelect(saveCustomThemesToJson(updated), nextSelected)
-                                        },
-                                        modifier = Modifier.size(28.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Delete,
-                                            contentDescription = strings.delete,
-                                            tint = MaterialTheme.colorScheme.error,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
                 OutlinedButton(
                     onClick = { showAddDialog = true },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp)
                 ) {
                     Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(strings.addCustomTheme)
                 }
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(strings.close) }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text(strings.close) }
         }
-    )
+    ) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 360.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(allThemes, key = { it.id }) { theme ->
+                val isSelected = theme.id == selectedThemeId
+                MiuiXPickerRow(
+                    title = theme.name,
+                    selected = isSelected,
+                    onClick = {
+                        onSelectTheme(theme.id)
+                        onDismiss()
+                    },
+                    leading = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Box(
+                                Modifier
+                                    .size(16.dp)
+                                    .clip(CircleShape)
+                                    .background(theme.background)
+                                    .border(1.dp, theme.defaultBorderColor, CircleShape)
+                            )
+                            Box(
+                                Modifier
+                                    .size(16.dp)
+                                    .clip(CircleShape)
+                                    .background(theme.surface)
+                                    .border(1.dp, theme.defaultBorderColor, CircleShape)
+                            )
+                            Box(
+                                Modifier
+                                    .size(16.dp)
+                                    .clip(CircleShape)
+                                    .background(theme.primary)
+                            )
+                        }
+                    },
+                    trailing = if (theme.isCustom) {
+                        {
+                            IconButton(
+                                onClick = {
+                                    val updated = customThemes.filterNot { it.id == theme.id }
+                                    val nextSelected = if (selectedThemeId == theme.id) {
+                                        BuiltInThemes.first().id
+                                    } else {
+                                        selectedThemeId
+                                    }
+                                    onSaveCustomAndSelect(saveCustomThemesToJson(updated), nextSelected)
+                                },
+                                modifier = Modifier.size(28.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Delete,
+                                    contentDescription = strings.delete,
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    } else null
+                )
+            }
+        }
+    }
 
     if (showAddDialog) {
         AddCustomThemeDialog(

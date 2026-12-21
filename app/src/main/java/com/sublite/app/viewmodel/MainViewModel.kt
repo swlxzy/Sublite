@@ -14,8 +14,10 @@ import com.sublite.app.model.AiTranslationState
 import com.sublite.app.model.AppSettings
 import com.sublite.app.model.AssStyle
 import com.sublite.app.model.DiagnosticFilter
+import com.sublite.app.model.ProjectFolder
 import com.sublite.app.model.ProjectInfo
 import com.sublite.app.model.SaveState
+import com.sublite.app.model.VideoTrackPrefs
 import com.sublite.app.model.SubtitleCue
 import com.sublite.app.model.SubtitleDocumentMetadata
 import com.sublite.app.model.SubtitleFormat
@@ -55,6 +57,9 @@ class MainViewModel : ViewModel() {
 
     private val _projects = MutableStateFlow<List<ProjectInfo>>(emptyList())
     val projects: StateFlow<List<ProjectInfo>> = _projects.asStateFlow()
+
+    private val _folders = MutableStateFlow<List<ProjectFolder>>(emptyList())
+    val folders: StateFlow<List<ProjectFolder>> = _folders.asStateFlow()
 
     private val _currentProject = MutableStateFlow<ProjectInfo?>(null)
     val currentProject: StateFlow<ProjectInfo?> = _currentProject.asStateFlow()
@@ -153,6 +158,8 @@ class MainViewModel : ViewModel() {
                 val loadedSettings = withContext(Dispatchers.IO) { repository.loadSettings() }
                 _settings.value = loadedSettings
 
+                val loadedFolders = withContext(Dispatchers.IO) { repository.loadFolders() }
+                _folders.value = loadedFolders
                 val list = withContext(Dispatchers.IO) { repository.loadProjectsIndex() }
                 _projects.value = list
                 val lastId = withContext(Dispatchers.IO) { repository.getLastActiveProjectId() }
@@ -276,6 +283,130 @@ class MainViewModel : ViewModel() {
     fun setSubtitleDelayMs(delayMs: Long) {
         _subtitleDelayMs.value = delayMs.coerceIn(-30_000L, 30_000L)
         updatePlaybackPosition(_currentPositionMs.value)
+    }
+
+    // -------------------------------------------------------------------------
+    // Per-Video Track Preferences (Persistent across restarts & cache clears)
+    // -------------------------------------------------------------------------
+    fun getVideoTrackPrefs(videoUri: String): VideoTrackPrefs {
+        return repo?.getVideoTrackPrefs(videoUri) ?: VideoTrackPrefs()
+    }
+
+    fun saveVideoTrackPrefs(videoUri: String, audioTrackId: Int? = null, spuTrackId: Int? = null) {
+        val repository = repo ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { repository.saveVideoTrackPrefs(videoUri, audioTrackId, spuTrackId) }
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Project Folders (Multi-Video & Multi-Subtitle Scoped Projects)
+    // -------------------------------------------------------------------------
+    fun createFolder(name: String) {
+        val repository = repo ?: return
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
+        val folder = ProjectFolder(
+            id = UUID.randomUUID().toString(),
+            name = trimmed,
+            createdAt = System.currentTimeMillis()
+        )
+        val updated = listOf(folder) + _folders.value
+        _folders.value = updated
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { repository.saveFolders(updated) }
+        }
+        _statusMessage.value = if (_settings.value.languageCode == "en") {
+            "Folder created: $trimmed"
+        } else {
+            "Klasör oluşturuldu: $trimmed"
+        }
+    }
+
+    fun deleteFolder(folderId: String) {
+        val repository = repo ?: return
+        val updatedFolders = _folders.value.filterNot { it.id == folderId }
+        _folders.value = updatedFolders
+        val updatedProjects = _projects.value.map {
+            if (it.folderId == folderId) it.copy(folderId = "") else it
+        }
+        _projects.value = updatedProjects
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                repository.saveFolders(updatedFolders)
+                repository.saveProjectsIndex(updatedProjects)
+            }
+        }
+    }
+
+    fun addVideosToFolder(folderId: String, uris: List<Uri>) {
+        val repository = repo ?: return
+        if (uris.isEmpty()) return
+        val newStrings = uris.map { it.toString() }
+        val updated = _folders.value.map { f ->
+            if (f.id == folderId) f.copy(videoUris = (f.videoUris + newStrings).distinct()) else f
+        }
+        _folders.value = updated
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { repository.saveFolders(updated) }
+        }
+        _statusMessage.value = if (_settings.value.languageCode == "en") {
+            "${uris.size} video(s) added to folder"
+        } else {
+            "Klasöre ${uris.size} video eklendi"
+        }
+    }
+
+    fun addSubtitlesToFolder(folderId: String, uris: List<Uri>) {
+        val repository = repo ?: return
+        if (uris.isEmpty()) return
+        val newStrings = uris.map { it.toString() }
+        val updated = _folders.value.map { f ->
+            if (f.id == folderId) f.copy(subtitleUris = (f.subtitleUris + newStrings).distinct()) else f
+        }
+        _folders.value = updated
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { repository.saveFolders(updated) }
+        }
+        _statusMessage.value = if (_settings.value.languageCode == "en") {
+            "${uris.size} subtitle(s) added to folder"
+        } else {
+            "Klasöre ${uris.size} altyazı eklendi"
+        }
+    }
+
+    fun setFolderVideoTree(context: Context, folderId: String, treeUri: Uri) {
+        val repository = repo ?: return
+        val name = resolveFolderDisplayName(context, treeUri)
+        val updated = _folders.value.map { f ->
+            if (f.id == folderId) f.copy(videoTreeUri = treeUri.toString(), videoTreeName = name) else f
+        }
+        _folders.value = updated
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { repository.saveFolders(updated) }
+        }
+        _statusMessage.value = if (_settings.value.languageCode == "en") {
+            "Video folder linked: $name"
+        } else {
+            "Video klasörü bağlandı: $name"
+        }
+    }
+
+    fun setFolderSubtitleTree(context: Context, folderId: String, treeUri: Uri) {
+        val repository = repo ?: return
+        val name = resolveFolderDisplayName(context, treeUri)
+        val updated = _folders.value.map { f ->
+            if (f.id == folderId) f.copy(subtitleTreeUri = treeUri.toString(), subtitleTreeName = name) else f
+        }
+        _folders.value = updated
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { repository.saveFolders(updated) }
+        }
+        _statusMessage.value = if (_settings.value.languageCode == "en") {
+            "Subtitle folder linked: $name"
+        } else {
+            "Altyazı klasörü bağlandı: $name"
+        }
     }
 
     private suspend fun openProjectInternal(repository: ProjectRepository, project: ProjectInfo) {

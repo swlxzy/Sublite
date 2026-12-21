@@ -32,6 +32,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -57,6 +58,7 @@ import kotlin.math.roundToInt
 fun VideoPreviewTab(
     mediaPlayer: MediaPlayer,
     videoUri: Uri?,
+    videoTitle: String = "",
     videoWidth: Int,
     videoHeight: Int,
     isPlaying: Boolean,
@@ -296,6 +298,33 @@ fun VideoPreviewTab(
                             )
                         }
                     )
+
+                    // VLC-style semi-transparent video title overlay at the top
+                    if (videoTitle.isNotBlank()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .align(Alignment.TopCenter)
+                                .background(
+                                    Brush.verticalGradient(
+                                        colors = listOf(
+                                            Color.Black.copy(alpha = 0.55f),
+                                            Color.Transparent
+                                        )
+                                    )
+                                )
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                        ) {
+                            Text(
+                                text = videoTitle,
+                                color = Color.White.copy(alpha = 0.78f),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
 
                     if (isBuffering) {
                         Box(
@@ -882,116 +911,104 @@ private fun TracksAndSyncDialog(
 ) {
     val strings = LocalStrings.current
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(strings.tracksAndSync) },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                // Audio Track Selection
-                Text(
-                    text = strings.audioTracksTitle,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                if (audioTracks.isEmpty()) {
-                    Text(
-                        text = strings.noAudioTracks,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        for (track in audioTracks) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .clickable { onSelectAudioTrack(track.id) }
-                                    .padding(vertical = 4.dp, horizontal = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                RadioButton(
-                                    selected = track.id == selectedAudioTrackId,
-                                    onClick = { onSelectAudioTrack(track.id) }
-                                )
-                                Text(
-                                    text = track.name,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
-                }
+    val formatTrackLabel: (TrackOption) -> String = { track ->
+        if (track.id == -1 || track.name.equals("Disable", ignoreCase = true) || track.name.equals("Disabled", ignoreCase = true)) {
+            strings.off
+        } else {
+            track.name
+        }
+    }
 
-                // Embedded Subtitle Track Selection
+    MiuiXModalSheet(
+        title = strings.tracksAndSync,
+        onDismiss = onDismiss,
+        footer = {
+            Button(
+                onClick = onDismiss,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp)
+            ) { Text(strings.close) }
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 460.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // Audio Track Selection (MIUIX style, localized Off/Kapalı)
+            Text(
+                text = strings.audioTracksTitle,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary
+            )
+            if (audioTracks.isEmpty()) {
                 Text(
-                    text = strings.subtitleTracksTitle,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                if (spuTracks.isEmpty()) {
-                    Text(
-                        text = strings.noEmbeddedSubtitles,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        for (track in spuTracks) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .clickable { onSelectSpuTrack(track.id) }
-                                    .padding(vertical = 4.dp, horizontal = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                RadioButton(
-                                    selected = track.id == selectedSpuTrackId,
-                                    onClick = { onSelectSpuTrack(track.id) }
-                                )
-                                Text(
-                                    text = if (track.id == -1) strings.off else track.name,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // Independent Audio Sync
-                SyncOffsetControl(
-                    label = strings.audioSyncLabel,
-                    valueMs = audioDelayMs,
-                    onChange = onChangeAudioDelay
-                )
-
-                // Independent Subtitle Sync
-                SyncOffsetControl(
-                    label = strings.subtitleSyncLabel,
-                    valueMs = subtitleDelayMs,
-                    onChange = onChangeSubtitleDelay
-                )
-                Text(
-                    text = strings.syncNote,
-                    style = MaterialTheme.typography.labelSmall,
+                    text = strings.noAudioTracks,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for (track in audioTracks) {
+                        MiuiXPickerRow(
+                            title = formatTrackLabel(track),
+                            selected = track.id == selectedAudioTrackId,
+                            onClick = { onSelectAudioTrack(track.id) }
+                        )
+                    }
+                }
             }
-        },
-        confirmButton = {
-            Button(onClick = onDismiss) { Text(strings.close) }
+
+            // Embedded Subtitle Track Selection (MIUIX style, localized Off/Kapalı)
+            Text(
+                text = strings.subtitleTracksTitle,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary
+            )
+            if (spuTracks.isEmpty()) {
+                Text(
+                    text = strings.noEmbeddedSubtitles,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for (track in spuTracks) {
+                        MiuiXPickerRow(
+                            title = formatTrackLabel(track),
+                            selected = track.id == selectedSpuTrackId,
+                            onClick = { onSelectSpuTrack(track.id) }
+                        )
+                    }
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+
+            // Independent Audio Sync
+            SyncOffsetControl(
+                label = strings.audioSyncLabel,
+                valueMs = audioDelayMs,
+                onChange = onChangeAudioDelay
+            )
+
+            // Independent Subtitle Sync
+            SyncOffsetControl(
+                label = strings.subtitleSyncLabel,
+                valueMs = subtitleDelayMs,
+                onChange = onChangeSubtitleDelay
+            )
+            Text(
+                text = strings.syncNote,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
-    )
+    }
 }
 
 @Composable

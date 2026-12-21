@@ -1,11 +1,16 @@
 package com.sublite.app.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -27,6 +32,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.sublite.app.i18n.LocalStrings
 import com.sublite.app.model.SubtitleCue
 import com.sublite.app.model.SubtitleFormat
@@ -46,7 +52,8 @@ private data class ComparePaneData(
 fun SubtitleCompareTab(
     activeProjectName: String?,
     activeFormat: SubtitleFormat,
-    activeCues: List<SubtitleCue>
+    activeCues: List<SubtitleCue>,
+    listFontSizeSp: Float = 14f
 ) {
     val context = LocalContext.current
     val strings = LocalStrings.current
@@ -201,6 +208,7 @@ fun SubtitleCompareTab(
                         otherCues = paneB?.cues.orEmpty(),
                         selectedIndex = selectedA,
                         listState = listStateA,
+                        listFontSizeSp = listFontSizeSp,
                         hasActiveProject = activeCues.isNotEmpty(),
                         onPickFile = { pickerA.launch(arrayOf("*/*")) },
                         onUseActive = {
@@ -237,6 +245,7 @@ fun SubtitleCompareTab(
                         otherCues = paneA?.cues.orEmpty(),
                         selectedIndex = selectedB,
                         listState = listStateB,
+                        listFontSizeSp = listFontSizeSp,
                         hasActiveProject = activeCues.isNotEmpty(),
                         onPickFile = { pickerB.launch(arrayOf("*/*")) },
                         onUseActive = {
@@ -270,6 +279,7 @@ fun SubtitleCompareTab(
                         otherCues = paneB?.cues.orEmpty(),
                         selectedIndex = selectedA,
                         listState = listStateA,
+                        listFontSizeSp = listFontSizeSp,
                         hasActiveProject = activeCues.isNotEmpty(),
                         onPickFile = { pickerA.launch(arrayOf("*/*")) },
                         onUseActive = {
@@ -306,6 +316,7 @@ fun SubtitleCompareTab(
                         otherCues = paneA?.cues.orEmpty(),
                         selectedIndex = selectedB,
                         listState = listStateB,
+                        listFontSizeSp = listFontSizeSp,
                         hasActiveProject = activeCues.isNotEmpty(),
                         onPickFile = { pickerB.launch(arrayOf("*/*")) },
                         onUseActive = {
@@ -333,6 +344,7 @@ fun SubtitleCompareTab(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ComparePane(
     modifier: Modifier,
@@ -341,12 +353,15 @@ private fun ComparePane(
     otherCues: List<SubtitleCue>,
     selectedIndex: Int?,
     listState: androidx.compose.foundation.lazy.LazyListState,
+    listFontSizeSp: Float,
     hasActiveProject: Boolean,
     onPickFile: () -> Unit,
     onUseActive: () -> Unit,
     onCueClick: (Int, SubtitleCue) -> Unit
 ) {
+    val context = LocalContext.current
     val strings = LocalStrings.current
+    var inspectingCue by remember { mutableStateOf<Pair<Int, SubtitleCue>?>(null) }
 
     Column(
         modifier = modifier.background(MaterialTheme.colorScheme.surface.copy(alpha = 0.45f))
@@ -447,44 +462,123 @@ private fun ComparePane(
                     val plainText = CpsCalculator.stripTagsForCounting(cue.text).ifBlank { cue.text }
                     val counterpart = otherCues.getOrNull(idx)
                     val timeDiff = counterpart != null && kotlin.math.abs(counterpart.startMs - cue.startMs) > 250L
+                    val hasEffects = remember(cue.text) { cue.text.contains('{') && cue.text.contains('}') }
+                    var showMenu by remember { mutableStateOf(false) }
                     val bgColor = when {
                         isSelected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
                         timeDiff -> Color(0xFFFFB300).copy(alpha = 0.12f)
                         else -> MaterialTheme.colorScheme.surface
                     }
 
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(bgColor, RoundedCornerShape(6.dp))
-                            .clickable { onCueClick(idx, cue) }
-                            .padding(horizontal = 8.dp, vertical = 6.dp)
-                    ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(bgColor, RoundedCornerShape(6.dp))
+                                .combinedClickable(
+                                    onClick = { onCueClick(idx, cue) },
+                                    onLongClick = { showMenu = true }
+                                )
+                                .padding(horizontal = 8.dp, vertical = 6.dp)
                         ) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "#${idx + 1}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    text = "${SubtitleParser.formatAssTime(cue.startMs)} -> ${SubtitleParser.formatAssTime(cue.endMs)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (timeDiff) Color(0xFFFFB300) else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                if (hasEffects) {
+                                    Text(
+                                        text = "FX",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.secondary,
+                                        modifier = Modifier
+                                            .background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.16f), RoundedCornerShape(4.dp))
+                                            .padding(horizontal = 4.dp, vertical = 1.dp)
+                                    )
+                                }
+                            }
                             Text(
-                                text = "#${idx + 1}",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Text(
-                                text = "${SubtitleParser.formatAssTime(cue.startMs)} -> ${SubtitleParser.formatAssTime(cue.endMs)}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (timeDiff) Color(0xFFFFB300) else MaterialTheme.colorScheme.onSurfaceVariant
+                                text = plainText,
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontSize = listFontSizeSp.coerceIn(10f, 22f).sp,
+                                    lineHeight = (listFontSizeSp.coerceIn(10f, 22f) + 4f).sp
+                                ),
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
-                        Text(
-                            text = plainText,
-                            style = MaterialTheme.typography.bodySmall,
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis
-                        )
+
+                        DropdownMenu(
+                            expanded = showMenu,
+                            onDismissRequest = { showMenu = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text(strings.compareCopyPlain) },
+                                onClick = {
+                                    showMenu = false
+                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    cm.setPrimaryClip(ClipData.newPlainText("SubLite", plainText))
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(strings.compareCopyRaw) },
+                                onClick = {
+                                    showMenu = false
+                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    cm.setPrimaryClip(ClipData.newPlainText("SubLite Raw", cue.text))
+                                }
+                            )
+                            if (hasEffects) {
+                                DropdownMenuItem(
+                                    text = { Text(strings.compareInspectTags) },
+                                    onClick = {
+                                        showMenu = false
+                                        inspectingCue = (idx + 1) to cue
+                                    }
+                                )
+                            }
+                        }
                     }
                 }
             }
         }
+    }
+
+    val inspect = inspectingCue
+    if (inspect != null) {
+        AlertDialog(
+            onDismissRequest = { inspectingCue = null },
+            title = { Text("${strings.compareTagsTitle} (#${inspect.first})") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = strings.compareEffectsEnabled,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                    SelectionContainer {
+                        Text(
+                            text = inspect.second.text,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { inspectingCue = null }) { Text(strings.close) }
+            }
+        )
     }
 }

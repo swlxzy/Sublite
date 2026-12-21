@@ -80,7 +80,8 @@ fun SettingsTab(
     }
 
     var selectedProvider by remember(settings.aiProviderId) { mutableStateOf(settings.activeAiProvider()) }
-    var providerMenuExpanded by remember { mutableStateOf(false) }
+    var showProviderSheet by remember { mutableStateOf(false) }
+    var showLanguageSheet by remember { mutableStateOf(false) }
     var apiKeyDraft by remember(selectedProvider, settings.aiApiKeysJson, settings.geminiApiKey) {
         mutableStateOf(settings.apiKeyFor(selectedProvider))
     }
@@ -133,15 +134,11 @@ fun SettingsTab(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        for (lang in AppLanguage.entries) {
-                            FilterChip(
-                                selected = settings.languageCode.equals(lang.code, ignoreCase = true),
-                                onClick = { onUpdateSettings { it.copy(languageCode = lang.code) } },
-                                label = { Text(lang.nativeName) }
-                            )
-                        }
-                    }
+                    MiuiXSelectorField(
+                        label = strings.languageSectionTitle,
+                        value = AppLanguage.fromCode(settings.languageCode).nativeName,
+                        onClick = { showLanguageSheet = true }
+                    )
                 }
             }
         }
@@ -262,26 +259,50 @@ fun SettingsTab(
                             style = MaterialTheme.typography.bodySmall
                         )
                         Slider(
-                            value = settings.cpsWarningThreshold,
+                            value = settings.cpsWarningThreshold.coerceIn(5f, 59f),
                             onValueChange = { v ->
-                                val newWarn = v.coerceIn(5f, settings.cpsCriticalThreshold - 1f)
+                                val newWarn = v.coerceIn(5f, (settings.cpsCriticalThreshold - 1f).coerceAtLeast(5f))
                                 onUpdateSettings { it.copy(cpsWarningThreshold = newWarn) }
                             },
-                            valueRange = 5f..40f
+                            valueRange = 5f..60f
                         )
                         Text(
                             text = "${strings.cpsCriticalLabel}: ${settings.cpsCriticalThreshold.toInt()} CPS",
                             style = MaterialTheme.typography.bodySmall
                         )
                         Slider(
-                            value = settings.cpsCriticalThreshold,
+                            value = settings.cpsCriticalThreshold.coerceIn(6f, 60f),
                             onValueChange = { v ->
-                                val newCrit = v.coerceIn(settings.cpsWarningThreshold + 1f, 60f)
+                                val newCrit = v.coerceIn((settings.cpsWarningThreshold + 1f).coerceAtMost(60f), 60f)
                                 onUpdateSettings { it.copy(cpsCriticalThreshold = newCrit) }
                             },
-                            valueRange = 6f..60f
+                            valueRange = 5f..60f
                         )
+                        // Proportional CPS color-zone ruler bar (shared 5..60 CPS scale)
+                        val warnFrac = ((settings.cpsWarningThreshold - 5f) / 55f).coerceIn(0.01f, 0.98f)
+                        val critFrac = ((settings.cpsCriticalThreshold - 5f) / 55f).coerceIn(warnFrac + 0.01f, 0.99f)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(8.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                        ) {
+                            Box(Modifier.weight(warnFrac).fillMaxHeight().background(androidx.compose.ui.graphics.Color(0xFF4CAF50)))
+                            Box(Modifier.weight((critFrac - warnFrac).coerceAtLeast(0.01f)).fillMaxHeight().background(androidx.compose.ui.graphics.Color(0xFFFFB300)))
+                            Box(Modifier.weight((1f - critFrac).coerceAtLeast(0.01f)).fillMaxHeight().background(androidx.compose.ui.graphics.Color(0xFFEF5350)))
+                        }
                     }
+                    Text(
+                        text = "${strings.subtitleListFontSizeLabel}: ${settings.subtitleListFontSizeSp.toInt()} sp",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Slider(
+                        value = settings.subtitleListFontSizeSp.coerceIn(10f, 22f),
+                        onValueChange = { v ->
+                            onUpdateSettings { it.copy(subtitleListFontSizeSp = v.coerceIn(10f, 22f)) }
+                        },
+                        valueRange = 10f..22f
+                    )
                     Text(
                         text = "${strings.drawerHandleOpacityLabel}: ${(settings.drawerHandleOpacity * 100).toInt()}%",
                         style = MaterialTheme.typography.bodySmall
@@ -320,73 +341,11 @@ fun SettingsTab(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    // MIUIX-style single provider picker row
-                    Box(modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f))
-                                .clickable { providerMenuExpanded = true }
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = strings.aiProviderLabel,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Text(
-                                    text = selectedProvider.displayName,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                            Icon(
-                                imageVector = Icons.Default.UnfoldMore,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = providerMenuExpanded,
-                            onDismissRequest = { providerMenuExpanded = false },
-                            shape = RoundedCornerShape(16.dp)
-                        ) {
-                            for (prov in AiProvider.entries) {
-                                val isSelected = prov == selectedProvider
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            text = prov.displayName,
-                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                                        )
-                                    },
-                                    trailingIcon = if (isSelected) {
-                                        {
-                                            Icon(
-                                                imageVector = Icons.Default.Check,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
-                                    } else {
-                                        null
-                                    },
-                                    onClick = {
-                                        selectedProvider = prov
-                                        providerMenuExpanded = false
-                                        onUpdateSettings { it.copy(aiProviderId = prov.id) }
-                                    }
-                                )
-                            }
-                        }
-                    }
+                    MiuiXSelectorField(
+                        label = strings.aiProviderLabel,
+                        value = selectedProvider.displayName,
+                        onClick = { showProviderSheet = true }
+                    )
 
                     if (selectedProvider == AiProvider.CUSTOM) {
                         OutlinedTextField(
@@ -566,7 +525,7 @@ fun SettingsTab(
                                     ).copy(
                                         aiChunkSize = chunkSizeDraft.coerceIn(10, 60),
                                         aiPacingSeconds = pacingDraft.coerceIn(2, 30),
-                                        aiTargetLanguage = targetLangDraft.trim().ifEmpty { "Turkish" },
+                                        aiTargetLanguage = targetLangDraft.trim().ifEmpty { "English" },
                                         aiCustomPrompt = customPromptDraft.trim()
                                     )
                                 }
@@ -587,7 +546,7 @@ fun SettingsTab(
                                     ).copy(
                                         aiChunkSize = chunkSizeDraft.coerceIn(10, 60),
                                         aiPacingSeconds = pacingDraft.coerceIn(2, 30),
-                                        aiTargetLanguage = targetLangDraft.trim().ifEmpty { "Turkish" },
+                                        aiTargetLanguage = targetLangDraft.trim().ifEmpty { "English" },
                                         aiCustomPrompt = customPromptDraft.trim()
                                     )
                                 }
@@ -870,6 +829,31 @@ fun SettingsTab(
             styles = assStyles,
             onUpdateStyle = onUpdateAssStyle,
             onDismiss = { showAssStyles = false }
+        )
+    }
+
+    if (showLanguageSheet) {
+        MiuiXOptionSheet(
+            title = strings.languageSectionTitle,
+            options = AppLanguage.entries.map { MiuiXOption(it.code, it.nativeName) },
+            selectedValue = AppLanguage.fromCode(settings.languageCode).code,
+            onSelect = { code -> onUpdateSettings { it.copy(languageCode = code) } },
+            onDismiss = { showLanguageSheet = false },
+            closeLabel = strings.close
+        )
+    }
+
+    if (showProviderSheet) {
+        MiuiXOptionSheet(
+            title = strings.aiProviderLabel,
+            options = AiProvider.entries.map { MiuiXOption(it, it.displayName, it.defaultModel.ifBlank { null }) },
+            selectedValue = selectedProvider,
+            onSelect = { prov ->
+                selectedProvider = prov
+                onUpdateSettings { it.copy(aiProviderId = prov.id) }
+            },
+            onDismiss = { showProviderSheet = false },
+            closeLabel = strings.close
         )
     }
 }
