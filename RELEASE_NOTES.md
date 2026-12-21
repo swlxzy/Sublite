@@ -1,4 +1,4 @@
-# 4.5.0
+# 4.5.0 
 
 # NEW FEATURES
 - **Global UI Font Scale**: Adjust overall app text size (`85% – 125%`) uniformly across all tabs and dialogs from the new Customization card
