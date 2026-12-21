@@ -1,4 +1,4 @@
-# 4.4.0
+# 4.4.0 
 
 # NEW FEATURES
 - **Project Folders**: Create named project folders in the Projects tab to group multiple videos and multiple subtitles together (either individual files or linked SAF directories)
