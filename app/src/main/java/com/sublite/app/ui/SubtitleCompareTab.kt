@@ -12,6 +12,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -53,7 +55,8 @@ fun SubtitleCompareTab(
     activeProjectName: String?,
     activeFormat: SubtitleFormat,
     activeCues: List<SubtitleCue>,
-    listFontSizeSp: Float = 14f
+    listFontSizeSp: Float = 14f,
+    subtitleTextColorHex: String = ""
 ) {
     val context = LocalContext.current
     val strings = LocalStrings.current
@@ -209,6 +212,7 @@ fun SubtitleCompareTab(
                         selectedIndex = selectedA,
                         listState = listStateA,
                         listFontSizeSp = listFontSizeSp,
+                        subtitleTextColorHex = subtitleTextColorHex,
                         hasActiveProject = activeCues.isNotEmpty(),
                         onPickFile = { pickerA.launch(arrayOf("*/*")) },
                         onUseActive = {
@@ -246,6 +250,7 @@ fun SubtitleCompareTab(
                         selectedIndex = selectedB,
                         listState = listStateB,
                         listFontSizeSp = listFontSizeSp,
+                        subtitleTextColorHex = subtitleTextColorHex,
                         hasActiveProject = activeCues.isNotEmpty(),
                         onPickFile = { pickerB.launch(arrayOf("*/*")) },
                         onUseActive = {
@@ -280,6 +285,7 @@ fun SubtitleCompareTab(
                         selectedIndex = selectedA,
                         listState = listStateA,
                         listFontSizeSp = listFontSizeSp,
+                        subtitleTextColorHex = subtitleTextColorHex,
                         hasActiveProject = activeCues.isNotEmpty(),
                         onPickFile = { pickerA.launch(arrayOf("*/*")) },
                         onUseActive = {
@@ -317,6 +323,7 @@ fun SubtitleCompareTab(
                         selectedIndex = selectedB,
                         listState = listStateB,
                         listFontSizeSp = listFontSizeSp,
+                        subtitleTextColorHex = subtitleTextColorHex,
                         hasActiveProject = activeCues.isNotEmpty(),
                         onPickFile = { pickerB.launch(arrayOf("*/*")) },
                         onUseActive = {
@@ -354,6 +361,7 @@ private fun ComparePane(
     selectedIndex: Int?,
     listState: androidx.compose.foundation.lazy.LazyListState,
     listFontSizeSp: Float,
+    subtitleTextColorHex: String = "",
     hasActiveProject: Boolean,
     onPickFile: () -> Unit,
     onUseActive: () -> Unit,
@@ -508,8 +516,11 @@ private fun ComparePane(
                                     )
                                 }
                             }
+                            val customCompareColor = com.sublite.app.ui.theme.parseHexColorOrNull(subtitleTextColorHex)
+                                ?: MaterialTheme.colorScheme.onSurface
                             Text(
                                 text = plainText,
+                                color = customCompareColor,
                                 style = MaterialTheme.typography.bodySmall.copy(
                                     fontSize = listFontSizeSp.coerceIn(10f, 22f).sp,
                                     lineHeight = (listFontSizeSp.coerceIn(10f, 22f) + 4f).sp
@@ -568,11 +579,18 @@ private fun ComparePane(
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.secondary
                     )
-                    SelectionContainer {
-                        Text(
-                            text = inspect.second.text,
-                            style = MaterialTheme.typography.bodySmall
-                        )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 360.dp)
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        SelectionContainer {
+                            Text(
+                                text = inspect.second.text,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
                     }
                 }
             },

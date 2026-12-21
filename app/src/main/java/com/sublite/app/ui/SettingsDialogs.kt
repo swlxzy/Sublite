@@ -202,39 +202,51 @@ fun AssStylesDialog(
     val strings = LocalStrings.current
     val styleList = remember(styles) { styles.values.toList() }
     var editingStyle by remember { mutableStateOf<AssStyle?>(null) }
+    var showCreateStyleDialog by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(strings.assStylesTitle) },
         text = {
-            if (styleList.isEmpty()) {
-                Text(
-                    text = strings.noAssStyles,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            } else {
-                LazyColumn(
-                    modifier = Modifier.heightIn(max = 320.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    items(styleList, key = { it.name }) { style ->
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
-                                .clickable { editingStyle = style }
-                                .padding(horizontal = 12.dp, vertical = 8.dp)
-                        ) {
-                            Text(style.name, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
-                            Text(
-                                text = "${style.fontName} · ${style.fontSize.toInt()}pt · Out ${style.outline} · Shd ${style.shadow} · Align ${style.alignment} · MV ${style.marginV}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (styleList.isEmpty()) {
+                    Text(
+                        text = strings.noAssStyles,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.heightIn(max = 300.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        items(styleList, key = { it.name }) { style ->
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                                    .clickable { editingStyle = style }
+                                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                            ) {
+                                Text(style.name, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    text = "${style.fontName} · ${style.fontSize.toInt()}pt · Out ${style.outline} · Shd ${style.shadow} · Align ${style.alignment} · MV ${style.marginV}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
+                }
+                OutlinedButton(
+                    onClick = { showCreateStyleDialog = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(strings.addNewStyle)
                 }
             }
         },
@@ -242,6 +254,55 @@ fun AssStylesDialog(
             TextButton(onClick = onDismiss) { Text(strings.close) }
         }
     )
+
+    if (showCreateStyleDialog) {
+        var newName by remember { mutableStateOf("") }
+        var dupError by remember { mutableStateOf(false) }
+        AlertDialog(
+            onDismissRequest = { showCreateStyleDialog = false },
+            title = { Text(strings.addNewStyle) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedTextField(
+                        value = newName,
+                        onValueChange = {
+                            newName = it
+                            dupError = false
+                        },
+                        label = { Text(strings.newStyleNameLabel) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (dupError) {
+                        Text(
+                            text = strings.newStyleNameExists,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val clean = newName.trim().replace(",", "_")
+                        if (clean.isEmpty()) return@Button
+                        if (styles.keys.any { it.equals(clean, ignoreCase = true) }) {
+                            dupError = true
+                            return@Button
+                        }
+                        val created = AssStyle(name = clean)
+                        onUpdateStyle(created)
+                        showCreateStyleDialog = false
+                        editingStyle = created
+                    }
+                ) { Text(strings.save) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCreateStyleDialog = false }) { Text(strings.cancel) }
+            }
+        )
+    }
 
     val active = editingStyle
     if (active != null) {

@@ -8,7 +8,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material.icons.filled.UnfoldMore
 import androidx.compose.ui.draw.clip
@@ -41,6 +47,7 @@ import com.sublite.app.model.AiProvider
 import com.sublite.app.model.AppSettings
 import com.sublite.app.model.AssStyle
 import com.sublite.app.ui.theme.LocalCardBorder
+import com.sublite.app.ui.theme.parseHexColorOrNull
 import com.sublite.app.ui.theme.resolveSubliteTheme
 
 @Composable
@@ -65,6 +72,25 @@ fun SettingsTab(
     var showAssStyles by remember { mutableStateOf(false) }
     var showGlossary by remember { mutableStateOf(false) }
     var borderHexDraft by remember(settings.cardBorderColorHex) { mutableStateOf(settings.cardBorderColorHex) }
+    var accentHexDraft by remember(settings.accentColorHex) { mutableStateOf(settings.accentColorHex) }
+    var subtitleColorHexDraft by remember(settings.subtitleTextColorHex) { mutableStateOf(settings.subtitleTextColorHex) }
+
+    val defaultTabOrder = remember { listOf("0", "1", "2", "3", "4") }
+    val defaultSettingsOrder = remember { listOf("language", "export", "cps", "ai", "theme", "styles", "glossary", "custom") }
+    val defaultProviderOrder = remember { AiProvider.entries.map { it.id } }
+
+    val orderedTabIds = remember(settings.tabOrder) {
+        val parsed = settings.tabOrder.split(",").map { it.trim() }.filter { it in defaultTabOrder }.distinct()
+        (parsed + defaultTabOrder).distinct()
+    }
+    val orderedSettingsKeys = remember(settings.settingsOrder) {
+        val parsed = settings.settingsOrder.split(",").map { it.trim() }.filter { it in defaultSettingsOrder }.distinct()
+        (parsed + defaultSettingsOrder).distinct()
+    }
+    val orderedProviderIds = remember(settings.aiProviderOrder) {
+        val parsed = settings.aiProviderOrder.split(",").map { it.trim() }.filter { it in defaultProviderOrder }.distinct()
+        (parsed + defaultProviderOrder).distinct()
+    }
 
     val folderPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
@@ -111,8 +137,12 @@ fun SettingsTab(
             )
         }
 
-        // Language Section
-        item {
+        // Dynamic reorderable settings sections (About remains pinned at the bottom)
+        orderedSettingsKeys.forEach { cardKey ->
+            item(key = "settings_card_$cardKey") {
+                when (cardKey) {
+                    "language" -> {
+
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -141,10 +171,9 @@ fun SettingsTab(
                     )
                 }
             }
-        }
+                    }
+                    "export" -> {
 
-        // Default Export Folder & Auto-Export Section
-        item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -213,10 +242,9 @@ fun SettingsTab(
                     }
                 }
             }
-        }
+                    }
+                    "cps" -> {
 
-        // CPS Thresholds Section
-        item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -316,10 +344,9 @@ fun SettingsTab(
                     )
                 }
             }
-        }
+                    }
+                    "ai" -> {
 
-        // Optional AI Translation (Gemini) Section
-        item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -559,10 +586,9 @@ fun SettingsTab(
                     }
                 }
             }
-        }
+                    }
+                    "theme" -> {
 
-        // Theme & Appearance Section
-        item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -620,10 +646,9 @@ fun SettingsTab(
                     }
                 }
             }
-        }
+                    }
+                    "styles" -> {
 
-        // ASS Styles Section (kept out of SubtitleEditorTab to keep it clean)
-        item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -650,10 +675,9 @@ fun SettingsTab(
                     }
                 }
             }
-        }
+                    }
+                    "glossary" -> {
 
-        // Project Glossary & Editor Reference Position
-        item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -740,6 +764,186 @@ fun SettingsTab(
                                 onUpdateSettings { it.copy(videoSoftwareDecode = enabled) }
                             }
                         )
+                    }
+                }
+            }
+                    }
+                    "custom" -> {
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = cardBorder
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Default.Tune, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Text(strings.customizationSectionTitle, style = MaterialTheme.typography.titleMedium)
+                    }
+                    Text(
+                        text = strings.customizationSectionDesc,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    // Global UI Font Scale
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "${strings.uiFontScaleLabel}: ${(settings.uiFontScale * 100).toInt()}%",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium
+                        )
+                        if (kotlin.math.abs(settings.uiFontScale - 1.0f) > 0.01f) {
+                            TextButton(
+                                onClick = { onUpdateSettings { it.copy(uiFontScale = 1.0f) } },
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                modifier = Modifier.height(24.dp)
+                            ) { Text(strings.reset, style = MaterialTheme.typography.labelSmall) }
+                        }
+                    }
+                    Slider(
+                        value = settings.uiFontScale.coerceIn(0.85f, 1.25f),
+                        onValueChange = { v ->
+                            val snapped = ((v * 20f).toInt() / 20f).coerceIn(0.85f, 1.25f)
+                            onUpdateSettings { it.copy(uiFontScale = snapped) }
+                        },
+                        valueRange = 0.85f..1.25f
+                    )
+
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
+
+                    // Accent / Primary Color Override
+                    val accentPreview = parseHexColorOrNull(accentHexDraft) ?: activeTheme.primary
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .background(accentPreview)
+                                .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                        )
+                        OutlinedTextField(
+                            value = accentHexDraft,
+                            onValueChange = { accentHexDraft = it },
+                            label = { Text(strings.accentColorLabel) },
+                            placeholder = { Text(strings.colorHexPlaceholder) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            onClick = {
+                                onUpdateSettings { it.copy(accentColorHex = accentHexDraft.trim()) }
+                            }
+                        ) { Text(strings.apply) }
+                    }
+
+                    // Subtitle List Text Color Override
+                    val subPreview = parseHexColorOrNull(subtitleColorHexDraft) ?: MaterialTheme.colorScheme.onSurface
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .background(subPreview)
+                                .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                        )
+                        OutlinedTextField(
+                            value = subtitleColorHexDraft,
+                            onValueChange = { subtitleColorHexDraft = it },
+                            label = { Text(strings.subtitleTextColorLabel) },
+                            placeholder = { Text(strings.colorHexPlaceholder) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            onClick = {
+                                onUpdateSettings { it.copy(subtitleTextColorHex = subtitleColorHexDraft.trim()) }
+                            }
+                        ) { Text(strings.apply) }
+                    }
+
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
+
+                    // Bottom Tab Order
+                    OrderEditorSection(
+                        title = strings.tabOrderTitle,
+                        items = orderedTabIds.map { id ->
+                            val label = when (id) {
+                                "0" -> strings.tabPreview
+                                "1" -> strings.tabSubtitles
+                                "2" -> strings.tabCompare
+                                "3" -> strings.tabProjects
+                                else -> strings.tabSettings
+                            }
+                            id to label
+                        },
+                        moveUpLabel = strings.moveUp,
+                        moveDownLabel = strings.moveDown,
+                        resetLabel = strings.resetOrder,
+                        onReorder = { newList -> onUpdateSettings { it.copy(tabOrder = newList.joinToString(",")) } },
+                        onReset = { onUpdateSettings { it.copy(tabOrder = defaultTabOrder.joinToString(",")) } }
+                    )
+
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
+
+                    // Settings Card Order (About pinned at bottom)
+                    OrderEditorSection(
+                        title = strings.settingsOrderTitle,
+                        items = orderedSettingsKeys.map { key ->
+                            val label = when (key) {
+                                "language" -> strings.settingsCardLanguage
+                                "export" -> strings.settingsCardExport
+                                "cps" -> strings.settingsCardCps
+                                "ai" -> strings.settingsCardAi
+                                "theme" -> strings.settingsCardTheme
+                                "styles" -> strings.settingsCardStyles
+                                "glossary" -> strings.settingsCardGlossary
+                                else -> strings.settingsCardCustom
+                            }
+                            key to label
+                        },
+                        moveUpLabel = strings.moveUp,
+                        moveDownLabel = strings.moveDown,
+                        resetLabel = strings.resetOrder,
+                        onReorder = { newList -> onUpdateSettings { it.copy(settingsOrder = newList.joinToString(",")) } },
+                        onReset = { onUpdateSettings { it.copy(settingsOrder = defaultSettingsOrder.joinToString(",")) } }
+                    )
+
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
+
+                    // AI Provider Order
+                    OrderEditorSection(
+                        title = strings.aiProviderOrderTitle,
+                        items = orderedProviderIds.map { id ->
+                            id to AiProvider.fromId(id).displayName
+                        },
+                        moveUpLabel = strings.moveUp,
+                        moveDownLabel = strings.moveDown,
+                        resetLabel = strings.resetOrder,
+                        onReorder = { newList -> onUpdateSettings { it.copy(aiProviderOrder = newList.joinToString(",")) } },
+                        onReset = { onUpdateSettings { it.copy(aiProviderOrder = defaultProviderOrder.joinToString(",")) } }
+                    )
+                }
+            }
+
                     }
                 }
             }
@@ -846,7 +1050,7 @@ fun SettingsTab(
     if (showProviderSheet) {
         MiuiXOptionSheet(
             title = strings.aiProviderLabel,
-            options = AiProvider.entries.map { MiuiXOption(it, it.displayName, it.defaultModel.ifBlank { null }) },
+            options = orderedProviderIds.map { AiProvider.fromId(it) }.map { MiuiXOption(it, it.displayName, it.defaultModel.ifBlank { null }) },
             selectedValue = selectedProvider,
             onSelect = { prov ->
                 selectedProvider = prov
@@ -855,5 +1059,84 @@ fun SettingsTab(
             onDismiss = { showProviderSheet = false },
             closeLabel = strings.close
         )
+    }
+}
+
+@Composable
+private fun OrderEditorSection(
+    title: String,
+    items: List<Pair<String, String>>,
+    moveUpLabel: String,
+    moveDownLabel: String,
+    resetLabel: String,
+    onReorder: (List<String>) -> Unit,
+    onReset: () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold
+            )
+            TextButton(
+                onClick = onReset,
+                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                modifier = Modifier.height(26.dp)
+            ) {
+                Icon(Icons.Default.RestartAlt, contentDescription = null, modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(3.dp))
+                Text(resetLabel, style = MaterialTheme.typography.labelSmall)
+            }
+        }
+        items.forEachIndexed { idx, (_, label) ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "${idx + 1}. $label",
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.weight(1f)
+                )
+                Row {
+                    IconButton(
+                        enabled = idx > 0,
+                        onClick = {
+                            val next = items.map { it.first }.toMutableList()
+                            val tmp = next[idx - 1]
+                            next[idx - 1] = next[idx]
+                            next[idx] = tmp
+                            onReorder(next)
+                        },
+                        modifier = Modifier.size(28.dp)
+                    ) {
+                        Icon(Icons.Default.ArrowUpward, contentDescription = moveUpLabel, modifier = Modifier.size(16.dp))
+                    }
+                    IconButton(
+                        enabled = idx < items.lastIndex,
+                        onClick = {
+                            val next = items.map { it.first }.toMutableList()
+                            val tmp = next[idx + 1]
+                            next[idx + 1] = next[idx]
+                            next[idx] = tmp
+                            onReorder(next)
+                        },
+                        modifier = Modifier.size(28.dp)
+                    ) {
+                        Icon(Icons.Default.ArrowDownward, contentDescription = moveDownLabel, modifier = Modifier.size(16.dp))
+                    }
+                }
+            }
+        }
     }
 }

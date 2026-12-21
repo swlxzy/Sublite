@@ -271,12 +271,12 @@ fun ImportExportTab(
                         }
                         FilledTonalButton(
                             onClick = { showCreateFolderDialog = true },
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                            modifier = Modifier.height(30.dp)
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                            modifier = Modifier.height(38.dp)
                         ) {
-                            Icon(Icons.Default.CreateNewFolder, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(strings.createFolder, style = MaterialTheme.typography.labelSmall)
+                            Icon(Icons.Default.CreateNewFolder, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(strings.createFolder, style = MaterialTheme.typography.labelMedium)
                         }
                     }
 

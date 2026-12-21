@@ -244,18 +244,27 @@ fun SubLiteTheme(
     themeDef: SubliteThemeDef = BuiltInThemes.first(),
     borderWidthDp: Float = 1f,
     borderColorHex: String = "",
+    accentColorHex: String = "",
     content: @Composable () -> Unit
 ) {
     val resolvedBorderColor = parseHexColorOrNull(borderColorHex) ?: themeDef.defaultBorderColor
+    val customAccent = parseHexColorOrNull(accentColorHex)
+    val resolvedPrimary = customAccent ?: themeDef.primary
+    val resolvedOnPrimary = if (customAccent != null) {
+        val lum = 0.299f * customAccent.red + 0.587f * customAccent.green + 0.114f * customAccent.blue
+        if (lum > 0.58f) Color(0xFF0A0A0C) else Color.White
+    } else {
+        themeDef.onPrimary
+    }
     val clampedWidth = borderWidthDp.coerceIn(0f, 4f)
     val cardBorder = if (clampedWidth > 0.05f) BorderStroke(clampedWidth.dp, resolvedBorderColor) else null
 
     val scheme = if (themeDef.isDark) {
         darkColorScheme(
-            primary = themeDef.primary,
-            onPrimary = themeDef.onPrimary,
+            primary = resolvedPrimary,
+            onPrimary = resolvedOnPrimary,
             primaryContainer = themeDef.surfaceVariant,
-            onPrimaryContainer = themeDef.primary,
+            onPrimaryContainer = resolvedPrimary,
             secondary = themeDef.secondary,
             secondaryContainer = themeDef.surfaceVariant,
             onSecondaryContainer = themeDef.onSurface,
@@ -275,10 +284,10 @@ fun SubLiteTheme(
         )
     } else {
         lightColorScheme(
-            primary = themeDef.primary,
-            onPrimary = themeDef.onPrimary,
+            primary = resolvedPrimary,
+            onPrimary = resolvedOnPrimary,
             primaryContainer = themeDef.surfaceVariant,
-            onPrimaryContainer = themeDef.primary,
+            onPrimaryContainer = resolvedPrimary,
             secondary = themeDef.secondary,
             secondaryContainer = themeDef.surfaceVariant,
             onSecondaryContainer = themeDef.onSurface,

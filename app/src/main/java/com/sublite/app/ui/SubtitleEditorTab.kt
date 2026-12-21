@@ -269,9 +269,18 @@ fun SubtitleEditorTab(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    val sortedLines = remember(selectedIndices) { selectedIndices.sorted().map { it + 1 } }
+                    val lineNumsPreview = remember(sortedLines) {
+                        val shown = sortedLines.take(5).joinToString(", ") { "#$it" }
+                        val extra = sortedLines.size - 5
+                        if (extra > 0) " ($shown +$extra)" else " ($shown)"
+                    }
                     Text(
-                        text = strings.selectedLinesCount(selectedIndices.size),
-                        style = MaterialTheme.typography.labelLarge
+                        text = strings.selectedLinesCount(selectedIndices.size) + lineNumsPreview,
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                         TextButton(onClick = { onAiTranslateBatch(selectedIndices) }) {
@@ -783,8 +792,11 @@ private fun SubtitleCueRow(
                     }
                 }
                 Spacer(Modifier.height(3.dp))
+                val customCueTextColor = com.sublite.app.ui.theme.parseHexColorOrNull(settings.subtitleTextColorHex)
+                    ?: MaterialTheme.colorScheme.onSurface
                 Text(
                     text = cue.text,
+                    color = customCueTextColor,
                     style = MaterialTheme.typography.bodyMedium.copy(
                         fontSize = settings.subtitleListFontSizeSp.coerceIn(10f, 22f).sp,
                         lineHeight = (settings.subtitleListFontSizeSp.coerceIn(10f, 22f) + 4f).sp
@@ -962,12 +974,19 @@ fun EditCueDialog(
                                     }
                                 }
                             }
-                            SelectionContainer {
-                                Text(
-                                    text = origDisplay,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 160.dp)
+                                    .verticalScroll(rememberScrollState())
+                            ) {
+                                SelectionContainer {
+                                    Text(
+                                        text = origDisplay,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
                     }
@@ -1018,7 +1037,7 @@ fun EditCueDialog(
                                 onValueChange = { editableEffectTags = it },
                                 label = { Text(strings.effectTagsEditHint, style = MaterialTheme.typography.labelSmall) },
                                 minLines = 2,
-                                maxLines = 6,
+                                maxLines = 8,
                                 modifier = Modifier.fillMaxWidth(),
                                 textStyle = MaterialTheme.typography.bodySmall
                             )

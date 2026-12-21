@@ -338,6 +338,12 @@ class ProjectRepository(context: Context) {
             aiCustomPrompt = obj.optString("aiCustomPrompt", ""),
             originalTextAbove = obj.optBoolean("originalTextAbove", true),
             subtitleListFontSizeSp = obj.optDouble("subtitleListFontSizeSp", 14.0).toFloat().coerceIn(10f, 22f),
+            uiFontScale = obj.optDouble("uiFontScale", 1.0).toFloat().coerceIn(0.85f, 1.25f),
+            accentColorHex = obj.optString("accentColorHex", ""),
+            subtitleTextColorHex = obj.optString("subtitleTextColorHex", ""),
+            tabOrder = obj.optString("tabOrder", "0,1,2,3,4").ifBlank { "0,1,2,3,4" },
+            aiProviderOrder = obj.optString("aiProviderOrder", "gemini,deepseek,zai,openai,openrouter,groq,custom").ifBlank { "gemini,deepseek,zai,openai,openrouter,groq,custom" },
+            settingsOrder = obj.optString("settingsOrder", "language,export,cps,ai,theme,styles,glossary,custom").ifBlank { "language,export,cps,ai,theme,styles,glossary,custom" },
             mediaSessionRpcEnabled = obj.optBoolean("mediaSessionRpcEnabled", false),
             videoSoftwareDecode = obj.optBoolean("videoSoftwareDecode", false)
         )
@@ -373,6 +379,12 @@ class ProjectRepository(context: Context) {
             put("aiCustomPrompt", settings.aiCustomPrompt)
             put("originalTextAbove", settings.originalTextAbove)
             put("subtitleListFontSizeSp", settings.subtitleListFontSizeSp.toDouble())
+            put("uiFontScale", settings.uiFontScale.toDouble())
+            put("accentColorHex", settings.accentColorHex)
+            put("subtitleTextColorHex", settings.subtitleTextColorHex)
+            put("tabOrder", settings.tabOrder)
+            put("aiProviderOrder", settings.aiProviderOrder)
+            put("settingsOrder", settings.settingsOrder)
             put("mediaSessionRpcEnabled", settings.mediaSessionRpcEnabled)
             put("videoSoftwareDecode", settings.videoSoftwareDecode)
         }

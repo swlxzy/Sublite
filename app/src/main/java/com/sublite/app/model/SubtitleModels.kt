@@ -211,6 +211,12 @@ data class AppSettings(
     val aiCustomPrompt: String = "",
     val originalTextAbove: Boolean = true,
     val subtitleListFontSizeSp: Float = 14f,
+    val uiFontScale: Float = 1.0f,
+    val accentColorHex: String = "",
+    val subtitleTextColorHex: String = "",
+    val tabOrder: String = "0,1,2,3,4",
+    val aiProviderOrder: String = "gemini,deepseek,zai,openai,openrouter,groq,custom",
+    val settingsOrder: String = "language,export,cps,ai,theme,styles,glossary,custom",
     val mediaSessionRpcEnabled: Boolean = false,
     val videoSoftwareDecode: Boolean = false
 ) {

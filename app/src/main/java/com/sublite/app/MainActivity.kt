@@ -45,6 +45,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import kotlin.math.abs
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -83,7 +85,8 @@ class MainActivity : ComponentActivity() {
             SubLiteTheme(
                 themeDef = themeDef,
                 borderWidthDp = settings.cardBorderWidthDp,
-                borderColorHex = settings.cardBorderColorHex
+                borderColorHex = settings.cardBorderColorHex,
+                accentColorHex = settings.accentColorHex
             ) {
                 SubLiteApp(
                     viewModel = viewModel,
@@ -472,7 +475,22 @@ private fun SubLiteApp(
         }
     }
 
-    CompositionLocalProvider(LocalStrings provides strings) {
+    val baseDensity = LocalDensity.current
+    val scaledDensity = remember(baseDensity.density, baseDensity.fontScale, settings.uiFontScale) {
+        Density(
+            density = baseDensity.density,
+            fontScale = baseDensity.fontScale * settings.uiFontScale.coerceIn(0.85f, 1.25f)
+        )
+    }
+    val orderedTabIds = remember(settings.tabOrder) {
+        val parsed = settings.tabOrder.split(",").mapNotNull { it.trim().toIntOrNull() }.filter { it in 0..4 }.distinct()
+        (parsed + listOf(0, 1, 2, 3, 4)).distinct()
+    }
+
+    CompositionLocalProvider(
+        LocalStrings provides strings,
+        LocalDensity provides scaledDensity
+    ) {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             contentColor = MaterialTheme.colorScheme.onBackground,
@@ -481,36 +499,40 @@ private fun SubLiteApp(
                     containerColor = MaterialTheme.colorScheme.surface,
                     contentColor = MaterialTheme.colorScheme.onSurface
                 ) {
-                    NavigationBarItem(
-                        selected = selectedTab == 0,
-                        onClick = { selectedTab = 0 },
-                        icon = { Icon(Icons.Default.Movie, contentDescription = null) },
-                        label = { Text(strings.tabPreview) }
-                    )
-                    NavigationBarItem(
-                        selected = selectedTab == 1,
-                        onClick = { selectedTab = 1 },
-                        icon = { Icon(Icons.Default.Subtitles, contentDescription = null) },
-                        label = { Text(strings.tabSubtitles) }
-                    )
-                    NavigationBarItem(
-                        selected = selectedTab == 2,
-                        onClick = { selectedTab = 2 },
-                        icon = { Icon(Icons.Default.CompareArrows, contentDescription = null) },
-                        label = { Text(strings.tabCompare) }
-                    )
-                    NavigationBarItem(
-                        selected = selectedTab == 3,
-                        onClick = { selectedTab = 3 },
-                        icon = { Icon(Icons.Default.ImportExport, contentDescription = null) },
-                        label = { Text(strings.tabProjects) }
-                    )
-                    NavigationBarItem(
-                        selected = selectedTab == 4,
-                        onClick = { selectedTab = 4 },
-                        icon = { Icon(Icons.Default.Settings, contentDescription = null) },
-                        label = { Text(strings.tabSettings) }
-                    )
+                    orderedTabIds.forEach { tabId ->
+                        when (tabId) {
+                            0 -> NavigationBarItem(
+                                selected = selectedTab == 0,
+                                onClick = { selectedTab = 0 },
+                                icon = { Icon(Icons.Default.Movie, contentDescription = null) },
+                                label = { Text(strings.tabPreview, maxLines = 1) }
+                            )
+                            1 -> NavigationBarItem(
+                                selected = selectedTab == 1,
+                                onClick = { selectedTab = 1 },
+                                icon = { Icon(Icons.Default.Subtitles, contentDescription = null) },
+                                label = { Text(strings.tabSubtitles, maxLines = 1) }
+                            )
+                            2 -> NavigationBarItem(
+                                selected = selectedTab == 2,
+                                onClick = { selectedTab = 2 },
+                                icon = { Icon(Icons.Default.CompareArrows, contentDescription = null) },
+                                label = { Text(strings.tabCompare, maxLines = 1) }
+                            )
+                            3 -> NavigationBarItem(
+                                selected = selectedTab == 3,
+                                onClick = { selectedTab = 3 },
+                                icon = { Icon(Icons.Default.ImportExport, contentDescription = null) },
+                                label = { Text(strings.tabProjects, maxLines = 1) }
+                            )
+                            4 -> NavigationBarItem(
+                                selected = selectedTab == 4,
+                                onClick = { selectedTab = 4 },
+                                icon = { Icon(Icons.Default.Settings, contentDescription = null) },
+                                label = { Text(strings.tabSettings, maxLines = 1) }
+                            )
+                        }
+                    }
                 }
             }
         ) { innerPadding ->
@@ -680,7 +702,8 @@ private fun SubLiteApp(
                         activeProjectName = currentProject?.name,
                         activeFormat = metadata.format,
                         activeCues = cues,
-                        listFontSizeSp = settings.subtitleListFontSizeSp
+                        listFontSizeSp = settings.subtitleListFontSizeSp,
+                        subtitleTextColorHex = settings.subtitleTextColorHex
                     )
 
                     3 -> ImportExportTab(
