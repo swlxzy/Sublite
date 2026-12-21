@@ -17,3 +17,4 @@
 - Changed default AI Target Language to `English` without overwriting existing user preferences
 - Lowered original text preview truncation threshold in the editor dialog to 80 chars with a prominent "Show all / Tümünü göster" toggle
 - Improved 10-bit software decoding flags (`:no-avcodec-hurry-up`, larger `:file-caching=1200`) to reduce grey/corrupted frames when seeking
+
