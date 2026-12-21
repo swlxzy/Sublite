@@ -479,7 +479,7 @@ private fun SubLiteApp(
     val scaledDensity = remember(baseDensity.density, baseDensity.fontScale, settings.uiFontScale) {
         Density(
             density = baseDensity.density,
-            fontScale = baseDensity.fontScale * settings.uiFontScale.coerceIn(0.85f, 1.25f)
+            fontScale = (baseDensity.fontScale.takeIf { it.isFinite() && it > 0f } ?: 1f) * (settings.uiFontScale.takeIf { it.isFinite() } ?: 1f).coerceIn(0.85f, 1.25f)
         )
     }
     val orderedTabIds = remember(settings.tabOrder) {

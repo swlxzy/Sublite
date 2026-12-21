@@ -338,7 +338,7 @@ class ProjectRepository(context: Context) {
             aiCustomPrompt = obj.optString("aiCustomPrompt", ""),
             originalTextAbove = obj.optBoolean("originalTextAbove", true),
             subtitleListFontSizeSp = obj.optDouble("subtitleListFontSizeSp", 14.0).toFloat().coerceIn(10f, 22f),
-            uiFontScale = obj.optDouble("uiFontScale", 1.0).toFloat().coerceIn(0.85f, 1.25f),
+            uiFontScale = (obj.optDouble("uiFontScale", 1.0).takeIf { it.isFinite() } ?: 1.0).toFloat().coerceIn(0.85f, 1.25f),
             accentColorHex = obj.optString("accentColorHex", ""),
             subtitleTextColorHex = obj.optString("subtitleTextColorHex", ""),
             tabOrder = obj.optString("tabOrder", "0,1,2,3,4").ifBlank { "0,1,2,3,4" },

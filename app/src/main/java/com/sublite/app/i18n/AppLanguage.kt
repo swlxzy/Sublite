@@ -12,7 +12,33 @@ enum class AppLanguage(val code: String, val nativeName: String) {
     }
 }
 
-data class LocalizedStrings(
+data class CustomizationStrings(
+    val customizationSectionTitle: String,
+    val customizationSectionDesc: String,
+    val uiFontScaleLabel: String,
+    val accentColorLabel: String,
+    val subtitleTextColorLabel: String,
+    val colorHexPlaceholder: String,
+    val tabOrderTitle: String,
+    val settingsOrderTitle: String,
+    val aiProviderOrderTitle: String,
+    val moveUp: String,
+    val moveDown: String,
+    val resetOrder: String,
+    val addNewStyle: String,
+    val newStyleNameLabel: String,
+    val newStyleNameExists: String,
+    val settingsCardLanguage: String,
+    val settingsCardExport: String,
+    val settingsCardCps: String,
+    val settingsCardAi: String,
+    val settingsCardTheme: String,
+    val settingsCardStyles: String,
+    val settingsCardGlossary: String,
+    val settingsCardCustom: String
+)
+
+class LocalizedStrings(
     // Navigation tabs
     val tabPreview: String,
     val tabSubtitles: String,
@@ -261,36 +287,38 @@ data class LocalizedStrings(
     val deleteFolderTitle: String,
     val deleteFolderConfirm: (String) -> String,
     val openInPreview: String,
-    val customizationSectionTitle: String,
-    val customizationSectionDesc: String,
-    val uiFontScaleLabel: String,
-    val accentColorLabel: String,
-    val subtitleTextColorLabel: String,
-    val colorHexPlaceholder: String,
-    val tabOrderTitle: String,
-    val settingsOrderTitle: String,
-    val aiProviderOrderTitle: String,
-    val moveUp: String,
-    val moveDown: String,
-    val resetOrder: String,
-    val addNewStyle: String,
-    val newStyleNameLabel: String,
-    val newStyleNameExists: String,
-    val settingsCardLanguage: String,
-    val settingsCardExport: String,
-    val settingsCardCps: String,
-    val settingsCardAi: String,
-    val settingsCardTheme: String,
-    val settingsCardStyles: String,
-    val settingsCardGlossary: String,
-    val settingsCardCustom: String,
+    val customization: CustomizationStrings,
 
     // Exit dialog
     val exitTitle: String,
     val exitMessage: String,
     val exitButton: String,
     val stayButton: String
-)
+) {
+    val customizationSectionTitle: String get() = customization.customizationSectionTitle
+    val customizationSectionDesc: String get() = customization.customizationSectionDesc
+    val uiFontScaleLabel: String get() = customization.uiFontScaleLabel
+    val accentColorLabel: String get() = customization.accentColorLabel
+    val subtitleTextColorLabel: String get() = customization.subtitleTextColorLabel
+    val colorHexPlaceholder: String get() = customization.colorHexPlaceholder
+    val tabOrderTitle: String get() = customization.tabOrderTitle
+    val settingsOrderTitle: String get() = customization.settingsOrderTitle
+    val aiProviderOrderTitle: String get() = customization.aiProviderOrderTitle
+    val moveUp: String get() = customization.moveUp
+    val moveDown: String get() = customization.moveDown
+    val resetOrder: String get() = customization.resetOrder
+    val addNewStyle: String get() = customization.addNewStyle
+    val newStyleNameLabel: String get() = customization.newStyleNameLabel
+    val newStyleNameExists: String get() = customization.newStyleNameExists
+    val settingsCardLanguage: String get() = customization.settingsCardLanguage
+    val settingsCardExport: String get() = customization.settingsCardExport
+    val settingsCardCps: String get() = customization.settingsCardCps
+    val settingsCardAi: String get() = customization.settingsCardAi
+    val settingsCardTheme: String get() = customization.settingsCardTheme
+    val settingsCardStyles: String get() = customization.settingsCardStyles
+    val settingsCardGlossary: String get() = customization.settingsCardGlossary
+    val settingsCardCustom: String get() = customization.settingsCardCustom
+}
 
 private val trStrings = LocalizedStrings(
     tabPreview = "Önizleme",
@@ -534,29 +562,31 @@ private val trStrings = LocalizedStrings(
     deleteFolderTitle = "Klasörü Sil",
     deleteFolderConfirm = { name -> "'$name' klasörü kaldırılsın mı? (İçindeki kayıtlı projeler silinmez.)" },
     openInPreview = "Önizlemede Aç",
-    customizationSectionTitle = "Özelleştirme",
-    customizationSectionDesc = "Genel yazı boyutunu, vurgu/metin renklerini ve sekme, ayar kartı ile AI sağlayıcı sıralamalarını özelleştirin.",
-    uiFontScaleLabel = "Genel arayüz yazı boyutu",
-    accentColorLabel = "Vurgu rengi (Hex)",
-    subtitleTextColorLabel = "Altyazı metin rengi (Hex)",
-    colorHexPlaceholder = "#3B82F6 (boş = tema varsayılanı)",
-    tabOrderTitle = "Alt Sekme Sıralaması",
-    settingsOrderTitle = "Ayarlar Kart Sıralaması",
-    aiProviderOrderTitle = "AI Sağlayıcı Sıralaması",
-    moveUp = "Yukarı taşı",
-    moveDown = "Aşağı taşı",
-    resetOrder = "Sıfırla",
-    addNewStyle = "Yeni Stil Ekle",
-    newStyleNameLabel = "Stil Adı",
-    newStyleNameExists = "Bu isimde bir stil zaten var",
-    settingsCardLanguage = "Uygulama Dili",
-    settingsCardExport = "Dışa Aktarım Klasörü",
-    settingsCardCps = "Okuma Hızı (CPS) & Liste",
-    settingsCardAi = "AI Çeviri",
-    settingsCardTheme = "Tema ve Görünüm",
-    settingsCardStyles = "ASS Stilleri",
-    settingsCardGlossary = "Sözlük & Editör",
-    settingsCardCustom = "Özelleştirme",
+    customization = CustomizationStrings(
+        customizationSectionTitle = "Özelleştirme",
+        customizationSectionDesc = "Genel yazı boyutunu, vurgu/metin renklerini ve sekme, ayar kartı ile AI sağlayıcı sıralamalarını özelleştirin.",
+        uiFontScaleLabel = "Genel arayüz yazı boyutu",
+        accentColorLabel = "Vurgu rengi (Hex)",
+        subtitleTextColorLabel = "Altyazı metin rengi (Hex)",
+        colorHexPlaceholder = "#3B82F6 (boş = tema varsayılanı)",
+        tabOrderTitle = "Alt Sekme Sıralaması",
+        settingsOrderTitle = "Ayarlar Kart Sıralaması",
+        aiProviderOrderTitle = "AI Sağlayıcı Sıralaması",
+        moveUp = "Yukarı taşı",
+        moveDown = "Aşağı taşı",
+        resetOrder = "Sıfırla",
+        addNewStyle = "Yeni Stil Ekle",
+        newStyleNameLabel = "Stil Adı",
+        newStyleNameExists = "Bu isimde bir stil zaten var",
+        settingsCardLanguage = "Uygulama Dili",
+        settingsCardExport = "Dışa Aktarım Klasörü",
+        settingsCardCps = "Okuma Hızı (CPS) & Liste",
+        settingsCardAi = "AI Çeviri",
+        settingsCardTheme = "Tema ve Görünüm",
+        settingsCardStyles = "ASS Stilleri",
+        settingsCardGlossary = "Sözlük & Editör",
+        settingsCardCustom = "Özelleştirme"
+    ),
 
     exitTitle = "Uygulamadan Çık",
     exitMessage = "Çalışmanız yerel depolamaya otomatik kaydedildi, ancak henüz dışa aktarmadınız. Çıkmak istiyor musunuz?",
@@ -806,29 +836,31 @@ private val enStrings = LocalizedStrings(
     deleteFolderTitle = "Delete Folder",
     deleteFolderConfirm = { name -> "Remove folder '$name'? (Saved projects inside will not be deleted.)" },
     openInPreview = "Open in Preview",
-    customizationSectionTitle = "Customization",
-    customizationSectionDesc = "Customize global UI font scale, accent/text colors, and ordering for tabs, settings cards, and AI providers.",
-    uiFontScaleLabel = "Global UI font size",
-    accentColorLabel = "Accent color (Hex)",
-    subtitleTextColorLabel = "Subtitle text color (Hex)",
-    colorHexPlaceholder = "#3B82F6 (empty = theme default)",
-    tabOrderTitle = "Bottom Tab Order",
-    settingsOrderTitle = "Settings Card Order",
-    aiProviderOrderTitle = "AI Provider Order",
-    moveUp = "Move up",
-    moveDown = "Move down",
-    resetOrder = "Reset",
-    addNewStyle = "Add New Style",
-    newStyleNameLabel = "Style Name",
-    newStyleNameExists = "A style with this name already exists",
-    settingsCardLanguage = "App Language",
-    settingsCardExport = "Export Folder",
-    settingsCardCps = "Reading Speed (CPS) & List",
-    settingsCardAi = "AI Translation",
-    settingsCardTheme = "Theme & Appearance",
-    settingsCardStyles = "ASS Styles",
-    settingsCardGlossary = "Glossary & Editor",
-    settingsCardCustom = "Customization",
+    customization = CustomizationStrings(
+        customizationSectionTitle = "Customization",
+        customizationSectionDesc = "Customize global UI font scale, accent/text colors, and ordering for tabs, settings cards, and AI providers.",
+        uiFontScaleLabel = "Global UI font size",
+        accentColorLabel = "Accent color (Hex)",
+        subtitleTextColorLabel = "Subtitle text color (Hex)",
+        colorHexPlaceholder = "#3B82F6 (empty = theme default)",
+        tabOrderTitle = "Bottom Tab Order",
+        settingsOrderTitle = "Settings Card Order",
+        aiProviderOrderTitle = "AI Provider Order",
+        moveUp = "Move up",
+        moveDown = "Move down",
+        resetOrder = "Reset",
+        addNewStyle = "Add New Style",
+        newStyleNameLabel = "Style Name",
+        newStyleNameExists = "A style with this name already exists",
+        settingsCardLanguage = "App Language",
+        settingsCardExport = "Export Folder",
+        settingsCardCps = "Reading Speed (CPS) & List",
+        settingsCardAi = "AI Translation",
+        settingsCardTheme = "Theme & Appearance",
+        settingsCardStyles = "ASS Styles",
+        settingsCardGlossary = "Glossary & Editor",
+        settingsCardCustom = "Customization"
+    ),
 
     exitTitle = "Exit App",
     exitMessage = "Your work is auto-saved locally, but not yet exported. Do you want to exit?",
