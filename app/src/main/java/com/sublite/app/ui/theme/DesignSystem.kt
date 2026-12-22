@@ -132,9 +132,9 @@ fun shapesForCardStyle(style: CardStyleTheme): Shapes = when (style) {
     )
     CardStyleTheme.WAVY -> Shapes(
         extraSmall = RoundedCornerShape(6.dp),
-        small = WavyBoxShape(waveHeightDp = 2.0f, wavesPerWidth = 3.5f, cornerRadiusDp = 6f),
-        medium = WavyBoxShape(waveHeightDp = 2.8f, wavesPerWidth = 4.5f, cornerRadiusDp = 10f),
-        large = WavyBoxShape(waveHeightDp = 3.4f, wavesPerWidth = 5.0f, cornerRadiusDp = 12f),
+        small = RoundedCornerShape(10.dp),
+        medium = RoundedCornerShape(14.dp),
+        large = RoundedCornerShape(16.dp),
         extraLarge = RoundedCornerShape(18.dp)
     )
     CardStyleTheme.LIQUID_GLASS -> Shapes(
