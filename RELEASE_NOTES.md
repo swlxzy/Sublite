@@ -1,4 +1,4 @@
-# 5.1.1 — Liquid Glass Control Fix, 3×3 ASS Alignment & Hybrid Canvas Timeline
+# 5.1.1 — Liquid Glass Control Fix, 3×3 ASS Alignment & Hybrid Canvas Timeline 
 
 ## Bug Fixes
 - **Liquid Glass Bottom Bar Overlap (`VideoPreviewTab` & `MainActivity`):** Fixed a critical layout collision where the video transport controls (seek slider, play/pause, `-5s`/`+5s`, audio/subtitle track & sync button, external player, and video picker) sat directly behind the floating Vitro Liquid Glass navigation bar, blocking taps and preventing users from switching tabs or opening Settings. When Liquid Glass is active, the control panel surface now extends smoothly under the floating capsule while keeping all controls cleanly elevated above it (`navigationBarsPadding() + 86.dp`). Non-Liquid Glass themes remain unchanged.
