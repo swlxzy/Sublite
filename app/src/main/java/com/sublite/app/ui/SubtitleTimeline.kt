@@ -27,6 +27,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material.icons.filled.ZoomOut
 import androidx.compose.material3.Icon
@@ -64,6 +65,8 @@ import com.sublite.app.ui.theme.LocalTabIndicatorColor
 import com.sublite.app.ui.theme.parseHexColorOrNull
 import com.sublite.app.ui.theme.shapeForCardStyle
 import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -147,11 +150,14 @@ fun SubtitleTimeline(
     val onSurface = MaterialTheme.colorScheme.onSurface
     val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
 
-    val minDpPerSec = 18f
+    val minDpPerSec = 0.8f
     val maxDpPerSec = 240f
+    val logMin = remember { ln(minDpPerSec.toDouble()).toFloat() }
+    val logMax = remember { ln(maxDpPerSec.toDouble()).toFloat() }
     var dpPerSecond by remember { mutableFloatStateOf(72f) }
+    val zoomSliderValue = ((ln(dpPerSecond.coerceIn(minDpPerSec, maxDpPerSec).toDouble()).toFloat() - logMin) / (logMax - logMin)).coerceIn(0f, 1f)
     val pxPerSecond = with(density) { dpPerSecond.dp.toPx() }
-    val pxPerMs = (pxPerSecond / 1000f).coerceAtLeast(0.004f)
+    val pxPerMs = (pxPerSecond / 1000f).coerceAtLeast(0.0005f)
 
     val maxCueEndMs = remember(cues) { cues.maxOfOrNull { it.endMs } ?: 0L }
     val totalTimelineMs = remember(durationMs, maxCueEndMs) {
@@ -181,13 +187,18 @@ fun SubtitleTimeline(
     var draggingCueIdx by remember { mutableStateOf<Int?>(null) }
     var dragDeltaMs by remember { mutableStateOf(0L) }
     var isUserScrolling by remember { mutableStateOf(false) }
+    // Once the user manually pans away, stay put instead of snapping back to the playhead!
+    var followPlayhead by remember { mutableStateOf(true) }
     val activeSet = remember(activeCueIndices) { activeCueIndices.toSet() }
 
     val tickStepMs = when {
         dpPerSecond >= 140f -> 1_000L
         dpPerSecond >= 80f -> 2_000L
-        dpPerSecond >= 40f -> 5_000L
-        else -> 10_000L
+        dpPerSecond >= 35f -> 5_000L
+        dpPerSecond >= 16f -> 10_000L
+        dpPerSecond >= 7f -> 30_000L
+        dpPerSecond >= 2.5f -> 60_000L
+        else -> 120_000L
     }
 
     val rulerTextPaint = remember(onSurfaceVariant, density) {
@@ -210,7 +221,7 @@ fun SubtitleTimeline(
         fun applyZoom(newDpPerSec: Float) {
             val clamped = newDpPerSec.coerceIn(minDpPerSec, maxDpPerSec)
             val oldCenterMs = viewStartMs + lastVisibleDurationMs / 2f
-            val newPxPerMs = (with(density) { clamped.dp.toPx() } / 1000f).coerceAtLeast(0.004f)
+            val newPxPerMs = (with(density) { clamped.dp.toPx() } / 1000f).coerceAtLeast(0.0005f)
             val oldPxPerMs = pxPerMs
             val approxViewportPx = lastVisibleDurationMs * oldPxPerMs
             val newVisibleDurationMs = if (approxViewportPx > 1f) approxViewportPx / newPxPerMs else lastVisibleDurationMs
@@ -244,8 +255,8 @@ fun SubtitleTimeline(
                 Text(
                     text = when {
                         cues.isEmpty() -> hintText
-                        totalLaneCount > 1 -> "$zoomLabel ${(dpPerSecond / 72f * 100).roundToInt()}% • ${totalLaneCount}L"
-                        else -> "$zoomLabel ${(dpPerSecond / 72f * 100).roundToInt()}% • $longPressHint"
+                        totalLaneCount > 1 -> "$zoomLabel ${(dpPerSecond / 72f * 100).roundToInt().coerceAtLeast(1)}% • ${totalLaneCount}L"
+                        else -> "$zoomLabel ${(dpPerSecond / 72f * 100).roundToInt().coerceAtLeast(1)}% • $longPressHint"
                     },
                     style = MaterialTheme.typography.labelSmall,
                     color = onSurfaceVariant,
@@ -254,8 +265,26 @@ fun SubtitleTimeline(
                     modifier = Modifier.weight(1f)
                 )
             }
+            if (!followPlayhead) {
+                IconButton(
+                    onClick = {
+                        followPlayhead = true
+                        val target = (currentPositionMs.toFloat() - lastVisibleDurationMs * 0.35f)
+                            .coerceIn(0f, (totalTimelineMs.toFloat() - lastVisibleDurationMs).coerceAtLeast(0f))
+                        viewStartMs = target
+                    },
+                    modifier = Modifier.size(26.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.MyLocation,
+                        contentDescription = "Center on playhead",
+                        tint = playheadColor,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
+            }
             IconButton(
-                onClick = { applyZoom(dpPerSecond * 0.78f) },
+                onClick = { applyZoom(dpPerSecond * 0.68f) },
                 modifier = Modifier.size(26.dp)
             ) {
                 Icon(
@@ -266,15 +295,18 @@ fun SubtitleTimeline(
                 )
             }
             Slider(
-                value = dpPerSecond,
-                onValueChange = { applyZoom(it) },
-                valueRange = minDpPerSec..maxDpPerSec,
+                value = zoomSliderValue,
+                onValueChange = { norm ->
+                    val newDp = exp((logMin + norm.coerceIn(0f, 1f) * (logMax - logMin)).toDouble()).toFloat()
+                    applyZoom(newDp)
+                },
+                valueRange = 0f..1f,
                 modifier = Modifier
-                    .width(92.dp)
+                    .width(114.dp)
                     .height(22.dp)
             )
             IconButton(
-                onClick = { applyZoom(dpPerSecond * 1.28f) },
+                onClick = { applyZoom(dpPerSecond * 1.45f) },
                 modifier = Modifier.size(26.dp)
             ) {
                 Icon(
@@ -328,15 +360,13 @@ fun SubtitleTimeline(
             val safeViewStartMs = viewStartMs.coerceIn(0f, maxViewStartMs)
             val safeViewEndMs = safeViewStartMs + visibleDurationMs
 
-            // Auto-follow playhead while playing (or when playback jumps far off-screen)
-            LaunchedEffect(currentPositionMs, isPlaying, draggingCueIdx, isUserScrolling, visibleDurationMs) {
-                if (!isUserScrolling && draggingCueIdx == null) {
+            // Auto-follow playhead ONLY when followPlayhead is active (manual pan disables it until seek/recenter)
+            LaunchedEffect(currentPositionMs, isPlaying, draggingCueIdx, isUserScrolling, followPlayhead, visibleDurationMs) {
+                if (followPlayhead && !isUserScrolling && draggingCueIdx == null) {
                     val pos = currentPositionMs.toFloat()
                     val outOfView = pos < safeViewStartMs || pos > safeViewEndMs - (visibleDurationMs * 0.15f)
                     if (isPlaying && outOfView) {
                         viewStartMs = (pos - visibleDurationMs * 0.25f).coerceIn(0f, maxViewStartMs)
-                    } else if (!isPlaying && (pos < safeViewStartMs - 100f || pos > safeViewEndMs + 100f)) {
-                        viewStartMs = (pos - visibleDurationMs * 0.35f).coerceIn(0f, maxViewStartMs)
                     }
                 }
             }
@@ -350,7 +380,10 @@ fun SubtitleTimeline(
                     // Horizontal 1-finger pan on background
                     .pointerInput(pxPerMs, maxViewStartMs) {
                         detectDragGestures(
-                            onDragStart = { isUserScrolling = true },
+                            onDragStart = {
+                                isUserScrolling = true
+                                followPlayhead = false
+                            },
                             onDragEnd = { isUserScrolling = false },
                             onDragCancel = { isUserScrolling = false },
                             onDrag = { change, dragAmount ->
@@ -366,6 +399,7 @@ fun SubtitleTimeline(
                             val tappedMs = (safeViewStartMs + offset.x / pxPerMs)
                                 .toLong()
                                 .coerceIn(0L, totalTimelineMs)
+                            followPlayhead = true
                             onSeekTo(tappedMs)
                         }
                     }
@@ -424,7 +458,14 @@ fun SubtitleTimeline(
 
                 // Render ONLY cues intersecting the visible viewport
                 val rulerHeightPx = with(density) { rulerHeightDp.toPx() }
-                val minBlockWidthPx = with(density) { 28.dp.toPx() }
+                val minBlockWidthDp = when {
+                    dpPerSecond < 5f -> 3.dp
+                    dpPerSecond < 14f -> 6.dp
+                    dpPerSecond < 28f -> 12.dp
+                    else -> 24.dp
+                }
+                val minBlockWidthPx = with(density) { minBlockWidthDp.toPx() }
+                val textThresholdPx = with(density) { 26.dp.toPx() }
                 val visibleIndices = remember(cues, safeViewStartMs, safeViewEndMs, pxPerMs) {
                     val out = ArrayList<Int>(16)
                     val marginMs = 600f
@@ -514,18 +555,20 @@ fun SubtitleTimeline(
                                     }
                                 )
                             }
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                            .padding(horizontal = if (blockWidthPx >= textThresholdPx) 6.dp else 0.dp, vertical = 2.dp),
                         contentAlignment = Alignment.CenterStart
                     ) {
-                        Text(
-                            text = "#${idx + 1} ${cue.text.replace("\\N", " ").replace("\\n", " ")}",
-                            color = onSurface,
-                            fontSize = 10.sp,
-                            lineHeight = 12.sp,
-                            fontWeight = if (isActive || isDragging) FontWeight.Bold else FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        if (blockWidthPx >= textThresholdPx) {
+                            Text(
+                                text = "#${idx + 1} ${cue.text.replace("\\N", " ").replace("\\n", " ")}",
+                                color = onSurface,
+                                fontSize = 10.sp,
+                                lineHeight = 12.sp,
+                                fontWeight = if (isActive || isDragging) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
 

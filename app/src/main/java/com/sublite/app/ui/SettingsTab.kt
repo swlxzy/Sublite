@@ -652,11 +652,19 @@ fun SettingsTab(
                         },
                         valueRange = 0f..4f
                     )
+                    val borderPreview = parseHexColorOrNull(borderHexDraft) ?: activeTheme.outline
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .background(borderPreview)
+                                .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                        )
                         OutlinedTextField(
                             value = borderHexDraft,
                             onValueChange = { borderHexDraft = it },
@@ -855,6 +863,95 @@ fun SettingsTab(
                             onClick = { onUpdateSettings { it.copy(timelinePlayheadColorHex = timelinePlayheadHexDraft.trim()) } }
                         ) { Text(strings.apply) }
                     }
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                    // Global UI Font Scale
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "${strings.uiFontScaleLabel}: ${(settings.uiFontScale * 100).toInt()}%",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium
+                        )
+                        if (kotlin.math.abs(settings.uiFontScale - 1.0f) > 0.01f) {
+                            TextButton(
+                                onClick = { onUpdateSettings { it.copy(uiFontScale = 1.0f) } },
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                modifier = Modifier.height(24.dp)
+                            ) { Text(strings.reset, style = MaterialTheme.typography.labelSmall) }
+                        }
+                    }
+                    Slider(
+                        value = settings.uiFontScale.coerceIn(0.85f, 1.25f),
+                        onValueChange = { v ->
+                            val snapped = ((v * 20f).toInt() / 20f).coerceIn(0.85f, 1.25f)
+                            onUpdateSettings { it.copy(uiFontScale = snapped) }
+                        },
+                        valueRange = 0.85f..1.25f
+                    )
+
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
+
+                    // Accent / Primary Color Override
+                    val accentPreview = parseHexColorOrNull(accentHexDraft) ?: activeTheme.primary
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .background(accentPreview)
+                                .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                        )
+                        OutlinedTextField(
+                            value = accentHexDraft,
+                            onValueChange = { accentHexDraft = it },
+                            label = { Text(strings.accentColorLabel) },
+                            placeholder = { Text(strings.colorHexPlaceholder) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            onClick = {
+                                onUpdateSettings { it.copy(accentColorHex = accentHexDraft.trim()) }
+                            }
+                        ) { Text(strings.apply) }
+                    }
+
+                    // Subtitle List Text Color Override
+                    val subPreview = parseHexColorOrNull(subtitleColorHexDraft) ?: MaterialTheme.colorScheme.onSurface
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .background(subPreview)
+                                .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                        )
+                        OutlinedTextField(
+                            value = subtitleColorHexDraft,
+                            onValueChange = { subtitleColorHexDraft = it },
+                            label = { Text(strings.subtitleTextColorLabel) },
+                            placeholder = { Text(strings.colorHexPlaceholder) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            onClick = {
+                                onUpdateSettings { it.copy(subtitleTextColorHex = subtitleColorHexDraft.trim()) }
+                            }
+                        ) { Text(strings.apply) }
+                    }
+
                 }
             }
                     }
@@ -1003,95 +1100,7 @@ fun SettingsTab(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
-                    // Global UI Font Scale
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "${strings.uiFontScaleLabel}: ${(settings.uiFontScale * 100).toInt()}%",
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Medium
-                        )
-                        if (kotlin.math.abs(settings.uiFontScale - 1.0f) > 0.01f) {
-                            TextButton(
-                                onClick = { onUpdateSettings { it.copy(uiFontScale = 1.0f) } },
-                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                                modifier = Modifier.height(24.dp)
-                            ) { Text(strings.reset, style = MaterialTheme.typography.labelSmall) }
-                        }
-                    }
-                    Slider(
-                        value = settings.uiFontScale.coerceIn(0.85f, 1.25f),
-                        onValueChange = { v ->
-                            val snapped = ((v * 20f).toInt() / 20f).coerceIn(0.85f, 1.25f)
-                            onUpdateSettings { it.copy(uiFontScale = snapped) }
-                        },
-                        valueRange = 0.85f..1.25f
-                    )
 
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
-
-                    // Accent / Primary Color Override
-                    val accentPreview = parseHexColorOrNull(accentHexDraft) ?: activeTheme.primary
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(24.dp)
-                                .clip(CircleShape)
-                                .background(accentPreview)
-                                .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
-                        )
-                        OutlinedTextField(
-                            value = accentHexDraft,
-                            onValueChange = { accentHexDraft = it },
-                            label = { Text(strings.accentColorLabel) },
-                            placeholder = { Text(strings.colorHexPlaceholder) },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                        TextButton(
-                            onClick = {
-                                onUpdateSettings { it.copy(accentColorHex = accentHexDraft.trim()) }
-                            }
-                        ) { Text(strings.apply) }
-                    }
-
-                    // Subtitle List Text Color Override
-                    val subPreview = parseHexColorOrNull(subtitleColorHexDraft) ?: MaterialTheme.colorScheme.onSurface
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(24.dp)
-                                .clip(CircleShape)
-                                .background(subPreview)
-                                .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
-                        )
-                        OutlinedTextField(
-                            value = subtitleColorHexDraft,
-                            onValueChange = { subtitleColorHexDraft = it },
-                            label = { Text(strings.subtitleTextColorLabel) },
-                            placeholder = { Text(strings.colorHexPlaceholder) },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                        TextButton(
-                            onClick = {
-                                onUpdateSettings { it.copy(subtitleTextColorHex = subtitleColorHexDraft.trim()) }
-                            }
-                        ) { Text(strings.apply) }
-                    }
-
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
 
                     // Bottom Tab Order
                     OrderEditorSection(

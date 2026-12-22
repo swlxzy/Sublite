@@ -67,6 +67,9 @@ import com.sublite.app.i18n.LocalStrings
 import com.sublite.app.i18n.resolveStrings
 import com.sublite.app.model.SaveState
 import com.sublite.app.model.TrackOption
+import com.skydoves.cloudy.rememberSky
+import com.skydoves.cloudy.sky
+import com.sublite.app.model.CardStyleTheme
 import com.sublite.app.ui.AnimatedSubLiteBottomBar
 import com.sublite.app.ui.BottomTabItem
 import com.sublite.app.ui.EditCueDialog
@@ -513,36 +516,52 @@ private fun SubLiteApp(
         (parsed + listOf(0, 1, 2, 3, 4)).distinct()
     }
 
+    val skyState = rememberSky()
+    val useLiquidGlassBlur = settings.activeCardStyle() == CardStyleTheme.LIQUID_GLASS
+
+    LaunchedEffect(selectedTab, useLiquidGlassBlur) {
+        if (useLiquidGlassBlur) {
+            skyState.invalidate(durationMillis = if (settings.reducedMotion) 16 else 260)
+        }
+    }
+
     CompositionLocalProvider(
         LocalStrings provides strings,
         LocalDensity provides scaledDensity
     ) {
+        val navItems = remember(orderedTabIds, strings) {
+            orderedTabIds.map { tabId ->
+                when (tabId) {
+                    0 -> BottomTabItem(0, strings.tabPreview, Icons.Default.Movie)
+                    1 -> BottomTabItem(1, strings.tabSubtitles, Icons.Default.Subtitles)
+                    2 -> BottomTabItem(2, strings.tabCompare, Icons.Default.CompareArrows)
+                    3 -> BottomTabItem(3, strings.tabProjects, Icons.Default.ImportExport)
+                    else -> BottomTabItem(4, strings.tabSettings, Icons.Default.Settings)
+                }
+            }
+        }
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             contentColor = MaterialTheme.colorScheme.onBackground,
             bottomBar = {
-                val navItems = remember(orderedTabIds, strings) {
-                    orderedTabIds.map { tabId ->
-                        when (tabId) {
-                            0 -> BottomTabItem(0, strings.tabPreview, Icons.Default.Movie)
-                            1 -> BottomTabItem(1, strings.tabSubtitles, Icons.Default.Subtitles)
-                            2 -> BottomTabItem(2, strings.tabCompare, Icons.Default.CompareArrows)
-                            3 -> BottomTabItem(3, strings.tabProjects, Icons.Default.ImportExport)
-                            else -> BottomTabItem(4, strings.tabSettings, Icons.Default.Settings)
-                        }
-                    }
+                if (!useLiquidGlassBlur) {
+                    AnimatedSubLiteBottomBar(
+                        tabs = navItems,
+                        selectedTabId = selectedTab,
+                        onSelectTab = { selectedTab = it }
+                    )
                 }
-                AnimatedSubLiteBottomBar(
-                    tabs = navItems,
-                    selectedTabId = selectedTab,
-                    onSelectTab = { selectedTab = it }
-                )
             }
         ) { innerPadding ->
+            Box(modifier = Modifier.fillMaxSize()) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(innerPadding)
+                    .padding(
+                        top = innerPadding.calculateTopPadding(),
+                        bottom = if (useLiquidGlassBlur) 0.dp else innerPadding.calculateBottomPadding()
+                    )
+                    .then(if (useLiquidGlassBlur) Modifier.sky(skyState) else Modifier)
             ) {
                 // Keep VideoPreviewTab permanently mounted so VLCVideoLayout/TextureView
                 // is never detached or recreated when switching between Subtitle and Video tabs.
@@ -815,6 +834,16 @@ private fun SubLiteApp(
                     }
                 }
                 }
+            }
+            if (useLiquidGlassBlur) {
+                AnimatedSubLiteBottomBar(
+                    tabs = navItems,
+                    selectedTabId = selectedTab,
+                    onSelectTab = { selectedTab = it },
+                    sky = skyState,
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                )
+            }
             }
         }
 

@@ -22,8 +22,8 @@ android {
         applicationId = "com.sublite.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 26
-        versionName = "5.0.2"
+        versionCode = 27
+        versionName = "5.0.3"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
@@ -86,6 +86,9 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
+
+    // Real-time backdrop blur & Liquid Glass effect (GPU RenderEffect on API 31+, safe fallback below)
+    implementation("com.github.skydoves:cloudy:0.6.1")
 
     // LibVLC: Hardware acceleration + automatic FFmpeg software fallback for 10-bit x265
     implementation("org.videolan.android:libvlc-all:3.6.0")

@@ -43,6 +43,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.skydoves.cloudy.Sky
+import com.skydoves.cloudy.cloudy
 import com.sublite.app.model.CardStyleTheme
 import com.sublite.app.ui.theme.LocalCardStyle
 import com.sublite.app.ui.theme.LocalReducedMotion
@@ -71,7 +73,8 @@ fun AnimatedSubLiteBottomBar(
     tabs: List<BottomTabItem>,
     selectedTabId: Int,
     onSelectTab: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    sky: Sky? = null
 ) {
     if (tabs.isEmpty()) return
 
@@ -111,11 +114,27 @@ fun AnimatedSubLiteBottomBar(
     val barBackgroundModifier = when (cardStyle) {
         CardStyleTheme.LIQUID_GLASS -> Modifier
             .clip(barShape)
+            .then(
+                if (sky != null) {
+                    Modifier.cloudy(
+                        sky = sky,
+                        radius = 24,
+                        shape = barShape,
+                        tint = MaterialTheme.colorScheme.surface.copy(
+                            alpha = if (themeDef.isDark) 0.34f else 0.45f
+                        )
+                    )
+                } else {
+                    Modifier
+                }
+            )
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        if (themeDef.isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.78f),
-                        MaterialTheme.colorScheme.surface.copy(alpha = 0.82f)
+                        if (themeDef.isDark) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.55f),
+                        MaterialTheme.colorScheme.surface.copy(
+                            alpha = if (sky != null) 0.28f else 0.82f
+                        )
                     )
                 )
             )
@@ -123,8 +142,8 @@ fun AnimatedSubLiteBottomBar(
                 width = 1.dp,
                 brush = Brush.verticalGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = if (themeDef.isDark) 0.42f else 0.9f),
-                        Color.Transparent
+                        Color.White.copy(alpha = if (themeDef.isDark) 0.52f else 0.92f),
+                        Color.White.copy(alpha = if (themeDef.isDark) 0.08f else 0.20f)
                     )
                 ),
                 shape = barShape

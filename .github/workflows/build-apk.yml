@@ -194,7 +194,7 @@ jobs:
           else
             echo "Creating new release $TAG..."
 
-            gh release create "$TAG" "$APK" --target "$GITHUB_REF_NAME" \
+            gh release create "$TAG" "$APK" \
               --title "SubLite ${TAG}" \
               --notes-file RELEASE_NOTES.md
           fi
