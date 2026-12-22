@@ -53,7 +53,8 @@ data class CustomizationStrings(
     val timelinePlayheadColorLabel: String = "Timeline Playhead Color (Hex)",
     val themeCopiedToast: String = "Theme JSON copied",
     val editThemeTitle: String = "Edit Custom Theme",
-    val timelineLongPressHint: String = "Hold & drag to move • Tap to seek"
+    val timelineLongPressHint: String = "Hold & drag to move • Tap to seek",
+    val subtitleTextContrastLabel: String = "Subtitle text contrast"
 )
 
 class LocalizedStrings(
@@ -354,6 +355,7 @@ class LocalizedStrings(
     val themeCopiedToast: String get() = customization.themeCopiedToast
     val editThemeTitle: String get() = customization.editThemeTitle
     val timelineLongPressHint: String get() = customization.timelineLongPressHint
+    val subtitleTextContrastLabel: String get() = customization.subtitleTextContrastLabel
 }
 
 private val trStrings = LocalizedStrings(
@@ -639,7 +641,8 @@ private val trStrings = LocalizedStrings(
         timelinePlayheadColorLabel = "Timeline imleç rengi (Hex)",
         themeCopiedToast = "Tema JSON kopyalandı",
         editThemeTitle = "Özel Temayı Düzenle",
-        timelineLongPressHint = "Basılı tutup sürükle • Dokun: sar"
+        timelineLongPressHint = "Basılı tutup sürükle • Dokun: sar",
+        subtitleTextContrastLabel = "Altyazı metin kontrastı"
     ),
 
     exitTitle = "Uygulamadan Çık",
@@ -931,7 +934,8 @@ private val enStrings = LocalizedStrings(
         timelinePlayheadColorLabel = "Timeline playhead color (Hex)",
         themeCopiedToast = "Theme JSON copied",
         editThemeTitle = "Edit Custom Theme",
-        timelineLongPressHint = "Hold & drag to move • Tap to seek"
+        timelineLongPressHint = "Hold & drag to move • Tap to seek",
+        subtitleTextContrastLabel = "Subtitle text contrast"
     ),
 
     exitTitle = "Exit App",

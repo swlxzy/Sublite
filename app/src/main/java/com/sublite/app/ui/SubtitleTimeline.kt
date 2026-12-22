@@ -7,14 +7,16 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -34,7 +36,6 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -44,7 +45,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -68,9 +68,8 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * Computes non-overlapping horizontal lanes for cues so simultaneous/overlapping
- * subtitles stack cleanly vertically instead of covering each other.
- * Returns Pair(laneByIndex, totalLaneCount).
+ * Computes non-overlapping horizontal lanes so simultaneous/overlapping subtitles
+ * stack cleanly vertically instead of covering each other.
  */
 private fun packCueLanes(cues: List<SubtitleCue>): Pair<IntArray, Int> {
     val n = cues.size
@@ -78,7 +77,6 @@ private fun packCueLanes(cues: List<SubtitleCue>): Pair<IntArray, Int> {
     val lanes = IntArray(n)
     val order = cues.indices.sortedWith(compareBy<Int>({ cues[it].startMs }, { cues[it].endMs }))
     val laneEnds = ArrayList<Long>()
-    // Add a tiny gap so touching blocks are clearly separated into readable rows
     val gapMs = 40L
     for (idx in order) {
         val c = cues[idx]
@@ -102,13 +100,21 @@ private fun packCueLanes(cues: List<SubtitleCue>): Pair<IntArray, Int> {
 }
 
 /**
- * Interactive, crash-safe, multi-lane horizontal subtitle timeline placed below the video preview.
- * - Simultaneous subtitles automatically stack into separate non-overlapping vertical lanes.
- * - Vertical scrolling allows unlimited lanes below without crowding the video stage.
- * - Short tap on a block seeks to that cue's start; long-press + drag shifts its timing safely.
- * - Ruler labels are drawn directly on Canvas for smooth 60fps performance even on long 30m+ videos.
- * - Safe two-finger pinch-to-zoom and zoom slider adjust time scale without modifying subtitle data.
- * - Fully customizable block and playhead colors via hex overrides.
+ * Virtual-viewport, crash-proof, multi-lane horizontal subtitle timeline.
+ *
+ * Why virtual viewport?
+ * Compose layout Constraints cap a single child's width at 262,143 px. On a 28-minute
+ * video, high zoom with `Modifier.width(totalWidthDp)` crashes immediately with
+ * IllegalArgumentException when tapping `+`. Keeping the viewport fixed to screen width
+ * and mapping timestamps through `viewStartMs` eliminates that crash completely at any
+ * video length or zoom level.
+ *
+ * Interaction model:
+ * - 1-finger drag on empty area scrolls horizontally through time.
+ * - Vertical scroll handles unlimited overlapping subtitle lanes below.
+ * - Short tap on a subtitle block jumps video playback to that cue's start.
+ * - Long-press (with haptic buzz) + drag on a subtitle block shifts its timing safely.
+ * - 2-finger pinch or `-` / slider / `+` zooms around the current center timestamp.
  */
 @Composable
 fun SubtitleTimeline(
@@ -141,22 +147,19 @@ fun SubtitleTimeline(
     val onSurface = MaterialTheme.colorScheme.onSurface
     val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
 
-    val minDpPerSec = 24f
-    val maxDpPerSec = 220f
+    val minDpPerSec = 18f
+    val maxDpPerSec = 240f
     var dpPerSecond by remember { mutableFloatStateOf(72f) }
     val pxPerSecond = with(density) { dpPerSecond.dp.toPx() }
-    val pxPerMs = (pxPerSecond / 1000f).coerceAtLeast(0.005f)
+    val pxPerMs = (pxPerSecond / 1000f).coerceAtLeast(0.004f)
 
     val maxCueEndMs = remember(cues) { cues.maxOfOrNull { it.endMs } ?: 0L }
     val totalTimelineMs = remember(durationMs, maxCueEndMs) {
         max(max(durationMs, maxCueEndMs + 5_000L), 30_000L)
     }
-    // Cap raw pixel width defensively to prevent Compose layout overflow on very long videos + max zoom
-    val totalWidthPx = (totalTimelineMs.toDouble() * pxPerMs.toDouble())
-        .coerceIn(360.0, 260_000.0)
-        .toFloat()
-    val effectivePxPerMs = (totalWidthPx / totalTimelineMs.toFloat()).coerceAtLeast(0.001f)
-    val totalWidthDp = with(density) { totalWidthPx.toDp() }
+
+    // Virtual horizontal scroll offset in milliseconds (never creates huge Compose widths!)
+    var viewStartMs by remember { mutableFloatStateOf(0f) }
 
     val (cueLanes, totalLaneCount) = remember(cues) { packCueLanes(cues) }
     val laneHeightDp = 32.dp
@@ -166,64 +169,30 @@ fun SubtitleTimeline(
     val laneSpacingPx = with(density) { laneSpacingDp.toPx() }
     val laneStepPx = laneHeightPx + laneSpacingPx
 
-    // Viewport shows ~2 lanes cleanly and scrolls vertically when 3+ cues overlap
     val contentLanesHeightDp = (laneHeightDp + laneSpacingDp) * totalLaneCount.coerceAtLeast(1) + 8.dp
     val totalCanvasHeightDp = rulerHeightDp + contentLanesHeightDp
     val viewportHeightDp = when {
         totalLaneCount <= 1 -> 66.dp
         totalLaneCount == 2 -> 94.dp
-        else -> 112.dp
+        else -> 114.dp
     }
 
-    val hScrollState = rememberScrollState()
     val vScrollState = rememberScrollState()
     var draggingCueIdx by remember { mutableStateOf<Int?>(null) }
     var dragDeltaMs by remember { mutableStateOf(0L) }
+    var isUserScrolling by remember { mutableStateOf(false) }
     val activeSet = remember(activeCueIndices) { activeCueIndices.toSet() }
 
-    // Auto-follow playhead horizontally while playing (never interrupts dragging or manual scroll)
-    LaunchedEffect(currentPositionMs, isPlaying, draggingCueIdx, effectivePxPerMs) {
-        if (isPlaying && draggingCueIdx == null && !hScrollState.isScrollInProgress) {
-            val headPx = (currentPositionMs * effectivePxPerMs).roundToInt()
-            val viewMax = hScrollState.maxValue
-            if (viewMax > 0) {
-                val targetScroll = (headPx - 200).coerceIn(0, viewMax)
-                if (abs(hScrollState.value - targetScroll) > 130) {
-                    hScrollState.scrollTo(targetScroll)
-                }
-            }
-        }
-    }
-
-    // Dynamic tick interval based on current zoom scale
     val tickStepMs = when {
         dpPerSecond >= 140f -> 1_000L
         dpPerSecond >= 80f -> 2_000L
-        dpPerSecond >= 44f -> 5_000L
+        dpPerSecond >= 40f -> 5_000L
         else -> 10_000L
-    }
-
-    // Compute visible cue indices via derivedStateOf so horizontal scroll stays ultra-light
-    val visibleCueIndices by remember(cues, effectivePxPerMs, totalTimelineMs) {
-        derivedStateOf {
-            val startPx = (hScrollState.value - 260).coerceAtLeast(0).toFloat()
-            val endPx = (hScrollState.value + 1650).toFloat()
-            val out = ArrayList<Int>(24)
-            for (i in cues.indices) {
-                val c = cues[i]
-                val s = c.startMs * effectivePxPerMs
-                val e = max(c.endMs * effectivePxPerMs, s + 28f)
-                if (e >= startPx && s <= endPx) {
-                    out.add(i)
-                }
-            }
-            out
-        }
     }
 
     val rulerTextPaint = remember(onSurfaceVariant, density) {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = onSurfaceVariant.copy(alpha = 0.8f).toArgb()
+            color = onSurfaceVariant.copy(alpha = 0.85f).toArgb()
             textSize = with(density) { 9.5.sp.toPx() }
         }
     }
@@ -235,7 +204,22 @@ fun SubtitleTimeline(
             .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        // Compact header with zoom controls and live drag status
+        // Track current viewport width in ms for anchored zoom buttons
+        var lastVisibleDurationMs by remember { mutableFloatStateOf(5_000f) }
+
+        fun applyZoom(newDpPerSec: Float) {
+            val clamped = newDpPerSec.coerceIn(minDpPerSec, maxDpPerSec)
+            val oldCenterMs = viewStartMs + lastVisibleDurationMs / 2f
+            val newPxPerMs = (with(density) { clamped.dp.toPx() } / 1000f).coerceAtLeast(0.004f)
+            val oldPxPerMs = pxPerMs
+            val approxViewportPx = lastVisibleDurationMs * oldPxPerMs
+            val newVisibleDurationMs = if (approxViewportPx > 1f) approxViewportPx / newPxPerMs else lastVisibleDurationMs
+            val maxStart = (totalTimelineMs.toFloat() - newVisibleDurationMs).coerceAtLeast(0f)
+            dpPerSecond = clamped
+            viewStartMs = (oldCenterMs - newVisibleDurationMs / 2f).coerceIn(0f, maxStart)
+        }
+
+        // Compact header with zoom controls and live drag feedback
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -271,7 +255,7 @@ fun SubtitleTimeline(
                 )
             }
             IconButton(
-                onClick = { dpPerSecond = (dpPerSecond * 0.8f).coerceIn(minDpPerSec, maxDpPerSec) },
+                onClick = { applyZoom(dpPerSecond * 0.78f) },
                 modifier = Modifier.size(26.dp)
             ) {
                 Icon(
@@ -283,14 +267,14 @@ fun SubtitleTimeline(
             }
             Slider(
                 value = dpPerSecond,
-                onValueChange = { dpPerSecond = it.coerceIn(minDpPerSec, maxDpPerSec) },
+                onValueChange = { applyZoom(it) },
                 valueRange = minDpPerSec..maxDpPerSec,
                 modifier = Modifier
                     .width(92.dp)
                     .height(22.dp)
             )
             IconButton(
-                onClick = { dpPerSecond = (dpPerSecond * 1.25f).coerceIn(minDpPerSec, maxDpPerSec) },
+                onClick = { applyZoom(dpPerSecond * 1.28f) },
                 modifier = Modifier.size(26.dp)
             ) {
                 Icon(
@@ -308,9 +292,7 @@ fun SubtitleTimeline(
             else -> RoundedCornerShape(10.dp)
         }
 
-        // Scrollable viewport: horizontal scroll for time, vertical scroll for unlimited overlapping lanes,
-        // and safe 2-finger-only pinch-to-zoom that never fights 1-finger scrolling.
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(viewportHeightDp)
@@ -321,39 +303,74 @@ fun SubtitleTimeline(
                     color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
                     shape = trackShape
                 )
-                .pointerInput(Unit) {
+                // Safe 2-finger pinch-to-zoom around viewport center
+                .pointerInput(totalTimelineMs, pxPerMs) {
                     awaitEachGesture {
                         awaitFirstDown(requireUnconsumed = false)
                         do {
                             val event = awaitPointerEvent()
-                            val pressedCount = event.changes.count { it.pressed }
-                            if (pressedCount >= 2) {
+                            if (event.changes.count { it.pressed } >= 2) {
                                 val zoom = event.calculateZoom()
                                 if (zoom.isFinite() && abs(zoom - 1f) > 0.01f) {
-                                    dpPerSecond = (dpPerSecond * zoom).coerceIn(minDpPerSec, maxDpPerSec)
+                                    applyZoom(dpPerSecond * zoom)
                                     event.changes.forEach { it.consume() }
                                 }
                             }
                         } while (event.changes.any { it.pressed })
                     }
                 }
-                .horizontalScroll(hScrollState, enabled = draggingCueIdx == null)
                 .verticalScroll(vScrollState)
         ) {
+            val viewportWidthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
+            val visibleDurationMs = viewportWidthPx / pxPerMs
+            lastVisibleDurationMs = visibleDurationMs
+            val maxViewStartMs = (totalTimelineMs.toFloat() - visibleDurationMs).coerceAtLeast(0f)
+            val safeViewStartMs = viewStartMs.coerceIn(0f, maxViewStartMs)
+            val safeViewEndMs = safeViewStartMs + visibleDurationMs
+
+            // Auto-follow playhead while playing (or when playback jumps far off-screen)
+            LaunchedEffect(currentPositionMs, isPlaying, draggingCueIdx, isUserScrolling, visibleDurationMs) {
+                if (!isUserScrolling && draggingCueIdx == null) {
+                    val pos = currentPositionMs.toFloat()
+                    val outOfView = pos < safeViewStartMs || pos > safeViewEndMs - (visibleDurationMs * 0.15f)
+                    if (isPlaying && outOfView) {
+                        viewStartMs = (pos - visibleDurationMs * 0.25f).coerceIn(0f, maxViewStartMs)
+                    } else if (!isPlaying && (pos < safeViewStartMs - 100f || pos > safeViewEndMs + 100f)) {
+                        viewStartMs = (pos - visibleDurationMs * 0.35f).coerceIn(0f, maxViewStartMs)
+                    }
+                }
+            }
+
             val blockShape = shapeForCardStyle(cardStyle, compact = true)
 
             Box(
                 modifier = Modifier
-                    .width(totalWidthDp)
+                    .fillMaxWidth()
                     .height(totalCanvasHeightDp)
-                    .pointerInput(effectivePxPerMs, totalTimelineMs) {
+                    // Horizontal 1-finger pan on background
+                    .pointerInput(pxPerMs, maxViewStartMs) {
+                        detectDragGestures(
+                            onDragStart = { isUserScrolling = true },
+                            onDragEnd = { isUserScrolling = false },
+                            onDragCancel = { isUserScrolling = false },
+                            onDrag = { change, dragAmount ->
+                                change.consume()
+                                val deltaMs = dragAmount.x / pxPerMs
+                                viewStartMs = (viewStartMs - deltaMs).coerceIn(0f, maxViewStartMs)
+                            }
+                        )
+                    }
+                    // Tap empty area to seek
+                    .pointerInput(safeViewStartMs, pxPerMs, totalTimelineMs) {
                         detectTapGestures { offset ->
-                            val tappedMs = (offset.x / effectivePxPerMs).toLong().coerceIn(0L, totalTimelineMs)
+                            val tappedMs = (safeViewStartMs + offset.x / pxPerMs)
+                                .toLong()
+                                .coerceIn(0L, totalTimelineMs)
                             onSeekTo(tappedMs)
                         }
                     }
             ) {
-                // Single lightweight Canvas for ruler ticks & timestamps (zero Text-node bloat, crash-free)
+                // Lightweight Canvas ruler rendered strictly inside the screen viewport
                 Canvas(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -362,22 +379,20 @@ fun SubtitleTimeline(
                 ) {
                     val lineColor = onSurfaceVariant.copy(alpha = 0.48f)
                     val minorColor = onSurfaceVariant.copy(alpha = 0.22f)
-                    val visStartMs = ((hScrollState.value - 200).coerceAtLeast(0) / effectivePxPerMs).toLong()
-                    val visEndMs = ((hScrollState.value + 1650) / effectivePxPerMs).toLong().coerceAtMost(totalTimelineMs)
-                    val firstTick = (visStartMs / tickStepMs) * tickStepMs
+                    val firstTick = ((safeViewStartMs.toLong().coerceAtLeast(0L)) / tickStepMs) * tickStepMs
                     val labelBaselineY = size.height * 0.56f
 
                     var t = firstTick
-                    while (t <= visEndMs) {
-                        val x = t * effectivePxPerMs
-                        if (x in 0f..size.width) {
+                    while (t <= safeViewEndMs.toLong() + tickStepMs) {
+                        val x = (t - safeViewStartMs) * pxPerMs
+                        if (x in -20f..(size.width + 20f)) {
                             drawLine(
                                 color = lineColor,
                                 start = Offset(x, size.height - 8f),
                                 end = Offset(x, size.height),
                                 strokeWidth = 1.5f
                             )
-                            val totalSec = (t / 1000L).toInt()
+                            val totalSec = (t / 1000L).toInt().coerceAtLeast(0)
                             val mins = totalSec / 60
                             val secs = totalSec % 60
                             val label = if (mins > 0) "%d:%02d".format(mins, secs) else "${secs}s"
@@ -388,7 +403,7 @@ fun SubtitleTimeline(
                                 rulerTextPaint
                             )
                         }
-                        val halfX = (t + tickStepMs / 2L) * effectivePxPerMs
+                        val halfX = (t + tickStepMs / 2L - safeViewStartMs) * pxPerMs
                         if (halfX in 0f..size.width) {
                             drawLine(
                                 color = minorColor,
@@ -399,18 +414,30 @@ fun SubtitleTimeline(
                         }
                         t += tickStepMs
                     }
-                    // Subtle divider line separating ruler from cue lanes
                     drawLine(
-                        color = onSurfaceVariant.copy(alpha = 0.22f),
+                        color = onSurfaceVariant.copy(alpha = 0.24f),
                         start = Offset(0f, size.height),
                         end = Offset(size.width, size.height),
                         strokeWidth = 1f
                     )
                 }
 
-                // Non-overlapping subtitle cue blocks arranged by lane
+                // Render ONLY cues intersecting the visible viewport
                 val rulerHeightPx = with(density) { rulerHeightDp.toPx() }
-                visibleCueIndices.forEach { idx ->
+                val minBlockWidthPx = with(density) { 28.dp.toPx() }
+                val visibleIndices = remember(cues, safeViewStartMs, safeViewEndMs, pxPerMs) {
+                    val out = ArrayList<Int>(16)
+                    val marginMs = 600f
+                    for (i in cues.indices) {
+                        val c = cues[i]
+                        if (c.endMs >= safeViewStartMs - marginMs && c.startMs <= safeViewEndMs + marginMs) {
+                            out.add(i)
+                        }
+                    }
+                    out
+                }
+
+                visibleIndices.forEach { idx ->
                     val cue = cues.getOrNull(idx) ?: return@forEach
                     val lane = cueLanes.getOrElse(idx) { 0 }
                     val isDragging = draggingCueIdx == idx
@@ -418,21 +445,26 @@ fun SubtitleTimeline(
                     val cueDurationMs = (cue.endMs - cue.startMs).coerceAtLeast(100L)
                     val offsetMs = if (isDragging) dragDeltaMs else 0L
                     val effectiveStartMs = (cue.startMs + offsetMs).coerceAtLeast(0L)
-                    val blockXPx = effectiveStartMs * effectivePxPerMs
+
+                    val rawX = (effectiveStartMs - safeViewStartMs) * pxPerMs
+                    val rawW = (cueDurationMs * pxPerMs).coerceAtLeast(minBlockWidthPx)
+                    // Clamp rendered width to keep Compose layout safely within viewport bounds
+                    val blockXPx = rawX.coerceIn(-viewportWidthPx, viewportWidthPx * 2f)
+                    val visibleRightPx = (rawX + rawW).coerceIn(-viewportWidthPx, viewportWidthPx * 2f)
+                    val blockWidthPx = (visibleRightPx - blockXPx).coerceAtLeast(minBlockWidthPx)
                     val blockYPx = rulerHeightPx + 4f + (lane * laneStepPx)
-                    val blockWidthPx = (cueDurationMs * effectivePxPerMs).coerceAtLeast(with(density) { 30.dp.toPx() })
                     val blockWidthDp = with(density) { blockWidthPx.toDp() }
 
                     val bgColor = when {
-                        isDragging -> playheadColor.copy(alpha = 0.55f)
-                        isActive -> blockBaseColor.copy(alpha = 0.48f)
+                        isDragging -> playheadColor.copy(alpha = 0.58f)
+                        isActive -> blockBaseColor.copy(alpha = 0.50f)
                         cue.isModified -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.30f)
                         else -> blockBaseColor.copy(alpha = 0.24f)
                     }
                     val borderColor = when {
                         isDragging -> playheadColor
                         isActive -> blockBaseColor
-                        else -> blockBaseColor.copy(alpha = 0.62f)
+                        else -> blockBaseColor.copy(alpha = 0.65f)
                     }
 
                     Box(
@@ -447,14 +479,14 @@ fun SubtitleTimeline(
                                 color = borderColor,
                                 shape = blockShape
                             )
-                            // Short tap seeks to cue start
+                            // Short tap seeks directly to cue start
                             .pointerInput(cue.id, idx) {
                                 detectTapGestures {
                                     onSeekTo(cue.startMs)
                                 }
                             }
-                            // Long-press + drag shifts timing cleanly without interfering with normal scroll
-                            .pointerInput(cue.id, idx, effectivePxPerMs) {
+                            // Long-press ONLY activates dragging; normal swipes never shift timings
+                            .pointerInput(cue.id, idx, pxPerMs) {
                                 detectDragGesturesAfterLongPress(
                                     onDragStart = {
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -477,9 +509,8 @@ fun SubtitleTimeline(
                                     },
                                     onDrag = { change, dragAmount ->
                                         change.consume()
-                                        val deltaMs = (dragAmount.x / effectivePxPerMs).toLong()
-                                        val clamped = (dragDeltaMs + deltaMs).coerceAtLeast(-cue.startMs)
-                                        dragDeltaMs = clamped
+                                        val deltaMs = (dragAmount.x / pxPerMs).toLong()
+                                        dragDeltaMs = (dragDeltaMs + deltaMs).coerceAtLeast(-cue.startMs)
                                     }
                                 )
                             }
@@ -498,22 +529,24 @@ fun SubtitleTimeline(
                     }
                 }
 
-                // Live Playhead line spanning across all lanes
-                val headXPx = (currentPositionMs.coerceIn(0L, totalTimelineMs) * effectivePxPerMs)
-                Box(
-                    modifier = Modifier
-                        .offset { IntOffset(headXPx.roundToInt() - 1, 0) }
-                        .width(2.5.dp)
-                        .fillMaxHeight()
-                        .background(playheadColor)
-                )
-                Box(
-                    modifier = Modifier
-                        .offset { IntOffset(headXPx.roundToInt() - 5, 0) }
-                        .size(10.dp)
-                        .clip(RoundedCornerShape(bottomStart = 5.dp, bottomEnd = 5.dp))
-                        .background(playheadColor)
-                )
+                // Live Playhead line drawn only when inside the visible window
+                val headXPx = (currentPositionMs.coerceIn(0L, totalTimelineMs) - safeViewStartMs) * pxPerMs
+                if (headXPx in -6f..(viewportWidthPx + 6f)) {
+                    Box(
+                        modifier = Modifier
+                            .offset { IntOffset(headXPx.roundToInt() - 1, 0) }
+                            .width(2.5.dp)
+                            .fillMaxHeight()
+                            .background(playheadColor)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .offset { IntOffset(headXPx.roundToInt() - 5, 0) }
+                            .size(10.dp)
+                            .clip(RoundedCornerShape(bottomStart = 5.dp, bottomEnd = 5.dp))
+                            .background(playheadColor)
+                    )
+                }
             }
         }
     }

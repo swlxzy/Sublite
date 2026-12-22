@@ -347,6 +347,17 @@ fun SettingsTab(
                         valueRange = 10f..22f
                     )
                     Text(
+                        text = "${strings.subtitleTextContrastLabel}: ${(settings.subtitleTextContrast * 100).toInt()}%",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Slider(
+                        value = settings.subtitleTextContrast.coerceIn(0.45f, 1.4f),
+                        onValueChange = { v ->
+                            onUpdateSettings { it.copy(subtitleTextContrast = v.coerceIn(0.45f, 1.4f)) }
+                        },
+                        valueRange = 0.45f..1.4f
+                    )
+                    Text(
                         text = "${strings.drawerHandleOpacityLabel}: ${(settings.drawerHandleOpacity * 100).toInt()}%",
                         style = MaterialTheme.typography.bodySmall
                     )

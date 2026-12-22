@@ -351,7 +351,8 @@ class ProjectRepository(context: Context) {
             showTimelineInPreview = obj.optBoolean("showTimelineInPreview", true),
             tabIndicatorColorHex = obj.optString("tabIndicatorColorHex", ""),
             timelineBlockColorHex = obj.optString("timelineBlockColorHex", ""),
-            timelinePlayheadColorHex = obj.optString("timelinePlayheadColorHex", "")
+            timelinePlayheadColorHex = obj.optString("timelinePlayheadColorHex", ""),
+            subtitleTextContrast = (obj.optDouble("subtitleTextContrast", 1.0).takeIf { it.isFinite() } ?: 1.0).toFloat().coerceIn(0.45f, 1.4f)
         )
     }
 
@@ -399,6 +400,7 @@ class ProjectRepository(context: Context) {
             put("tabIndicatorColorHex", settings.tabIndicatorColorHex)
             put("timelineBlockColorHex", settings.timelineBlockColorHex)
             put("timelinePlayheadColorHex", settings.timelinePlayheadColorHex)
+            put("subtitleTextContrast", settings.subtitleTextContrast.toDouble())
         }
         atomicWriteText(prefsFile, obj.toString())
     }

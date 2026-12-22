@@ -792,10 +792,11 @@ private fun SubtitleCueRow(
                                 .padding(horizontal = 4.dp, vertical = 1.dp)
                         )
                     }
+                    val timeAlpha = (0.78f * settings.subtitleTextContrast).coerceIn(0.45f, 1.0f)
                     Text(
                         text = timeStr,
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = timeAlpha)
                     )
                     if (settings.cpsEnabled && cue.isDialogue) {
                         Text(
@@ -812,9 +813,10 @@ private fun SubtitleCueRow(
                 Spacer(Modifier.height(3.dp))
                 val customCueTextColor = com.sublite.app.ui.theme.parseHexColorOrNull(settings.subtitleTextColorHex)
                     ?: MaterialTheme.colorScheme.onSurface
+                val textAlpha = settings.subtitleTextContrast.coerceIn(0.45f, 1.0f)
                 Text(
                     text = cue.text,
-                    color = customCueTextColor,
+                    color = customCueTextColor.copy(alpha = textAlpha),
                     style = MaterialTheme.typography.bodyMedium.copy(
                         fontSize = settings.subtitleListFontSizeSp.coerceIn(10f, 22f).sp,
                         lineHeight = (settings.subtitleListFontSizeSp.coerceIn(10f, 22f) + 4f).sp

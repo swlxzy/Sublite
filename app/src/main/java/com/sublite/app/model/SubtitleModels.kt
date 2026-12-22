@@ -236,7 +236,8 @@ data class AppSettings(
     val showTimelineInPreview: Boolean = true,
     val tabIndicatorColorHex: String = "",
     val timelineBlockColorHex: String = "",
-    val timelinePlayheadColorHex: String = ""
+    val timelinePlayheadColorHex: String = "",
+    val subtitleTextContrast: Float = 1.0f
 ) {
     fun activeCardStyle(): CardStyleTheme = CardStyleTheme.fromId(cardStyleId)
 

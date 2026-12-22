@@ -1,10 +1,7 @@
-# 5.0.1 — Redesign Polish & Timeline Fixes
+# 5.0.2 — Virtual Timeline & Contrast Controls
 
 # FIX & IMPROVEMENT
-- **Non-Overlapping Multi-Lane Timeline**: Overlapping/simultaneous subtitles now stack cleanly into separate vertical lanes with unlimited vertical scrolling — blocks never cover each other.
-- **Long-Press Drag on Timeline**: Subtitle blocks now require a long-press (with haptic feedback) before dragging left/right, so normal horizontal scrolling never accidentally shifts timings. Short tap still jumps straight to the cue start.
-- **Timeline Crash Fix & 60fps Ruler**: Replaced hundreds of Compose timestamp `Text` nodes with a single viewport-culled `Canvas` ruler and added a safe 2-finger-only pinch gesture handler so long 30m+ videos never crash when zooming/scrolling.
-- **Custom Color Controls**: Added hex color pickers with live swatch previews in Settings for **Active Tab Indicator Color**, **Timeline Block Color**, and **Timeline Playhead Color**.
-- **True Instant Reduced Motion**: Removed remaining crossfade/scale motion when switching tabs with Reduced Motion enabled.
-- **Theme Copy & Edit + Live Preview**: Added Copy JSON and Edit buttons to the theme picker, plus a live color preview strip inside the Add/Edit Custom Theme dialog.
-- **Fixed WavyBoxShape Compile Issue**: Kept organic wavy shapes on cards, bottom bar, and timeline blocks while using CornerBasedShape for Material3 `Shapes`.
+- **Fixed Zoom Crash Permanently**: Rebuilt `SubtitleTimeline` around a fixed-size **virtual viewport** (`viewStartMs`). Previously, tapping `+` on long 28m+ videos pushed the timeline width past Compose's 262,143 px layout limit and crashed the app. Now any video length and zoom level runs smoothly with zero crashes.
+- **Center-Anchored Zoom & Clean Pan vs Long-Press Drag**: Zooming with `+`, `-`, the slider, or 2-finger pinch keeps the current center timestamp in view. 1-finger drag on the timeline pans horizontally; short tap seeks to a subtitle's start; long-press (with haptic feedback) + drag shifts a subtitle's timing.
+- **Subtitle Text Contrast Setting**: Added a new **Subtitle text contrast** slider in Settings (`45% – 140%`) applied to both timestamps and cue text in the Subtitles tab.
+- **Non-Overlapping Multi-Lane Timeline**: Simultaneous subtitles continue to stack cleanly into separate vertical lanes with unlimited vertical scrolling.
