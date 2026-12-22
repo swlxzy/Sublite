@@ -14,6 +14,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -101,7 +103,8 @@ class MainActivity : ComponentActivity() {
                 borderColorHex = settings.cardBorderColorHex,
                 accentColorHex = settings.accentColorHex,
                 cardStyle = settings.activeCardStyle(),
-                reducedMotion = settings.reducedMotion
+                reducedMotion = settings.reducedMotion,
+                tabIndicatorColorHex = settings.tabIndicatorColorHex
             ) {
                 SubLiteApp(
                     viewModel = viewModel,
@@ -560,9 +563,14 @@ private fun SubLiteApp(
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
-                            alpha = previewAlpha
-                            scaleX = previewScale
-                            scaleY = previewScale
+                            alpha = if (settings.reducedMotion) {
+                                if (selectedTab == 0) 1f else 0f
+                            } else {
+                                previewAlpha
+                            }
+                            val s = if (settings.reducedMotion) 1f else previewScale
+                            scaleX = s
+                            scaleY = s
                         }
                 ) {
                     VideoPreviewTab(
@@ -659,7 +667,7 @@ private fun SubLiteApp(
                     targetState = selectedTab,
                     transitionSpec = {
                         if (settings.reducedMotion) {
-                            fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                            EnterTransition.None togetherWith ExitTransition.None using SizeTransform(clip = false)
                         } else {
                             val forward = orderedTabIds.indexOf(targetState) >= orderedTabIds.indexOf(initialState)
                             val dir = if (forward) 1 else -1

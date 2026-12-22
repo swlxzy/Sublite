@@ -248,6 +248,7 @@ fun SubLiteTheme(
     accentColorHex: String = "",
     cardStyle: CardStyleTheme = CardStyleTheme.SOFT_ROUNDED,
     reducedMotion: Boolean = false,
+    tabIndicatorColorHex: String = "",
     content: @Composable () -> Unit
 ) {
     val resolvedBorderColor = parseHexColorOrNull(borderColorHex) ?: themeDef.defaultBorderColor
@@ -322,7 +323,7 @@ fun SubLiteTheme(
 
     val cardShape = shapeForCardStyle(cardStyle, compact = false)
     val themeShapes = shapesForCardStyle(cardStyle)
-    val tabIndicatorColor = computeTabIndicatorColor(resolvedPrimary, themeDef.secondary, themeDef.isDark)
+    val tabIndicatorColor = parseHexColorOrNull(tabIndicatorColorHex) ?: computeTabIndicatorColor(resolvedPrimary, themeDef.secondary, themeDef.isDark)
 
     CompositionLocalProvider(
         LocalSubliteTheme provides themeDef,

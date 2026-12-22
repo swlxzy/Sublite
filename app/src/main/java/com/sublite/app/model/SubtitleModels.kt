@@ -233,7 +233,10 @@ data class AppSettings(
     val videoSoftwareDecode: Boolean = false,
     val cardStyleId: String = "soft_rounded",
     val reducedMotion: Boolean = false,
-    val showTimelineInPreview: Boolean = true
+    val showTimelineInPreview: Boolean = true,
+    val tabIndicatorColorHex: String = "",
+    val timelineBlockColorHex: String = "",
+    val timelinePlayheadColorHex: String = ""
 ) {
     fun activeCardStyle(): CardStyleTheme = CardStyleTheme.fromId(cardStyleId)
 

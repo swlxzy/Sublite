@@ -47,7 +47,13 @@ data class CustomizationStrings(
     val timelineZoomLabel: String = "Timeline",
     val timelineHint: String = "Load or add subtitles to see timeline blocks",
     val timelineToggleTitle: String = "Show Subtitle Timeline",
-    val timelineToggleDesc: String = "Display the zoomable horizontal subtitle timeline below the video preview."
+    val timelineToggleDesc: String = "Display the zoomable horizontal subtitle timeline below the video preview.",
+    val tabIndicatorColorLabel: String = "Active Tab Indicator Color (Hex)",
+    val timelineBlockColorLabel: String = "Timeline Block Color (Hex)",
+    val timelinePlayheadColorLabel: String = "Timeline Playhead Color (Hex)",
+    val themeCopiedToast: String = "Theme JSON copied",
+    val editThemeTitle: String = "Edit Custom Theme",
+    val timelineLongPressHint: String = "Hold & drag to move • Tap to seek"
 )
 
 class LocalizedStrings(
@@ -342,6 +348,12 @@ class LocalizedStrings(
     val timelineHint: String get() = customization.timelineHint
     val timelineToggleTitle: String get() = customization.timelineToggleTitle
     val timelineToggleDesc: String get() = customization.timelineToggleDesc
+    val tabIndicatorColorLabel: String get() = customization.tabIndicatorColorLabel
+    val timelineBlockColorLabel: String get() = customization.timelineBlockColorLabel
+    val timelinePlayheadColorLabel: String get() = customization.timelinePlayheadColorLabel
+    val themeCopiedToast: String get() = customization.themeCopiedToast
+    val editThemeTitle: String get() = customization.editThemeTitle
+    val timelineLongPressHint: String get() = customization.timelineLongPressHint
 }
 
 private val trStrings = LocalizedStrings(
@@ -621,7 +633,13 @@ private val trStrings = LocalizedStrings(
         timelineZoomLabel = "Zaman Çizelgesi",
         timelineHint = "Altyazı blokları için bir altyazı yükleyin veya ekleyin",
         timelineToggleTitle = "Altyazı Zaman Çizelgesi",
-        timelineToggleDesc = "Video önizlemenin altında büyütülebilir yatay zaman çizelgesini göster."
+        timelineToggleDesc = "Video önizlemenin altında büyütülebilir yatay zaman çizelgesini göster.",
+        tabIndicatorColorLabel = "Aktif sekme vurgu rengi (Hex)",
+        timelineBlockColorLabel = "Timeline kutu rengi (Hex)",
+        timelinePlayheadColorLabel = "Timeline imleç rengi (Hex)",
+        themeCopiedToast = "Tema JSON kopyalandı",
+        editThemeTitle = "Özel Temayı Düzenle",
+        timelineLongPressHint = "Basılı tutup sürükle • Dokun: sar"
     ),
 
     exitTitle = "Uygulamadan Çık",
@@ -907,7 +925,13 @@ private val enStrings = LocalizedStrings(
         timelineZoomLabel = "Timeline",
         timelineHint = "Load or add subtitles to view blocks on the timeline",
         timelineToggleTitle = "Subtitle Timeline",
-        timelineToggleDesc = "Show the zoomable horizontal subtitle timeline below the video preview."
+        timelineToggleDesc = "Show the zoomable horizontal subtitle timeline below the video preview.",
+        tabIndicatorColorLabel = "Active tab indicator color (Hex)",
+        timelineBlockColorLabel = "Timeline block color (Hex)",
+        timelinePlayheadColorLabel = "Timeline playhead color (Hex)",
+        themeCopiedToast = "Theme JSON copied",
+        editThemeTitle = "Edit Custom Theme",
+        timelineLongPressHint = "Hold & drag to move • Tap to seek"
     ),
 
     exitTitle = "Exit App",

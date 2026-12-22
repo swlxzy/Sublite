@@ -79,6 +79,9 @@ fun SettingsTab(
     var borderHexDraft by remember(settings.cardBorderColorHex) { mutableStateOf(settings.cardBorderColorHex) }
     var accentHexDraft by remember(settings.accentColorHex) { mutableStateOf(settings.accentColorHex) }
     var subtitleColorHexDraft by remember(settings.subtitleTextColorHex) { mutableStateOf(settings.subtitleTextColorHex) }
+    var tabIndicatorHexDraft by remember(settings.tabIndicatorColorHex) { mutableStateOf(settings.tabIndicatorColorHex) }
+    var timelineBlockHexDraft by remember(settings.timelineBlockColorHex) { mutableStateOf(settings.timelineBlockColorHex) }
+    var timelinePlayheadHexDraft by remember(settings.timelinePlayheadColorHex) { mutableStateOf(settings.timelinePlayheadColorHex) }
 
     val defaultTabOrder = remember { listOf("0", "1", "2", "3", "4") }
     val defaultSettingsOrder = remember { listOf("language", "export", "cps", "ai", "theme", "styles", "glossary", "custom") }
@@ -762,6 +765,84 @@ fun SettingsTab(
                                 onUpdateSettings { it.copy(showTimelineInPreview = enabled) }
                             }
                         )
+                    }
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                    // Custom colors for Active Tab Indicator, Timeline Blocks, and Playhead
+                    val tabIndPreview = parseHexColorOrNull(tabIndicatorHexDraft)
+                        ?: com.sublite.app.ui.theme.computeTabIndicatorColor(activeTheme.primary, activeTheme.secondary, activeTheme.isDark)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .background(tabIndPreview)
+                                .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                        )
+                        OutlinedTextField(
+                            value = tabIndicatorHexDraft,
+                            onValueChange = { tabIndicatorHexDraft = it },
+                            label = { Text(strings.tabIndicatorColorLabel) },
+                            placeholder = { Text(strings.colorHexPlaceholder) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            onClick = { onUpdateSettings { it.copy(tabIndicatorColorHex = tabIndicatorHexDraft.trim()) } }
+                        ) { Text(strings.apply) }
+                    }
+                    val tlBlockPreview = parseHexColorOrNull(timelineBlockHexDraft) ?: activeTheme.primary
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .background(tlBlockPreview)
+                                .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                        )
+                        OutlinedTextField(
+                            value = timelineBlockHexDraft,
+                            onValueChange = { timelineBlockHexDraft = it },
+                            label = { Text(strings.timelineBlockColorLabel) },
+                            placeholder = { Text(strings.colorHexPlaceholder) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            onClick = { onUpdateSettings { it.copy(timelineBlockColorHex = timelineBlockHexDraft.trim()) } }
+                        ) { Text(strings.apply) }
+                    }
+                    val tlHeadPreview = parseHexColorOrNull(timelinePlayheadHexDraft) ?: tabIndPreview
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .background(tlHeadPreview)
+                                .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                        )
+                        OutlinedTextField(
+                            value = timelinePlayheadHexDraft,
+                            onValueChange = { timelinePlayheadHexDraft = it },
+                            label = { Text(strings.timelinePlayheadColorLabel) },
+                            placeholder = { Text(strings.colorHexPlaceholder) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            onClick = { onUpdateSettings { it.copy(timelinePlayheadColorHex = timelinePlayheadHexDraft.trim()) } }
+                        ) { Text(strings.apply) }
                     }
                 }
             }

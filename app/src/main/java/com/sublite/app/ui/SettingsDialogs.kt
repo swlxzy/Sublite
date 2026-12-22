@@ -11,9 +11,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.ui.platform.LocalContext
+import com.sublite.app.ui.theme.colorToHex
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -39,9 +47,27 @@ fun ThemePickerDialog(
     onDismiss: () -> Unit
 ) {
     val strings = LocalStrings.current
+    val context = LocalContext.current
     val customThemes = remember(customThemesJson) { loadCustomThemesFromJson(customThemesJson) }
     val allThemes = remember(customThemes) { (BuiltInThemes + customThemes).distinctBy { it.id } }
     var showAddDialog by remember { mutableStateOf(false) }
+    var editingTheme by remember { mutableStateOf<SubliteThemeDef?>(null) }
+
+    fun themeToPrettyJson(t: SubliteThemeDef): String = org.json.JSONObject().apply {
+        put("id", t.id)
+        put("name", t.name)
+        put("isDark", t.isDark)
+        put("primary", colorToHex(t.primary))
+        put("onPrimary", colorToHex(t.onPrimary))
+        put("secondary", colorToHex(t.secondary))
+        put("background", colorToHex(t.background))
+        put("surface", colorToHex(t.surface))
+        put("surfaceVariant", colorToHex(t.surfaceVariant))
+        put("onBackground", colorToHex(t.onBackground))
+        put("onSurface", colorToHex(t.onSurface))
+        put("onSurfaceVariant", colorToHex(t.onSurfaceVariant))
+        put("border", colorToHex(t.defaultBorderColor))
+    }.toString(2)
 
     MiuiXModalSheet(
         title = strings.selectThemeLabel,
@@ -103,62 +129,124 @@ fun ThemePickerDialog(
                             )
                         }
                     },
-                    trailing = if (theme.isCustom) {
-                        {
+                    trailing = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                             IconButton(
                                 onClick = {
-                                    val updated = customThemes.filterNot { it.id == theme.id }
-                                    val nextSelected = if (selectedThemeId == theme.id) {
-                                        BuiltInThemes.first().id
-                                    } else {
-                                        selectedThemeId
-                                    }
-                                    onSaveCustomAndSelect(saveCustomThemesToJson(updated), nextSelected)
+                                    val json = themeToPrettyJson(theme)
+                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    cm.setPrimaryClip(ClipData.newPlainText("SubLite Theme", json))
+                                    Toast.makeText(context, strings.themeCopiedToast, Toast.LENGTH_SHORT).show()
                                 },
                                 modifier = Modifier.size(28.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.Delete,
-                                    contentDescription = strings.delete,
-                                    tint = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.size(16.dp)
+                                    imageVector = Icons.Default.ContentCopy,
+                                    contentDescription = strings.copyLines,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(15.dp)
                                 )
                             }
+                            if (theme.isCustom) {
+                                IconButton(
+                                    onClick = { editingTheme = theme },
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Edit,
+                                        contentDescription = strings.editLine,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        val updated = customThemes.filterNot { it.id == theme.id }
+                                        val nextSelected = if (selectedThemeId == theme.id) {
+                                            BuiltInThemes.first().id
+                                        } else {
+                                            selectedThemeId
+                                        }
+                                        onSaveCustomAndSelect(saveCustomThemesToJson(updated), nextSelected)
+                                    },
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Delete,
+                                        contentDescription = strings.delete,
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
+                            }
                         }
-                    } else null
+                    }
                 )
             }
         }
     }
 
-    if (showAddDialog) {
+    if (showAddDialog || editingTheme != null) {
+        val currentEdit = editingTheme
         AddCustomThemeDialog(
+            titleText = if (currentEdit != null) strings.editThemeTitle else strings.addCustomTheme,
+            initialJson = if (currentEdit != null) themeToPrettyJson(currentEdit) else SAMPLE_CUSTOM_THEME_JSON,
             onSaveTheme = { newTheme ->
-                val updated = (customThemes.filterNot { it.id == newTheme.id } + newTheme).distinctBy { it.id }
+                val finalTheme = if (currentEdit != null) newTheme.copy(id = currentEdit.id, isCustom = true) else newTheme
+                val updated = (customThemes.filterNot { it.id == finalTheme.id } + finalTheme).distinctBy { it.id }
                 val json = runCatching { saveCustomThemesToJson(updated) }.getOrDefault(customThemesJson)
-                onSaveCustomAndSelect(json, newTheme.id)
+                onSaveCustomAndSelect(json, finalTheme.id)
                 showAddDialog = false
+                editingTheme = null
                 onDismiss()
             },
-            onDismiss = { showAddDialog = false }
+            onDismiss = {
+                showAddDialog = false
+                editingTheme = null
+            }
         )
     }
 }
 
 @Composable
 private fun AddCustomThemeDialog(
+    titleText: String,
+    initialJson: String = SAMPLE_CUSTOM_THEME_JSON,
     onSaveTheme: (SubliteThemeDef) -> Unit,
     onDismiss: () -> Unit
 ) {
     val strings = LocalStrings.current
-    var jsonText by remember { mutableStateOf(SAMPLE_CUSTOM_THEME_JSON) }
+    var jsonText by remember(initialJson) { mutableStateOf(initialJson) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
+    val previewTheme = remember(jsonText) { parseCustomThemeJson(jsonText).getOrNull() }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(strings.addCustomTheme) },
+        title = { Text(titleText) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (previewTheme != null) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(previewTheme.background)
+                            .border(1.dp, previewTheme.defaultBorderColor, RoundedCornerShape(10.dp))
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(Modifier.size(16.dp).clip(CircleShape).background(previewTheme.primary))
+                        Box(Modifier.size(16.dp).clip(CircleShape).background(previewTheme.secondary))
+                        Box(Modifier.size(16.dp).clip(CircleShape).background(previewTheme.surface).border(1.dp, previewTheme.defaultBorderColor, CircleShape))
+                        Text(
+                            text = previewTheme.name,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = previewTheme.onBackground
+                        )
+                    }
+                }
                 OutlinedTextField(
                     value = jsonText,
                     onValueChange = { jsonText = it; errorMsg = null },

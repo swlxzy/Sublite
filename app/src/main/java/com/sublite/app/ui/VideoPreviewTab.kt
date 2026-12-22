@@ -761,6 +761,9 @@ fun VideoPreviewTab(
                 isPlaying = isPlaying,
                 zoomLabel = strings.timelineZoomLabel,
                 hintText = strings.timelineHint,
+                longPressHint = strings.timelineLongPressHint,
+                customBlockColorHex = settings.timelineBlockColorHex,
+                customPlayheadColorHex = settings.timelinePlayheadColorHex,
                 onSeekTo = { ms -> onSeekTo(ms) },
                 onUpdateCueTiming = onUpdateCueTiming
             )

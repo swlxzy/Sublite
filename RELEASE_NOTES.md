@@ -1,19 +1,10 @@
-# 5.0.0 — Redesign
-
-# NEW FEATURES
-- **Interactive Horizontal Subtitle Timeline (Video Preview)**: Displays every subtitle as a proportional horizontal block under the video preview with a live moving playhead and auto-follow playback.
-  - Tap any subtitle block to jump the video directly to its start time
-  - Drag a block left or right to shift its start/end timing while preserving duration
-  - Pinch-to-zoom with two fingers or use the zoom slider / `-` `+` buttons to stretch or compress the timeline scale without modifying data
-  - Can be toggled on or off from Settings
-- **Card & Surface Style Themes**: Added 4 selectable visual styles across the app:
-  - **Soft Rounded** (classic subtle corner radius)
-  - **Full Square** (sharp 0dp corners)
-  - **Wavy Box** (custom organic sinusoidal wavy edges)
-  - **Liquid Glass** (translucent frosted glass surfaces with specular borders)
-- **Animated Bottom Navigation Bar**: Sliding indicator pill in a contrasting accent color distinct from the active theme, overshoot "slide & settle" bounce physics, and subtle icon pop/shrink animations on tab switches.
-- **Tab & List Animations**: Theme-aware slide + fade + scale transitions between tabs, plus staggered "pyramid grow & settle" reveal animations for stacked subtitle rows and settings cards.
-- **Reduced Motion**: Added a Reduced Motion toggle in Settings to turn off tab bounce, pyramid list reveals, and transition animations whenever preferred.
+# 5.0.1 — Redesign Polish & Timeline Fixes
 
 # FIX & IMPROVEMENT
-- **Fixed Video Pause/Resume Audio Cutoff & Seek Stalls**: Tuned LibVLC decoding/caching options, switched seeks to fast responsive seeking with a shorter stale-event deadline, and ensured audio volume and delay are cleanly maintained after pause/resume.
+- **Non-Overlapping Multi-Lane Timeline**: Overlapping/simultaneous subtitles now stack cleanly into separate vertical lanes with unlimited vertical scrolling — blocks never cover each other.
+- **Long-Press Drag on Timeline**: Subtitle blocks now require a long-press (with haptic feedback) before dragging left/right, so normal horizontal scrolling never accidentally shifts timings. Short tap still jumps straight to the cue start.
+- **Timeline Crash Fix & 60fps Ruler**: Replaced hundreds of Compose timestamp `Text` nodes with a single viewport-culled `Canvas` ruler and added a safe 2-finger-only pinch gesture handler so long 30m+ videos never crash when zooming/scrolling.
+- **Custom Color Controls**: Added hex color pickers with live swatch previews in Settings for **Active Tab Indicator Color**, **Timeline Block Color**, and **Timeline Playhead Color**.
+- **True Instant Reduced Motion**: Removed remaining crossfade/scale motion when switching tabs with Reduced Motion enabled.
+- **Theme Copy & Edit + Live Preview**: Added Copy JSON and Edit buttons to the theme picker, plus a live color preview strip inside the Add/Edit Custom Theme dialog.
+- **Fixed WavyBoxShape Compile Issue**: Kept organic wavy shapes on cards, bottom bar, and timeline blocks while using CornerBasedShape for Material3 `Shapes`.

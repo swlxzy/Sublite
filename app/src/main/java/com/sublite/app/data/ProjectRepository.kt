@@ -348,7 +348,10 @@ class ProjectRepository(context: Context) {
             videoSoftwareDecode = obj.optBoolean("videoSoftwareDecode", false),
             cardStyleId = obj.optString("cardStyleId", "soft_rounded").ifBlank { "soft_rounded" },
             reducedMotion = obj.optBoolean("reducedMotion", false),
-            showTimelineInPreview = obj.optBoolean("showTimelineInPreview", true)
+            showTimelineInPreview = obj.optBoolean("showTimelineInPreview", true),
+            tabIndicatorColorHex = obj.optString("tabIndicatorColorHex", ""),
+            timelineBlockColorHex = obj.optString("timelineBlockColorHex", ""),
+            timelinePlayheadColorHex = obj.optString("timelinePlayheadColorHex", "")
         )
     }
 
@@ -393,6 +396,9 @@ class ProjectRepository(context: Context) {
             put("cardStyleId", settings.cardStyleId)
             put("reducedMotion", settings.reducedMotion)
             put("showTimelineInPreview", settings.showTimelineInPreview)
+            put("tabIndicatorColorHex", settings.tabIndicatorColorHex)
+            put("timelineBlockColorHex", settings.timelineBlockColorHex)
+            put("timelinePlayheadColorHex", settings.timelinePlayheadColorHex)
         }
         atomicWriteText(prefsFile, obj.toString())
     }
