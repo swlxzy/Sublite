@@ -16,7 +16,7 @@ val hasReleaseSigning = keystorePath != null &&
 
 android {
     namespace = "com.sublite.app"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.sublite.app"
