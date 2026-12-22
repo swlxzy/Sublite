@@ -2,7 +2,7 @@ name: Build Android APK
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, redesign ]
     paths:
       - 'app/build.gradle.kts'
       - 'RELEASE_NOTES.md'
@@ -194,7 +194,7 @@ jobs:
           else
             echo "Creating new release $TAG..."
 
-            gh release create "$TAG" "$APK" \
+            gh release create "$TAG" "$APK" --target "$GITHUB_REF_NAME" \
               --title "SubLite ${TAG}" \
               --notes-file RELEASE_NOTES.md
           fi
