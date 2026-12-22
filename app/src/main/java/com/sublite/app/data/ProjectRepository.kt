@@ -355,7 +355,21 @@ class ProjectRepository(context: Context) {
             subtitleTextContrast = (obj.optDouble("subtitleTextContrast", 1.0).takeIf { it.isFinite() } ?: 1.0).toFloat().coerceIn(0.45f, 1.4f),
             glassVariant = obj.optString("glassVariant", "regular").ifBlank { "regular" },
             glassTintAlpha = (obj.optDouble("glassTintAlpha", 0.0).takeIf { it.isFinite() } ?: 0.0).toFloat().coerceIn(0f, 0.65f),
-            glassInteractive = obj.optBoolean("glassInteractive", true)
+            glassInteractive = obj.optBoolean("glassInteractive", true),
+            glassCustomParams = obj.optBoolean("glassCustomParams", false),
+            glassBlurDp = (obj.optDouble("glassBlurDp", 2.5).takeIf { it.isFinite() } ?: 2.5).toFloat().coerceIn(0f, 40f),
+            glassRefractionHeightDp = (obj.optDouble("glassRefractionHeightDp", 12.0).takeIf { it.isFinite() } ?: 12.0).toFloat().coerceIn(0f, 40f),
+            glassRefractionAmountDp = (obj.optDouble("glassRefractionAmountDp", 26.0).takeIf { it.isFinite() } ?: 26.0).toFloat().coerceIn(0f, 60f),
+            glassDispersion = (obj.optDouble("glassDispersion", 0.0).takeIf { it.isFinite() } ?: 0.0).toFloat().coerceIn(0f, 2.0f),
+            glassDimming = (obj.optDouble("glassDimming", 0.0).takeIf { it.isFinite() } ?: 0.0).toFloat().coerceIn(0f, 1.0f),
+            glassMagnification = (obj.optDouble("glassMagnification", 1.0).takeIf { it.isFinite() } ?: 1.0).toFloat().coerceIn(0.8f, 1.5f),
+            glassSaturation = (obj.optDouble("glassSaturation", 1.1).takeIf { it.isFinite() } ?: 1.1).toFloat().coerceIn(0.4f, 2.0f),
+            glassBrightness = (obj.optDouble("glassBrightness", 0.5).takeIf { it.isFinite() } ?: 0.5).toFloat().coerceIn(0f, 1.0f),
+            glassLightAngle = (obj.optDouble("glassLightAngle", -45.0).takeIf { it.isFinite() } ?: -45.0).toFloat().coerceIn(-180f, 180f),
+            glassHighlightIntensity = (obj.optDouble("glassHighlightIntensity", 1.0).takeIf { it.isFinite() } ?: 1.0).toFloat().coerceIn(0f, 2.0f),
+            glassShadowRadiusDp = (obj.optDouble("glassShadowRadiusDp", 30.0).takeIf { it.isFinite() } ?: 30.0).toFloat().coerceIn(0f, 60f),
+            glassShadowOffsetDp = (obj.optDouble("glassShadowOffsetDp", 8.0).takeIf { it.isFinite() } ?: 8.0).toFloat().coerceIn(0f, 24f),
+            glassShadowOpacity = (obj.optDouble("glassShadowOpacity", 0.16).takeIf { it.isFinite() } ?: 0.16).toFloat().coerceIn(0f, 0.6f)
         )
     }
 
@@ -407,6 +421,20 @@ class ProjectRepository(context: Context) {
             put("glassVariant", settings.glassVariant)
             put("glassTintAlpha", settings.glassTintAlpha.toDouble())
             put("glassInteractive", settings.glassInteractive)
+            put("glassCustomParams", settings.glassCustomParams)
+            put("glassBlurDp", settings.glassBlurDp.toDouble())
+            put("glassRefractionHeightDp", settings.glassRefractionHeightDp.toDouble())
+            put("glassRefractionAmountDp", settings.glassRefractionAmountDp.toDouble())
+            put("glassDispersion", settings.glassDispersion.toDouble())
+            put("glassDimming", settings.glassDimming.toDouble())
+            put("glassMagnification", settings.glassMagnification.toDouble())
+            put("glassSaturation", settings.glassSaturation.toDouble())
+            put("glassBrightness", settings.glassBrightness.toDouble())
+            put("glassLightAngle", settings.glassLightAngle.toDouble())
+            put("glassHighlightIntensity", settings.glassHighlightIntensity.toDouble())
+            put("glassShadowRadiusDp", settings.glassShadowRadiusDp.toDouble())
+            put("glassShadowOffsetDp", settings.glassShadowOffsetDp.toDouble())
+            put("glassShadowOpacity", settings.glassShadowOpacity.toDouble())
         }
         atomicWriteText(prefsFile, obj.toString())
     }

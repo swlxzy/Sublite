@@ -790,6 +790,170 @@ fun SettingsTab(
                                 }
                             )
                         }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (settings.languageCode == "en") "Custom shader fine-tuning" else "Özel cam/shader ince ayarları",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Switch(
+                                checked = settings.glassCustomParams,
+                                onCheckedChange = { enabled ->
+                                    onUpdateSettings { it.copy(glassCustomParams = enabled) }
+                                }
+                            )
+                        }
+                        if (settings.glassCustomParams) {
+                            val isEn = settings.languageCode == "en"
+                            Text(
+                                text = (if (isEn) "Blur radius: " else "Bulanıklık (Blur): ") + "${String.format(Locale.US, "%.1f", settings.glassBlurDp)} dp",
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                            Slider(
+                                value = settings.glassBlurDp.coerceIn(0f, 40f),
+                                onValueChange = { v -> onUpdateSettings { it.copy(glassBlurDp = v.coerceIn(0f, 40f)) } },
+                                valueRange = 0f..40f
+                            )
+                            Text(
+                                text = (if (isEn) "Refraction height: " else "Kırılma yüksekliği (refractionHeight): ") + "${String.format(Locale.US, "%.1f", settings.glassRefractionHeightDp)} dp",
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                            Slider(
+                                value = settings.glassRefractionHeightDp.coerceIn(0f, 40f),
+                                onValueChange = { v -> onUpdateSettings { it.copy(glassRefractionHeightDp = v.coerceIn(0f, 40f)) } },
+                                valueRange = 0f..40f
+                            )
+                            Text(
+                                text = (if (isEn) "Refraction amount: " else "Kırılma miktarı (refractionAmount): ") + "${String.format(Locale.US, "%.1f", settings.glassRefractionAmountDp)} dp",
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                            Slider(
+                                value = settings.glassRefractionAmountDp.coerceIn(0f, 60f),
+                                onValueChange = { v -> onUpdateSettings { it.copy(glassRefractionAmountDp = v.coerceIn(0f, 60f)) } },
+                                valueRange = 0f..60f
+                            )
+                            Text(
+                                text = (if (isEn) "Color dispersion: " else "Renk saçılması (dispersion): ") + "${String.format(Locale.US, "%.2f", settings.glassDispersion)}",
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                            Slider(
+                                value = settings.glassDispersion.coerceIn(0f, 2.0f),
+                                onValueChange = { v -> onUpdateSettings { it.copy(glassDispersion = v.coerceIn(0f, 2.0f)) } },
+                                valueRange = 0f..2.0f
+                            )
+                            Text(
+                                text = (if (isEn) "Dimming: " else "Karartma (dimming): ") + "${String.format(Locale.US, "%.2f", settings.glassDimming)}",
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                            Slider(
+                                value = settings.glassDimming.coerceIn(0f, 1.0f),
+                                onValueChange = { v -> onUpdateSettings { it.copy(glassDimming = v.coerceIn(0f, 1.0f)) } },
+                                valueRange = 0f..1.0f
+                            )
+                            Text(
+                                text = (if (isEn) "Magnification: " else "Büyütme (Magnification): ") + "${String.format(Locale.US, "%.2f", settings.glassMagnification)}x",
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                            Slider(
+                                value = settings.glassMagnification.coerceIn(0.8f, 1.5f),
+                                onValueChange = { v -> onUpdateSettings { it.copy(glassMagnification = v.coerceIn(0.8f, 1.5f)) } },
+                                valueRange = 0.8f..1.5f
+                            )
+                            Text(
+                                text = (if (isEn) "Saturation: " else "Doygunluk (Saturation): ") + "${String.format(Locale.US, "%.2f", settings.glassSaturation)}",
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                            Slider(
+                                value = settings.glassSaturation.coerceIn(0.4f, 2.0f),
+                                onValueChange = { v -> onUpdateSettings { it.copy(glassSaturation = v.coerceIn(0.4f, 2.0f)) } },
+                                valueRange = 0.4f..2.0f
+                            )
+                            Text(
+                                text = (if (isEn) "Brightness: " else "Parlaklık (Brightness): ") + "${String.format(Locale.US, "%.2f", settings.glassBrightness)}",
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                            Slider(
+                                value = settings.glassBrightness.coerceIn(0f, 1.0f),
+                                onValueChange = { v -> onUpdateSettings { it.copy(glassBrightness = v.coerceIn(0f, 1.0f)) } },
+                                valueRange = 0f..1.0f
+                            )
+                            Text(
+                                text = (if (isEn) "Light angle: " else "Işık açısı (Light angle): ") + "${settings.glassLightAngle.toInt()}°",
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                            Slider(
+                                value = settings.glassLightAngle.coerceIn(-180f, 180f),
+                                onValueChange = { v -> onUpdateSettings { it.copy(glassLightAngle = v.coerceIn(-180f, 180f)) } },
+                                valueRange = -180f..180f
+                            )
+                            Text(
+                                text = (if (isEn) "Highlight intensity: " else "Yansıma şiddeti (Highlight): ") + "${String.format(Locale.US, "%.2f", settings.glassHighlightIntensity)}",
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                            Slider(
+                                value = settings.glassHighlightIntensity.coerceIn(0f, 2.0f),
+                                onValueChange = { v -> onUpdateSettings { it.copy(glassHighlightIntensity = v.coerceIn(0f, 2.0f)) } },
+                                valueRange = 0f..2.0f
+                            )
+                            Text(
+                                text = (if (isEn) "Shadow radius: " else "Gölge yarıçapı: ") + "${settings.glassShadowRadiusDp.toInt()} dp",
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                            Slider(
+                                value = settings.glassShadowRadiusDp.coerceIn(0f, 60f),
+                                onValueChange = { v -> onUpdateSettings { it.copy(glassShadowRadiusDp = v.coerceIn(0f, 60f)) } },
+                                valueRange = 0f..60f
+                            )
+                            Text(
+                                text = (if (isEn) "Shadow offset: " else "Gölge kayması: ") + "${settings.glassShadowOffsetDp.toInt()} dp",
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                            Slider(
+                                value = settings.glassShadowOffsetDp.coerceIn(0f, 24f),
+                                onValueChange = { v -> onUpdateSettings { it.copy(glassShadowOffsetDp = v.coerceIn(0f, 24f)) } },
+                                valueRange = 0f..24f
+                            )
+                            Text(
+                                text = (if (isEn) "Shadow opacity: " else "Gölge opaklığı: ") + "${(settings.glassShadowOpacity * 100).toInt()}%",
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                            Slider(
+                                value = settings.glassShadowOpacity.coerceIn(0f, 0.6f),
+                                onValueChange = { v -> onUpdateSettings { it.copy(glassShadowOpacity = v.coerceIn(0f, 0.6f)) } },
+                                valueRange = 0f..0.6f
+                            )
+                            OutlinedButton(
+                                onClick = {
+                                    onUpdateSettings {
+                                        val isClear = it.glassVariant == "clear" || it.glassVariant == "clear_dimmed"
+                                        it.copy(
+                                            glassBlurDp = if (isClear) 2.0f else 2.5f,
+                                            glassRefractionHeightDp = 12.0f,
+                                            glassRefractionAmountDp = 26.0f,
+                                            glassDispersion = 0.0f,
+                                            glassDimming = 0.0f,
+                                            glassMagnification = 1.0f,
+                                            glassSaturation = if (isClear) 1.0f else 1.1f,
+                                            glassBrightness = if (isClear) 0.1f else 0.5f,
+                                            glassLightAngle = -45f,
+                                            glassHighlightIntensity = 1.0f,
+                                            glassShadowRadiusDp = 30f,
+                                            glassShadowOffsetDp = 8f,
+                                            glassShadowOpacity = 0.16f
+                                        )
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(Icons.Default.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(if (isEn) "Reset Glass Defaults" else "Cam Ayarlarını Varsayılana Sıfırla", style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
                     }
                     HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                     Row(

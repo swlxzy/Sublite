@@ -78,7 +78,21 @@ fun AnimatedSubLiteBottomBar(
     glassBackdrop: GlassBackdrop? = null,
     glassVariant: String = "regular",
     glassTintAlpha: Float = 0f,
-    glassInteractive: Boolean = true
+    glassInteractive: Boolean = true,
+    glassCustomParams: Boolean = false,
+    glassBlurDp: Float = 2.5f,
+    glassRefractionHeightDp: Float = 12.0f,
+    glassRefractionAmountDp: Float = 26.0f,
+    glassDispersion: Float = 0.0f,
+    glassDimming: Float = 0.0f,
+    glassMagnification: Float = 1.0f,
+    glassSaturation: Float = 1.1f,
+    glassBrightness: Float = 0.5f,
+    glassLightAngle: Float = -45f,
+    glassHighlightIntensity: Float = 1.0f,
+    glassShadowRadiusDp: Float = 30f,
+    glassShadowOffsetDp: Float = 8f,
+    glassShadowOpacity: Float = 0.16f
 ) {
     if (tabs.isEmpty()) return
 
@@ -117,10 +131,29 @@ fun AnimatedSubLiteBottomBar(
 
     val barBackgroundModifier = when (cardStyle) {
         CardStyleTheme.LIQUID_GLASS -> {
-            val baseGlass = when (glassVariant) {
+            val presetGlass = when (glassVariant) {
                 "clear" -> Glass.Clear
                 "clear_dimmed" -> Glass.Clear.dimmed()
                 else -> Glass.Regular
+            }
+            val baseGlass = if (glassCustomParams) {
+                presetGlass.copy(
+                    blurRadius = glassBlurDp.coerceIn(0f, 40f).dp,
+                    refractionHeight = glassRefractionHeightDp.coerceIn(0f, 40f).dp,
+                    refractionAmount = glassRefractionAmountDp.coerceIn(0f, 60f).dp,
+                    dispersion = glassDispersion.coerceIn(0f, 2.0f),
+                    magnification = glassMagnification.coerceIn(0.8f, 1.5f),
+                    saturation = glassSaturation.coerceIn(0.4f, 2.0f),
+                    brightness = glassBrightness.coerceIn(0f, 1.0f),
+                    dimming = glassDimming.coerceIn(0f, 1.0f),
+                    lightAngle = glassLightAngle.coerceIn(-180f, 180f),
+                    highlightIntensity = glassHighlightIntensity.coerceIn(0f, 2.0f),
+                    shadowRadius = glassShadowRadiusDp.coerceIn(0f, 60f).dp,
+                    shadowOffset = glassShadowOffsetDp.coerceIn(0f, 24f).dp,
+                    shadowOpacity = glassShadowOpacity.coerceIn(0f, 0.6f)
+                )
+            } else {
+                presetGlass
             }
             val tintedGlass = if (glassTintAlpha > 0.01f) {
                 baseGlass.tint(contrastColor.copy(alpha = glassTintAlpha.coerceIn(0f, 0.65f)))

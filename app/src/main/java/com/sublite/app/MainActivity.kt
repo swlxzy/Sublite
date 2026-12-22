@@ -523,7 +523,7 @@ private fun SubLiteApp(
     CompositionLocalProvider(
         LocalStrings provides strings,
         LocalDensity provides scaledDensity,
-        LocalGlassDarkTheme provides activeTheme.isDark
+        LocalGlassDarkTheme provides com.sublite.app.ui.theme.LocalSubliteTheme.current.isDark
     ) {
         val navItems = remember(orderedTabIds, strings) {
             orderedTabIds.map { tabId ->
@@ -840,6 +840,20 @@ private fun SubLiteApp(
                     glassVariant = settings.glassVariant,
                     glassTintAlpha = settings.glassTintAlpha,
                     glassInteractive = settings.glassInteractive,
+                    glassCustomParams = settings.glassCustomParams,
+                    glassBlurDp = settings.glassBlurDp,
+                    glassRefractionHeightDp = settings.glassRefractionHeightDp,
+                    glassRefractionAmountDp = settings.glassRefractionAmountDp,
+                    glassDispersion = settings.glassDispersion,
+                    glassDimming = settings.glassDimming,
+                    glassMagnification = settings.glassMagnification,
+                    glassSaturation = settings.glassSaturation,
+                    glassBrightness = settings.glassBrightness,
+                    glassLightAngle = settings.glassLightAngle,
+                    glassHighlightIntensity = settings.glassHighlightIntensity,
+                    glassShadowRadiusDp = settings.glassShadowRadiusDp,
+                    glassShadowOffsetDp = settings.glassShadowOffsetDp,
+                    glassShadowOpacity = settings.glassShadowOpacity,
                     modifier = Modifier.align(Alignment.BottomCenter)
                 )
             }

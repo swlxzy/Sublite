@@ -240,7 +240,21 @@ data class AppSettings(
     val subtitleTextContrast: Float = 1.0f,
     val glassVariant: String = "regular", // "regular", "clear", "clear_dimmed"
     val glassTintAlpha: Float = 0.0f,
-    val glassInteractive: Boolean = true
+    val glassInteractive: Boolean = true,
+    val glassCustomParams: Boolean = false,
+    val glassBlurDp: Float = 2.5f,
+    val glassRefractionHeightDp: Float = 12.0f,
+    val glassRefractionAmountDp: Float = 26.0f,
+    val glassDispersion: Float = 0.0f,
+    val glassDimming: Float = 0.0f,
+    val glassMagnification: Float = 1.0f,
+    val glassSaturation: Float = 1.1f,
+    val glassBrightness: Float = 0.5f,
+    val glassLightAngle: Float = -45f,
+    val glassHighlightIntensity: Float = 1.0f,
+    val glassShadowRadiusDp: Float = 30f,
+    val glassShadowOffsetDp: Float = 8f,
+    val glassShadowOpacity: Float = 0.16f
 ) {
     fun activeCardStyle(): CardStyleTheme = CardStyleTheme.fromId(cardStyleId)
 
