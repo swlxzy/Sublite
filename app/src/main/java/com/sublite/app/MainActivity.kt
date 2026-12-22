@@ -674,7 +674,8 @@ private fun SubLiteApp(
                         },
                         onUpdateCueTiming = { idx, newStartMs, newEndMs ->
                             viewModel.updateCueTiming(idx, newStartMs, newEndMs)
-                        }
+                        },
+                        floatingBottomBar = useLiquidGlassBlur
                     )
                 }
 

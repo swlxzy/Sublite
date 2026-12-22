@@ -45,7 +45,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -466,19 +469,106 @@ fun SubtitleTimeline(
                 }
                 val minBlockWidthPx = with(density) { minBlockWidthDp.toPx() }
                 val textThresholdPx = with(density) { 26.dp.toPx() }
-                val visibleIndices = remember(cues, safeViewStartMs, safeViewEndMs, pxPerMs) {
-                    val out = ArrayList<Int>(16)
+                // Pre-sorted index + prefix max-end array for O(log N) viewport culling (handles overlaps & huge ASS files)
+                val cueSearchIndex = remember(cues) {
+                    val sorted = cues.indices.sortedBy { cues[it].startMs }
+                    val starts = LongArray(sorted.size) { cues[sorted[it]].startMs }
+                    val prefixMaxEnds = LongArray(sorted.size)
+                    var runningMax = Long.MIN_VALUE
+                    for (k in sorted.indices) {
+                        val e = cues[sorted[k]].endMs
+                        if (e > runningMax) runningMax = e
+                        prefixMaxEnds[k] = runningMax
+                    }
+                    Triple(sorted, starts, prefixMaxEnds)
+                }
+
+                val visibleIndices = remember(cues, cueSearchIndex, safeViewStartMs, safeViewEndMs, pxPerMs) {
+                    val (sorted, starts, prefixMaxEnds) = cueSearchIndex
+                    val out = ArrayList<Int>(32)
+                    if (sorted.isEmpty()) return@remember out
                     val marginMs = 600f
-                    for (i in cues.indices) {
-                        val c = cues[i]
-                        if (c.endMs >= safeViewStartMs - marginMs && c.startMs <= safeViewEndMs + marginMs) {
-                            out.add(i)
+                    val minStart = safeViewStartMs - marginMs
+                    val maxEnd = safeViewEndMs + marginMs
+                    // Binary search for rightmost cue with startMs <= maxEnd
+                    var lo = 0
+                    var hi = starts.size - 1
+                    var rightBound = -1
+                    while (lo <= hi) {
+                        val mid = (lo + hi) ushr 1
+                        if (starts[mid] <= maxEnd) {
+                            rightBound = mid
+                            lo = mid + 1
+                        } else {
+                            hi = mid - 1
                         }
                     }
+                    var k = rightBound
+                    while (k >= 0 && prefixMaxEnds[k] >= minStart) {
+                        val origIdx = sorted[k]
+                        val c = cues[origIdx]
+                        if (c.endMs >= minStart && c.startMs <= maxEnd) {
+                            out.add(origIdx)
+                        }
+                        k--
+                    }
+                    out.reverse()
                     out
                 }
 
-                visibleIndices.forEach { idx ->
+                val useCanvasOverview = visibleIndices.size > 60 || dpPerSecond < 10f
+                if (useCanvasOverview) {
+                    // Ultra-fast single-Canvas overview mode: renders hundreds/thousands of cues via drawRoundRect (<1 ms)
+                    val cornerPx = with(density) {
+                        when (cardStyle) {
+                            CardStyleTheme.SQUARE -> 0.dp.toPx()
+                            else -> 3.dp.toPx()
+                        }
+                    }
+                    val activeFill = blockBaseColor.copy(alpha = 0.72f)
+                    val modifiedFill = MaterialTheme.colorScheme.secondary.copy(alpha = 0.50f)
+                    val normalFill = blockBaseColor.copy(alpha = 0.34f)
+                    val activeStroke = blockBaseColor
+                    val normalStroke = blockBaseColor.copy(alpha = 0.70f)
+                    val laneHeightPx = with(density) { laneHeightDp.toPx() }
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val radius = CornerRadius(cornerPx, cornerPx)
+                        for (i in visibleIndices.indices) {
+                            val idx = visibleIndices[i]
+                            val cue = cues.getOrNull(idx) ?: continue
+                            val lane = cueLanes.getOrElse(idx) { 0 }
+                            val isActive = idx in activeSet
+                            val cueDurationMs = (cue.endMs - cue.startMs).coerceAtLeast(100L)
+                            val rawX = (cue.startMs - safeViewStartMs) * pxPerMs
+                            val rawW = (cueDurationMs * pxPerMs).coerceAtLeast(minBlockWidthPx)
+                            val left = rawX.coerceIn(-4f, size.width + 4f)
+                            val right = (rawX + rawW).coerceIn(-4f, size.width + 4f)
+                            val w = (right - left).coerceAtLeast(minBlockWidthPx)
+                            val top = rulerHeightPx + 4f + (lane * laneStepPx)
+                            val fillColor = when {
+                                isActive -> activeFill
+                                cue.isModified -> modifiedFill
+                                else -> normalFill
+                            }
+                            drawRoundRect(
+                                color = fillColor,
+                                topLeft = Offset(left, top),
+                                size = Size(w, laneHeightPx),
+                                cornerRadius = radius
+                            )
+                            if (w >= 5f) {
+                                drawRoundRect(
+                                    color = if (isActive) activeStroke else normalStroke,
+                                    topLeft = Offset(left, top),
+                                    size = Size(w, laneHeightPx),
+                                    cornerRadius = radius,
+                                    style = Stroke(width = if (isActive) 2f else 1f)
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    visibleIndices.forEach { idx ->
                     val cue = cues.getOrNull(idx) ?: return@forEach
                     val lane = cueLanes.getOrElse(idx) { 0 }
                     val isDragging = draggingCueIdx == idx
@@ -570,6 +660,8 @@ fun SubtitleTimeline(
                             )
                         }
                     }
+                }
+
                 }
 
                 // Live Playhead line drawn only when inside the visible window

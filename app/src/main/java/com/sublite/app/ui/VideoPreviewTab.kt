@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -90,7 +91,8 @@ fun VideoPreviewTab(
     onRetryPlayback: () -> Unit,
     onEditCue: (Int) -> Unit,
     onSaveCueText: (Int, String) -> Unit = { _, _ -> },
-    onUpdateCueTiming: (Int, Long, Long) -> Unit = { _, _, _ -> }
+    onUpdateCueTiming: (Int, Long, Long) -> Unit = { _, _, _ -> },
+    floatingBottomBar: Boolean = false
 ) {
     val context = LocalContext.current
     val strings = LocalStrings.current
@@ -776,7 +778,17 @@ fun VideoPreviewTab(
             tonalElevation = 0.dp
         ) {
             Column(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                    .then(
+                        if (floatingBottomBar) {
+                            Modifier
+                                .navigationBarsPadding()
+                                .padding(bottom = 86.dp)
+                        } else {
+                            Modifier
+                        }
+                    ),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 if (videoUri != null && durationMs > 0L) {

@@ -1081,6 +1081,154 @@ fun EditCueDialog(
                     maxLines = 6,
                     modifier = Modifier.fillMaxWidth()
                 )
+                // Compact ASS quick tools: 3x3 \an alignment picker + quick override tag chips
+                var showAssGrid by remember { mutableStateOf(false) }
+                val isEnAss = settings.languageCode == "en"
+                val anRegex = remember { Regex("\\\\an([1-9])") }
+                val activeAn = remember(bodyText) { anRegex.find(bodyText)?.groupValues?.get(1)?.toIntOrNull() }
+                val applyAnTag: (Int) -> Unit = { num ->
+                    bodyText = when {
+                        activeAn == num -> {
+                            bodyText
+                                .replace(Regex("\\{\\s*\\\\an$num\\s*\\}"), "")
+                                .replace(Regex("\\\\an$num"), "")
+                        }
+                        anRegex.containsMatchIn(bodyText) -> {
+                            bodyText.replaceFirst(anRegex, Regex.escapeReplacement("\\an$num"))
+                        }
+                        bodyText.trimStart().startsWith("{") -> {
+                            val idx = bodyText.indexOf('{')
+                            bodyText.substring(0, idx + 1) + "\\an$num" + bodyText.substring(idx + 1)
+                        }
+                        else -> "{\\an$num}$bodyText"
+                    }
+                }
+                val appendQuickTag: (String) -> Unit = { tag ->
+                    bodyText = if (tag == "\\N") {
+                        bodyText + "\\N"
+                    } else if (bodyText.trimStart().startsWith("{") && bodyText.contains("}")) {
+                        val closeIdx = bodyText.indexOf('}')
+                        val inner = bodyText.substring(1, closeIdx)
+                        val cleanTag = tag.removePrefix("{").removeSuffix("}")
+                        "{" + inner + cleanTag + bodyText.substring(closeIdx)
+                    } else {
+                        tag + bodyText
+                    }
+                }
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        FilterChip(
+                            selected = showAssGrid || activeAn != null,
+                            onClick = { showAssGrid = !showAssGrid },
+                            label = {
+                                Text(
+                                    text = if (activeAn != null) "\\an$activeAn" else if (isEnAss) "Align \\an" else "Hizala \\an",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            },
+                            modifier = Modifier.height(30.dp)
+                        )
+                        val quickChips = remember(isEnAss) {
+                            listOf(
+                                (if (isEnAss) "Bold" else "Kalın") to "{\\b1}",
+                                (if (isEnAss) "Italic" else "İtalik") to "{\\i1}",
+                                (if (isEnAss) "Line Break" else "Yeni Satır") to "\\N",
+                                "Fade" to "{\\fad(300,300)}",
+                                (if (isEnAss) "Pos" else "Konum") to "{\\pos(960,540)}",
+                                (if (isEnAss) "Size" else "Boyut") to "{\\fs48}",
+                                (if (isEnAss) "Color" else "Renk") to "{\\c&HFFFFFF&}",
+                                (if (isEnAss) "Blur" else "Blur") to "{\\blur2}",
+                                (if (isEnAss) "Reset" else "Sıfırla") to "{\\r}"
+                            )
+                        }
+                        quickChips.forEach { (label, tag) ->
+                            AssistChip(
+                                onClick = { appendQuickTag(tag) },
+                                label = {
+                                    Text(label, style = MaterialTheme.typography.labelSmall)
+                                },
+                                modifier = Modifier.height(30.dp)
+                            )
+                        }
+                    }
+                    if (showAssGrid) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                            border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = if (isEnAss) "ASS Alignment (tap to insert/replace)" else "ASS Hizalama (eklemek/değiştirmek için dokun)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                val rows = listOf(
+                                    listOf(7 to "↖ 7", 8 to "↑ 8", 9 to "↗ 9"),
+                                    listOf(4 to "← 4", 5 to "• 5", 6 to "→ 6"),
+                                    listOf(1 to "↙ 1", 2 to "↓ 2", 3 to "↘ 3")
+                                )
+                                rows.forEach { rowItems ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        rowItems.forEach { (num, glyph) ->
+                                            val isSelected = activeAn == num
+                                            Surface(
+                                                onClick = { applyAnTag(num) },
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .height(34.dp),
+                                                shape = RoundedCornerShape(8.dp),
+                                                color = if (isSelected) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    MaterialTheme.colorScheme.surface
+                                                },
+                                                border = BorderStroke(
+                                                    width = if (isSelected) 1.5.dp else 0.75.dp,
+                                                    color = if (isSelected) {
+                                                        MaterialTheme.colorScheme.primary
+                                                    } else {
+                                                        MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+                                                    }
+                                                )
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Text(
+                                                        text = glyph,
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                                        color = if (isSelected) {
+                                                            MaterialTheme.colorScheme.onPrimary
+                                                        } else {
+                                                            MaterialTheme.colorScheme.onSurface
+                                                        }
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 if (!settings.originalTextAbove) origRefBlock()
                 Row(
                     modifier = Modifier.fillMaxWidth(),
