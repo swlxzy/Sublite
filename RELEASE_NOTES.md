@@ -9,3 +9,4 @@
 - **Unified Theme & Appearance card:** Moved Global UI Font Scale, Accent Color (Hex), and Subtitle List Text Color (Hex) into **Tema & Görünüm** alongside card styles, borders, tab indicator, and timeline colors.
 
 
+
