@@ -1,4 +1,4 @@
-# 5.1.0 — Vitro iOS 26 AGSL Liquid Glass & Clickable Credits
+# 5.1.0 — Vitro iOS 26 AGSL Liquid Glass & Clickable Credits 
 
 ## Major Changes
 - **Replaced Cloudy with Vitro (`io.github.itshedimisawi:vitro:0.1.0`):** Real iOS 26 calibrated AGSL Liquid Glass with rim refraction, color fringing, soft shadows, adaptive light/dark materials, and touch interaction response (Android 13+ full AGSL, Android 12 platform blur + lens, Android 6–11 blurred snapshot + lens).
