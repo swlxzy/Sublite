@@ -1,4 +1,4 @@
-# 5.0.0 — Redesign
+# 5.0.0 — Redesign 
 
 # NEW FEATURES
 - **Interactive Horizontal Subtitle Timeline (Video Preview)**: Displays every subtitle as a proportional horizontal block under the video preview with a live moving playhead and auto-follow playback.
