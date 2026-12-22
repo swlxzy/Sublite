@@ -7,6 +7,18 @@ enum class SubtitleFormat {
     SRT, ASS, SSA
 }
 
+enum class CardStyleTheme(val id: String) {
+    SOFT_ROUNDED("soft_rounded"),
+    SQUARE("square"),
+    WAVY("wavy"),
+    LIQUID_GLASS("liquid_glass");
+
+    companion object {
+        fun fromId(id: String): CardStyleTheme =
+            entries.firstOrNull { it.id.equals(id, ignoreCase = true) } ?: SOFT_ROUNDED
+    }
+}
+
 data class AssStyle(
     val name: String = "Default",
     val fontName: String = "Arial",
@@ -218,8 +230,13 @@ data class AppSettings(
     val aiProviderOrder: String = "gemini,deepseek,zai,openai,openrouter,groq,custom",
     val settingsOrder: String = "language,export,cps,ai,theme,styles,glossary,custom",
     val mediaSessionRpcEnabled: Boolean = false,
-    val videoSoftwareDecode: Boolean = false
+    val videoSoftwareDecode: Boolean = false,
+    val cardStyleId: String = "soft_rounded",
+    val reducedMotion: Boolean = false,
+    val showTimelineInPreview: Boolean = true
 ) {
+    fun activeCardStyle(): CardStyleTheme = CardStyleTheme.fromId(cardStyleId)
+
     fun activeAiProvider(): AiProvider = AiProvider.fromId(aiProviderId)
 
     fun apiKeyFor(provider: AiProvider): String {

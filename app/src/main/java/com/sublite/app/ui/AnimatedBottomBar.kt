@@ -1,0 +1,266 @@
+package com.sublite.app.ui
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import com.sublite.app.model.CardStyleTheme
+import com.sublite.app.ui.theme.LocalCardStyle
+import com.sublite.app.ui.theme.LocalReducedMotion
+import com.sublite.app.ui.theme.LocalSubliteTheme
+import com.sublite.app.ui.theme.LocalTabIndicatorColor
+import com.sublite.app.ui.theme.shapeForCardStyle
+import kotlin.math.roundToInt
+
+data class BottomTabItem(
+    val id: Int,
+    val label: String,
+    val icon: ImageVector
+)
+
+/**
+ * Custom animated bottom navigation bar for SubLite v5.0.0 ("Redesign").
+ * Features:
+ * - Sliding indicator pill rendered in a contrasting accent color distinct from the active theme.
+ * - Subtle overshoot bounce ("slide & settle") as the pill travels between tabs.
+ * - Previous tab icon shrinks slightly while the newly selected tab icon pops slightly larger.
+ * - Adapts container and pill shape to the selected CardStyleTheme (Liquid Glass, Wavy, Square, Soft Rounded).
+ * - Honors the Reduced Motion setting.
+ */
+@Composable
+fun AnimatedSubLiteBottomBar(
+    tabs: List<BottomTabItem>,
+    selectedTabId: Int,
+    onSelectTab: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (tabs.isEmpty()) return
+
+    val cardStyle = LocalCardStyle.current
+    val reducedMotion = LocalReducedMotion.current
+    val themeDef = LocalSubliteTheme.current
+    val contrastColor = LocalTabIndicatorColor.current
+    val density = LocalDensity.current
+
+    val selectedIndex = remember(tabs, selectedTabId) {
+        tabs.indexOfFirst { it.id == selectedTabId }.coerceAtLeast(0)
+    }
+
+    // Animated fractional tab slot index with spring overshoot so it slightly slides past and settles
+    val indicatorPos = remember { Animatable(selectedIndex.toFloat()) }
+    LaunchedEffect(selectedIndex, reducedMotion) {
+        if (reducedMotion) {
+            indicatorPos.snapTo(selectedIndex.toFloat())
+        } else {
+            indicatorPos.animateTo(
+                targetValue = selectedIndex.toFloat(),
+                animationSpec = spring(
+                    dampingRatio = 0.62f,
+                    stiffness = 380f
+                )
+            )
+        }
+    }
+
+    val barShape = when (cardStyle) {
+        CardStyleTheme.SQUARE -> RoundedCornerShape(0.dp)
+        CardStyleTheme.LIQUID_GLASS -> RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
+        CardStyleTheme.WAVY -> RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
+        CardStyleTheme.SOFT_ROUNDED -> RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp)
+    }
+
+    val barBackgroundModifier = when (cardStyle) {
+        CardStyleTheme.LIQUID_GLASS -> Modifier
+            .clip(barShape)
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        if (themeDef.isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.78f),
+                        MaterialTheme.colorScheme.surface.copy(alpha = 0.82f)
+                    )
+                )
+            )
+            .border(
+                width = 1.dp,
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = if (themeDef.isDark) 0.42f else 0.9f),
+                        Color.Transparent
+                    )
+                ),
+                shape = barShape
+            )
+        else -> Modifier
+            .clip(barShape)
+            .background(MaterialTheme.colorScheme.surface)
+            .border(
+                width = 0.75.dp,
+                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
+                shape = barShape
+            )
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(barBackgroundModifier)
+            .navigationBarsPadding()
+            .height(68.dp)
+            .padding(horizontal = 6.dp, vertical = 6.dp)
+    ) {
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth().fillMaxHeight()) {
+            val totalWidthPx = with(density) { maxWidth.toPx() }
+            val slotWidthPx = totalWidthPx / tabs.size.toFloat()
+            val slotWidthDp = with(density) { slotWidthPx.toDp() }
+            val pillHorizontalMarginDp = 6.dp
+            val pillWidthDp = (slotWidthDp - pillHorizontalMarginDp * 2).coerceAtLeast(36.dp)
+            val pillWidthPx = with(density) { pillWidthDp.toPx() }
+
+            val pillOffsetX = (indicatorPos.value * slotWidthPx) + ((slotWidthPx - pillWidthPx) / 2f)
+            val pillShape = shapeForCardStyle(cardStyle, compact = true)
+
+            // Sliding contrasting indicator pill behind the selected tab icon/label
+            Box(
+                modifier = Modifier
+                    .offset { IntOffset(pillOffsetX.roundToInt(), 0) }
+                    .width(pillWidthDp)
+                    .fillMaxHeight()
+                    .clip(pillShape)
+                    .background(
+                        if (cardStyle == CardStyleTheme.LIQUID_GLASS) {
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    contrastColor.copy(alpha = 0.34f),
+                                    contrastColor.copy(alpha = 0.16f)
+                                )
+                            )
+                        } else {
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    contrastColor.copy(alpha = 0.24f),
+                                    contrastColor.copy(alpha = 0.14f)
+                                )
+                            )
+                        }
+                    )
+                    .border(
+                        width = 1.25.dp,
+                        color = contrastColor.copy(alpha = if (cardStyle == CardStyleTheme.LIQUID_GLASS) 0.78f else 0.58f),
+                        shape = pillShape
+                    )
+            )
+
+            // Tab items row
+            Row(modifier = Modifier.fillMaxWidth().fillMaxHeight()) {
+                tabs.forEachIndexed { idx, tab ->
+                    val isSelected = idx == selectedIndex
+                    val iconScale by animateFloatAsState(
+                        targetValue = if (isSelected) 1.12f else 0.92f,
+                        animationSpec = if (reducedMotion) {
+                            spring(stiffness = Spring.StiffnessHigh)
+                        } else {
+                            spring(
+                                dampingRatio = 0.52f,
+                                stiffness = 420f
+                            )
+                        },
+                        label = "tabIconScale_${tab.id}"
+                    )
+                    val labelScale by animateFloatAsState(
+                        targetValue = if (isSelected) 1.03f else 0.96f,
+                        animationSpec = if (reducedMotion) tween(0) else tween(180),
+                        label = "tabLabelScale_${tab.id}"
+                    )
+                    val iconColor by animateColorAsState(
+                        targetValue = if (isSelected) contrastColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                        animationSpec = if (reducedMotion) tween(0) else tween(200),
+                        label = "tabIconColor_${tab.id}"
+                    )
+                    val labelColor by animateColorAsState(
+                        targetValue = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                        animationSpec = if (reducedMotion) tween(0) else tween(200),
+                        label = "tabLabelColor_${tab.id}"
+                    )
+                    val interactionSource = remember { MutableInteractionSource() }
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clickable(
+                                interactionSource = interactionSource,
+                                indication = null
+                            ) { onSelectTab(tab.id) },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = tab.icon,
+                            contentDescription = tab.label,
+                            tint = iconColor,
+                            modifier = Modifier
+                                .size(22.dp)
+                                .graphicsLayer {
+                                    scaleX = iconScale
+                                    scaleY = iconScale
+                                }
+                        )
+                        Text(
+                            text = tab.label,
+                            color = labelColor,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .padding(top = 2.dp)
+                                .graphicsLayer {
+                                    scaleX = labelScale
+                                    scaleY = labelScale
+                                }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

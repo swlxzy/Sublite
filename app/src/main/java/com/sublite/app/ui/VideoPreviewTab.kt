@@ -89,7 +89,8 @@ fun VideoPreviewTab(
     onJumpToSubtitleLine: (Int) -> Unit = {},
     onRetryPlayback: () -> Unit,
     onEditCue: (Int) -> Unit,
-    onSaveCueText: (Int, String) -> Unit = { _, _ -> }
+    onSaveCueText: (Int, String) -> Unit = { _, _ -> },
+    onUpdateCueTiming: (Int, Long, Long) -> Unit = { _, _, _ -> }
 ) {
     val context = LocalContext.current
     val strings = LocalStrings.current
@@ -748,6 +749,21 @@ fun VideoPreviewTab(
                     }
                 }
             }
+        }
+
+        // Interactive horizontal subtitle timeline below the video preview
+        if (settings.showTimelineInPreview) {
+            SubtitleTimeline(
+                cues = cues,
+                activeCueIndices = activeCueIndices,
+                currentPositionMs = if (isScrubbing) scrubPosMs else currentPositionMs,
+                durationMs = durationMs,
+                isPlaying = isPlaying,
+                zoomLabel = strings.timelineZoomLabel,
+                hintText = strings.timelineHint,
+                onSeekTo = { ms -> onSeekTo(ms) },
+                onUpdateCueTiming = onUpdateCueTiming
+            )
         }
 
         // Compact fixed transport controls bar below the stage

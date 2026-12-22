@@ -805,6 +805,22 @@ class MainViewModel : ViewModel() {
         }
     }
 
+    fun updateCueTiming(index: Int, newStartMs: Long, newEndMs: Long) {
+        val current = _cues.value
+        if (index !in current.indices) return
+        val before = current[index]
+        val safeStart = newStartMs.coerceAtLeast(0L)
+        val safeEnd = newEndMs.coerceAtLeast(safeStart + 100L)
+        if (before.startMs == safeStart && before.endMs == safeEnd) return
+        val after = before.copy(
+            startMs = safeStart,
+            endMs = safeEnd,
+            isModified = true
+        )
+        pushUndo(UndoAction.EditCue(index, before, after))
+        applyListUpdate(current.toMutableList().apply { set(index, after) })
+    }
+
     fun addCueAfter(afterIndex: Int, startMs: Long, endMs: Long, text: String) {
         val current = _cues.value
         val insertIdx = (afterIndex + 1).coerceIn(0, current.size)

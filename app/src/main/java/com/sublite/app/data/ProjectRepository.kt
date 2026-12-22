@@ -345,7 +345,10 @@ class ProjectRepository(context: Context) {
             aiProviderOrder = obj.optString("aiProviderOrder", "gemini,deepseek,zai,openai,openrouter,groq,custom").ifBlank { "gemini,deepseek,zai,openai,openrouter,groq,custom" },
             settingsOrder = obj.optString("settingsOrder", "language,export,cps,ai,theme,styles,glossary,custom").ifBlank { "language,export,cps,ai,theme,styles,glossary,custom" },
             mediaSessionRpcEnabled = obj.optBoolean("mediaSessionRpcEnabled", false),
-            videoSoftwareDecode = obj.optBoolean("videoSoftwareDecode", false)
+            videoSoftwareDecode = obj.optBoolean("videoSoftwareDecode", false),
+            cardStyleId = obj.optString("cardStyleId", "soft_rounded").ifBlank { "soft_rounded" },
+            reducedMotion = obj.optBoolean("reducedMotion", false),
+            showTimelineInPreview = obj.optBoolean("showTimelineInPreview", true)
         )
     }
 
@@ -387,6 +390,9 @@ class ProjectRepository(context: Context) {
             put("settingsOrder", settings.settingsOrder)
             put("mediaSessionRpcEnabled", settings.mediaSessionRpcEnabled)
             put("videoSoftwareDecode", settings.videoSoftwareDecode)
+            put("cardStyleId", settings.cardStyleId)
+            put("reducedMotion", settings.reducedMotion)
+            put("showTimelineInPreview", settings.showTimelineInPreview)
         }
         atomicWriteText(prefsFile, obj.toString())
     }

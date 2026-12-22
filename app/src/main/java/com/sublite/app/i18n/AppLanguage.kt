@@ -35,7 +35,19 @@ data class CustomizationStrings(
     val settingsCardTheme: String,
     val settingsCardStyles: String,
     val settingsCardGlossary: String,
-    val settingsCardCustom: String
+    val settingsCardCustom: String,
+    val cardStyleTitle: String = "Card Style",
+    val cardStyleDesc: String = "Choose the shape and surface appearance of boxes across the app.",
+    val cardStyleSoftRounded: String = "Soft Rounded",
+    val cardStyleSquare: String = "Full Square",
+    val cardStyleWavy: String = "Wavy Box",
+    val cardStyleLiquidGlass: String = "Liquid Glass",
+    val reducedMotionTitle: String = "Reduced Motion",
+    val reducedMotionDesc: String = "Disable tab bounce, pyramid list reveals, and transition animations.",
+    val timelineZoomLabel: String = "Timeline",
+    val timelineHint: String = "Load or add subtitles to see timeline blocks",
+    val timelineToggleTitle: String = "Show Subtitle Timeline",
+    val timelineToggleDesc: String = "Display the zoomable horizontal subtitle timeline below the video preview."
 )
 
 class LocalizedStrings(
@@ -318,6 +330,18 @@ class LocalizedStrings(
     val settingsCardStyles: String get() = customization.settingsCardStyles
     val settingsCardGlossary: String get() = customization.settingsCardGlossary
     val settingsCardCustom: String get() = customization.settingsCardCustom
+    val cardStyleTitle: String get() = customization.cardStyleTitle
+    val cardStyleDesc: String get() = customization.cardStyleDesc
+    val cardStyleSoftRounded: String get() = customization.cardStyleSoftRounded
+    val cardStyleSquare: String get() = customization.cardStyleSquare
+    val cardStyleWavy: String get() = customization.cardStyleWavy
+    val cardStyleLiquidGlass: String get() = customization.cardStyleLiquidGlass
+    val reducedMotionTitle: String get() = customization.reducedMotionTitle
+    val reducedMotionDesc: String get() = customization.reducedMotionDesc
+    val timelineZoomLabel: String get() = customization.timelineZoomLabel
+    val timelineHint: String get() = customization.timelineHint
+    val timelineToggleTitle: String get() = customization.timelineToggleTitle
+    val timelineToggleDesc: String get() = customization.timelineToggleDesc
 }
 
 private val trStrings = LocalizedStrings(
@@ -585,7 +609,19 @@ private val trStrings = LocalizedStrings(
         settingsCardTheme = "Tema ve Görünüm",
         settingsCardStyles = "ASS Stilleri",
         settingsCardGlossary = "Sözlük & Editör",
-        settingsCardCustom = "Özelleştirme"
+        settingsCardCustom = "Özelleştirme",
+        cardStyleTitle = "Kutu & Stil Teması",
+        cardStyleDesc = "Uygulama genelindeki kutu ve kartların şeklini/yüzeyini seçin.",
+        cardStyleSoftRounded = "Hafif Radius",
+        cardStyleSquare = "Full Kare",
+        cardStyleWavy = "Dalgalı Kutu",
+        cardStyleLiquidGlass = "Liquid Glass",
+        reducedMotionTitle = "Azaltılmış Hareketlilik",
+        reducedMotionDesc = "Sekme sekme/kayma, piramit liste büyüme ve geçiş animasyonlarını kapatır.",
+        timelineZoomLabel = "Zaman Çizelgesi",
+        timelineHint = "Altyazı blokları için bir altyazı yükleyin veya ekleyin",
+        timelineToggleTitle = "Altyazı Zaman Çizelgesi",
+        timelineToggleDesc = "Video önizlemenin altında büyütülebilir yatay zaman çizelgesini göster."
     ),
 
     exitTitle = "Uygulamadan Çık",
@@ -859,7 +895,19 @@ private val enStrings = LocalizedStrings(
         settingsCardTheme = "Theme & Appearance",
         settingsCardStyles = "ASS Styles",
         settingsCardGlossary = "Glossary & Editor",
-        settingsCardCustom = "Customization"
+        settingsCardCustom = "Customization",
+        cardStyleTitle = "Card & Style Theme",
+        cardStyleDesc = "Choose the shape and surface appearance of cards across the app.",
+        cardStyleSoftRounded = "Soft Rounded",
+        cardStyleSquare = "Full Square",
+        cardStyleWavy = "Wavy Box",
+        cardStyleLiquidGlass = "Liquid Glass",
+        reducedMotionTitle = "Reduced Motion",
+        reducedMotionDesc = "Disable tab bounce, pyramid list reveals, and transition animations.",
+        timelineZoomLabel = "Timeline",
+        timelineHint = "Load or add subtitles to view blocks on the timeline",
+        timelineToggleTitle = "Subtitle Timeline",
+        timelineToggleDesc = "Show the zoomable horizontal subtitle timeline below the video preview."
     ),
 
     exitTitle = "Exit App",

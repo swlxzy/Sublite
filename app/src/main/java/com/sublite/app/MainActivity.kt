@@ -12,7 +12,18 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -54,6 +65,8 @@ import com.sublite.app.i18n.LocalStrings
 import com.sublite.app.i18n.resolveStrings
 import com.sublite.app.model.SaveState
 import com.sublite.app.model.TrackOption
+import com.sublite.app.ui.AnimatedSubLiteBottomBar
+import com.sublite.app.ui.BottomTabItem
 import com.sublite.app.ui.EditCueDialog
 import com.sublite.app.ui.ImportExportTab
 import com.sublite.app.ui.SettingsTab
@@ -86,7 +99,9 @@ class MainActivity : ComponentActivity() {
                 themeDef = themeDef,
                 borderWidthDp = settings.cardBorderWidthDp,
                 borderColorHex = settings.cardBorderColorHex,
-                accentColorHex = settings.accentColorHex
+                accentColorHex = settings.accentColorHex,
+                cardStyle = settings.activeCardStyle(),
+                reducedMotion = settings.reducedMotion
             ) {
                 SubLiteApp(
                     viewModel = viewModel,
@@ -138,10 +153,14 @@ private fun SubLiteApp(
             arrayListOf(
                 "--avcodec-hw=any",
                 "--avcodec-threads=0",
-                "--file-caching=800",
-                "--network-caching=800",
-                "--live-caching=800",
-                "--audio-time-stretch"
+                "--avcodec-fast",
+                "--avcodec-skiploopfilter=1",
+                "--file-caching=500",
+                "--network-caching=500",
+                "--live-caching=500",
+                "--clock-jitter=0",
+                "--drop-late-frames",
+                "--skip-frames"
             )
         )
     }
@@ -300,12 +319,12 @@ private fun SubLiteApp(
         val safe = if (durationMs > 0L) targetMs.coerceIn(0L, durationMs) else targetMs.coerceAtLeast(0L)
         hasEnded = false
         pendingSeekTargetMs = safe
-        pendingSeekDeadlineMs = System.currentTimeMillis() + 2_500L
+        pendingSeekDeadlineMs = System.currentTimeMillis() + 1_200L
         runCatching {
-            // Accurate seek prevents LibVLC from snapping backwards to an earlier keyframe (e.g. +5s jumping -5s on MKV/HEVC)
-            mediaPlayer.setTime(safe, false)
+            // Fast seek keeps UI & video responsive without multi-second frame decode stalls.
+            mediaPlayer.setTime(safe, true)
         }.onFailure {
-            mediaPlayer.time = safe
+            runCatching { mediaPlayer.time = safe }
         }
         viewModel.updatePlaybackPosition(safe)
     }
@@ -333,10 +352,10 @@ private fun SubLiteApp(
                 media.addOption(":codec=avcodec,all")
                 media.addOption(":avcodec-threads=0")
                 media.addOption(":no-avcodec-hurry-up")
-                media.addOption(":file-caching=1200")
+                media.addOption(":file-caching=900")
             } else {
                 media.setHWDecoderEnabled(true, false)
-                media.addOption(":file-caching=800")
+                media.addOption(":file-caching=500")
             }
             mediaPlayer.media = media
             media.release()
@@ -420,6 +439,10 @@ private fun SubLiteApp(
                         hasEnded = false
                         isBuffering = false
                         playerError = null
+                        runCatching {
+                            if (mediaPlayer.volume < 100) mediaPlayer.volume = 100
+                            if (audioDelayMs != 0L) mediaPlayer.audioDelay = audioDelayMs * 1000L
+                        }
                     }
                     refreshTracks()
                 }
@@ -495,45 +518,22 @@ private fun SubLiteApp(
             containerColor = MaterialTheme.colorScheme.background,
             contentColor = MaterialTheme.colorScheme.onBackground,
             bottomBar = {
-                NavigationBar(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    contentColor = MaterialTheme.colorScheme.onSurface
-                ) {
-                    orderedTabIds.forEach { tabId ->
+                val navItems = remember(orderedTabIds, strings) {
+                    orderedTabIds.map { tabId ->
                         when (tabId) {
-                            0 -> NavigationBarItem(
-                                selected = selectedTab == 0,
-                                onClick = { selectedTab = 0 },
-                                icon = { Icon(Icons.Default.Movie, contentDescription = null) },
-                                label = { Text(strings.tabPreview, maxLines = 1) }
-                            )
-                            1 -> NavigationBarItem(
-                                selected = selectedTab == 1,
-                                onClick = { selectedTab = 1 },
-                                icon = { Icon(Icons.Default.Subtitles, contentDescription = null) },
-                                label = { Text(strings.tabSubtitles, maxLines = 1) }
-                            )
-                            2 -> NavigationBarItem(
-                                selected = selectedTab == 2,
-                                onClick = { selectedTab = 2 },
-                                icon = { Icon(Icons.Default.CompareArrows, contentDescription = null) },
-                                label = { Text(strings.tabCompare, maxLines = 1) }
-                            )
-                            3 -> NavigationBarItem(
-                                selected = selectedTab == 3,
-                                onClick = { selectedTab = 3 },
-                                icon = { Icon(Icons.Default.ImportExport, contentDescription = null) },
-                                label = { Text(strings.tabProjects, maxLines = 1) }
-                            )
-                            4 -> NavigationBarItem(
-                                selected = selectedTab == 4,
-                                onClick = { selectedTab = 4 },
-                                icon = { Icon(Icons.Default.Settings, contentDescription = null) },
-                                label = { Text(strings.tabSettings, maxLines = 1) }
-                            )
+                            0 -> BottomTabItem(0, strings.tabPreview, Icons.Default.Movie)
+                            1 -> BottomTabItem(1, strings.tabSubtitles, Icons.Default.Subtitles)
+                            2 -> BottomTabItem(2, strings.tabCompare, Icons.Default.CompareArrows)
+                            3 -> BottomTabItem(3, strings.tabProjects, Icons.Default.ImportExport)
+                            else -> BottomTabItem(4, strings.tabSettings, Icons.Default.Settings)
                         }
                     }
                 }
+                AnimatedSubLiteBottomBar(
+                    tabs = navItems,
+                    selectedTabId = selectedTab,
+                    onSelectTab = { selectedTab = it }
+                )
             }
         ) { innerPadding ->
             Box(
@@ -543,10 +543,27 @@ private fun SubLiteApp(
             ) {
                 // Keep VideoPreviewTab permanently mounted so VLCVideoLayout/TextureView
                 // is never detached or recreated when switching between Subtitle and Video tabs.
+                val previewAlpha by animateFloatAsState(
+                    targetValue = if (selectedTab == 0) 1f else 0f,
+                    animationSpec = if (settings.reducedMotion) tween(0) else tween(200),
+                    label = "previewAlpha"
+                )
+                val previewScale by animateFloatAsState(
+                    targetValue = if (selectedTab == 0) 1f else 0.96f,
+                    animationSpec = if (settings.reducedMotion) tween(0) else spring(
+                        dampingRatio = 0.78f,
+                        stiffness = Spring.StiffnessMediumLow
+                    ),
+                    label = "previewScale"
+                )
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .graphicsLayer { alpha = if (selectedTab == 0) 1f else 0f }
+                        .graphicsLayer {
+                            alpha = previewAlpha
+                            scaleX = previewScale
+                            scaleY = previewScale
+                        }
                 ) {
                     VideoPreviewTab(
                         mediaPlayer = mediaPlayer,
@@ -609,6 +626,10 @@ private fun SubLiteApp(
                             } else if (hasEnded || (durationMs > 0L && currentPositionMs >= durationMs - 300L)) {
                                 videoUri?.let { loadVideoUri(it, startPositionMs = 0L, autoPlay = true) }
                             } else {
+                                runCatching {
+                                    if (mediaPlayer.volume < 100) mediaPlayer.volume = 100
+                                    if (audioDelayMs != 0L) mediaPlayer.audioDelay = audioDelayMs * 1000L
+                                }
                                 mediaPlayer.play()
                             }
                         },
@@ -627,17 +648,48 @@ private fun SubLiteApp(
                             if (c != null) {
                                 viewModel.updateCue(idx, c.startMs, c.endMs, newText)
                             }
+                        },
+                        onUpdateCueTiming = { idx, newStartMs, newEndMs ->
+                            viewModel.updateCueTiming(idx, newStartMs, newEndMs)
                         }
                     )
                 }
 
-                if (selectedTab != 0) {
+                AnimatedContent(
+                    targetState = selectedTab,
+                    transitionSpec = {
+                        if (settings.reducedMotion) {
+                            fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                        } else {
+                            val forward = orderedTabIds.indexOf(targetState) >= orderedTabIds.indexOf(initialState)
+                            val dir = if (forward) 1 else -1
+                            (slideInHorizontally(
+                                animationSpec = spring(
+                                    dampingRatio = 0.76f,
+                                    stiffness = Spring.StiffnessMediumLow
+                                ),
+                                initialOffsetX = { fullWidth -> dir * (fullWidth / 5) }
+                            ) + fadeIn(tween(220)) + scaleIn(
+                                initialScale = 0.96f,
+                                animationSpec = spring(dampingRatio = 0.76f, stiffness = Spring.StiffnessMediumLow)
+                            )) togetherWith (slideOutHorizontally(
+                                animationSpec = tween(180),
+                                targetOffsetX = { fullWidth -> -dir * (fullWidth / 7) }
+                            ) + fadeOut(tween(150)) + scaleOut(
+                                targetScale = 0.97f,
+                                animationSpec = tween(150)
+                            )) using SizeTransform(clip = false)
+                        }
+                    },
+                    label = "tabContentTransition"
+                ) { tab ->
+                if (tab != 0) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .background(MaterialTheme.colorScheme.background)
                     ) {
-                        when (selectedTab) {
+                        when (tab) {
                     1 -> SubtitleEditorTab(
                         cues = cues,
                         format = metadata.format,
@@ -753,6 +805,7 @@ private fun SubLiteApp(
                     )
                         }
                     }
+                }
                 }
             }
         }

@@ -46,7 +46,12 @@ import com.sublite.app.i18n.LocalStrings
 import com.sublite.app.model.AiProvider
 import com.sublite.app.model.AppSettings
 import com.sublite.app.model.AssStyle
+import com.sublite.app.model.CardStyleTheme
 import com.sublite.app.ui.theme.LocalCardBorder
+import com.sublite.app.ui.theme.LocalCardShape
+import com.sublite.app.ui.theme.LocalReducedMotion
+import com.sublite.app.ui.theme.shapeForCardStyle
+import com.sublite.app.ui.theme.staggeredPyramidAppear
 import com.sublite.app.ui.theme.parseHexColorOrNull
 import com.sublite.app.ui.theme.resolveSubliteTheme
 
@@ -138,8 +143,15 @@ fun SettingsTab(
         }
 
         // Dynamic reorderable settings sections (About remains pinned at the bottom)
-        orderedSettingsKeys.forEach { cardKey ->
+        orderedSettingsKeys.forEachIndexed { cardIndex, cardKey ->
             item(key = "settings_card_$cardKey") {
+                Box(
+                    modifier = Modifier.staggeredPyramidAppear(
+                        index = cardIndex,
+                        reducedMotion = settings.reducedMotion,
+                        stepDelayMs = 42
+                    )
+                ) {
                 when (cardKey) {
                     "language" -> {
 
@@ -644,6 +656,113 @@ fun SettingsTab(
                             }
                         ) { Text(strings.apply) }
                     }
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                    Text(
+                        text = strings.cardStyleTitle,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = strings.cardStyleDesc,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    val styleOptions = listOf(
+                        CardStyleTheme.SOFT_ROUNDED to strings.cardStyleSoftRounded,
+                        CardStyleTheme.SQUARE to strings.cardStyleSquare,
+                        CardStyleTheme.WAVY to strings.cardStyleWavy,
+                        CardStyleTheme.LIQUID_GLASS to strings.cardStyleLiquidGlass
+                    )
+                    val activeStyle = settings.activeCardStyle()
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        styleOptions.chunked(2).forEach { rowItems ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                rowItems.forEach { (styleOption, label) ->
+                                    val isSelected = activeStyle == styleOption
+                                    val previewShape = shapeForCardStyle(styleOption, compact = true)
+                                    val bg = when {
+                                        styleOption == CardStyleTheme.LIQUID_GLASS && isSelected ->
+                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
+                                        styleOption == CardStyleTheme.LIQUID_GLASS ->
+                                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f)
+                                        isSelected ->
+                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
+                                        else ->
+                                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(44.dp)
+                                            .clip(previewShape)
+                                            .background(bg)
+                                            .border(
+                                                width = if (isSelected) 1.5.dp else 1.dp,
+                                                color = if (isSelected) MaterialTheme.colorScheme.primary
+                                                else MaterialTheme.colorScheme.outline.copy(alpha = 0.55f),
+                                                shape = previewShape
+                                            )
+                                            .clickable {
+                                                onUpdateSettings { it.copy(cardStyleId = styleOption.id) }
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (isSelected) MaterialTheme.colorScheme.primary
+                                            else MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(strings.reducedMotionTitle, style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                text = strings.reducedMotionDesc,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = settings.reducedMotion,
+                            onCheckedChange = { enabled ->
+                                onUpdateSettings { it.copy(reducedMotion = enabled) }
+                            }
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(strings.timelineToggleTitle, style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                text = strings.timelineToggleDesc,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = settings.showTimelineInPreview,
+                            onCheckedChange = { enabled ->
+                                onUpdateSettings { it.copy(showTimelineInPreview = enabled) }
+                            }
+                        )
+                    }
                 }
             }
                     }
@@ -945,6 +1064,7 @@ fun SettingsTab(
             }
 
                     }
+                }
                 }
             }
         }

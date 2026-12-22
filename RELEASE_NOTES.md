@@ -1,14 +1,19 @@
-# 4.5.0 
+# 5.0.0 — Redesign
 
 # NEW FEATURES
-- **Global UI Font Scale**: Adjust overall app text size (`85% – 125%`) uniformly across all tabs and dialogs from the new Customization card
-- **Custom Accent & Subtitle Text Colors**: Override the primary accent color (buttons, sliders, active tabs) and subtitle list text color via hex codes with live color swatches
-- **Custom Ordering**: Reorder bottom navigation tabs, Settings section cards (About remains pinned at the bottom), and AI providers in the picker sheet
-- **Dedicated Customization Card**: Centralized section in Settings for global font scale, accent/text colors, tab order, settings order, and AI provider order
-- **Add New ASS Style**: Added a `+ Add Style` button inside the ASS Styles dialog to create and immediately edit custom styles
+- **Interactive Horizontal Subtitle Timeline (Video Preview)**: Displays every subtitle as a proportional horizontal block under the video preview with a live moving playhead and auto-follow playback.
+  - Tap any subtitle block to jump the video directly to its start time
+  - Drag a block left or right to shift its start/end timing while preserving duration
+  - Pinch-to-zoom with two fingers or use the zoom slider / `-` `+` buttons to stretch or compress the timeline scale without modifying data
+  - Can be toggled on or off from Settings
+- **Card & Surface Style Themes**: Added 4 selectable visual styles across the app:
+  - **Soft Rounded** (classic subtle corner radius)
+  - **Full Square** (sharp 0dp corners)
+  - **Wavy Box** (custom organic sinusoidal wavy edges)
+  - **Liquid Glass** (translucent frosted glass surfaces with specular borders)
+- **Animated Bottom Navigation Bar**: Sliding indicator pill in a contrasting accent color distinct from the active theme, overshoot "slide & settle" bounce physics, and subtle icon pop/shrink animations on tab switches.
+- **Tab & List Animations**: Theme-aware slide + fade + scale transitions between tabs, plus staggered "pyramid grow & settle" reveal animations for stacked subtitle rows and settings cards.
+- **Reduced Motion**: Added a Reduced Motion toggle in Settings to turn off tab bounce, pyramid list reveals, and transition animations whenever preferred.
 
 # FIX & IMPROVEMENT
-- Moved the VLC-style video title overlay above the video frame in the letterbox area so it never covers video content
-- Multi-select action bar in Subtitles now displays actual selected line numbers (e.g., `4 selected (#1, #2, #3, #4)`)
-- Made long ASS effect blocks scrollable and height-capped in both the Compare tab (`Inspect Effects`) and the Line Editor dialog (expanded original text & effect tags editor)
-- Enlarged the `New Folder` / `Klasör Oluştur` button in the Projects tab for better visual balance and touch target size
+- **Fixed Video Pause/Resume Audio Cutoff & Seek Stalls**: Tuned LibVLC decoding/caching options, switched seeks to fast responsive seeking with a shorter stale-event deadline, and ensured audio volume and delay are cleanly maintained after pause/resume.

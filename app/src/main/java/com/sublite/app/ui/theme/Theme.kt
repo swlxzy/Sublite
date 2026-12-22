@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import android.app.Activity
+import com.sublite.app.model.CardStyleTheme
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -245,6 +246,8 @@ fun SubLiteTheme(
     borderWidthDp: Float = 1f,
     borderColorHex: String = "",
     accentColorHex: String = "",
+    cardStyle: CardStyleTheme = CardStyleTheme.SOFT_ROUNDED,
+    reducedMotion: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val resolvedBorderColor = parseHexColorOrNull(borderColorHex) ?: themeDef.defaultBorderColor
@@ -317,12 +320,21 @@ fun SubLiteTheme(
         }
     }
 
+    val cardShape = shapeForCardStyle(cardStyle, compact = false)
+    val themeShapes = shapesForCardStyle(cardStyle)
+    val tabIndicatorColor = computeTabIndicatorColor(resolvedPrimary, themeDef.secondary, themeDef.isDark)
+
     CompositionLocalProvider(
         LocalSubliteTheme provides themeDef,
-        LocalCardBorder provides cardBorder
+        LocalCardBorder provides cardBorder,
+        LocalCardStyle provides cardStyle,
+        LocalCardShape provides cardShape,
+        LocalReducedMotion provides reducedMotion,
+        LocalTabIndicatorColor provides tabIndicatorColor
     ) {
         MaterialTheme(
             colorScheme = scheme,
+            shapes = themeShapes,
             content = content
         )
     }

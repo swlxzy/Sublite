@@ -53,6 +53,11 @@ import com.sublite.app.parser.SubtitleParser
 import com.sublite.app.util.CpsCalculator
 import com.sublite.app.util.CpsLevel
 import com.sublite.app.ui.theme.LocalCardBorder
+import com.sublite.app.ui.theme.LocalCardShape
+import com.sublite.app.ui.theme.LocalCardStyle
+import com.sublite.app.ui.theme.LocalReducedMotion
+import com.sublite.app.ui.theme.staggeredPyramidAppear
+import com.sublite.app.model.CardStyleTheme
 import com.sublite.app.util.TimingAnalysisReport
 import kotlinx.coroutines.launch
 
@@ -711,16 +716,29 @@ private fun SubtitleCueRow(
     val isCpsWarning = settings.cpsEnabled && cue.isDialogue && cps.level == CpsLevel.WARNING
     val unsupportedTags = remember(cue.text) { CpsCalculator.findUnsupportedAssTags(cue.text) }
 
+    val cardStyle = LocalCardStyle.current
+    val cardShape = LocalCardShape.current
+    val reducedMotion = LocalReducedMotion.current
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
+            .staggeredPyramidAppear(
+                index = (lineNumber - 1) % 8,
+                reducedMotion = reducedMotion,
+                stepDelayMs = 30,
+                maxStaggerItems = 8,
+                restartKey = cue.id
+            )
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+        shape = cardShape,
         colors = CardDefaults.cardColors(
             containerColor = when {
                 isSelected -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.22f)
                 isActive -> MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
                 isCpsProblem -> Color(0xFFEF5350).copy(alpha = 0.11f)
                 isCpsWarning -> Color(0xFFFFB300).copy(alpha = 0.08f)
+                cardStyle == CardStyleTheme.LIQUID_GLASS -> MaterialTheme.colorScheme.surface.copy(alpha = 0.68f)
                 else -> MaterialTheme.colorScheme.surface
             }
         ),
