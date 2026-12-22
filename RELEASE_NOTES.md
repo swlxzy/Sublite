@@ -1,7 +1,7 @@
-# 5.0.4 — Floating Crystal Liquid Glass, Full Profile JSON & Open-Source Credits
+# 5.1.0 — Vitro iOS 26 AGSL Liquid Glass & Clickable Credits
 
-## Improved
-- **True Floating Liquid Glass Capsule:** Removed the muddy double grey wash on the bottom bar. Now floats as a rounded capsule (`34.dp`) with stronger GPU backdrop blur (`radius = 32`), pure crystal-white glass sheen, and a subtle chromatic edge refraction rim.
-- **Subtitle text contrast moved to Tema & Görünüm:** Relocated out of the CPS card so every visual setting lives together in one place.
-- **Full-App Theme Profile JSON:** Copying or editing a theme JSON now includes `appConfig` (card style, borders, contrast, font scale, accent/indicator/timeline colors, reduced motion, and tab/settings/provider ordering) while staying 100% compatible with simple color-only theme JSONs.
-- **Open-Source Libraries section:** Added **Kullanılan Kaynaklar & Paketler** below About listing LibVLC, Cloudy, Jetpack Compose/Material 3, AndroidX, and Kotlin with versions and licenses.
+## Major Changes
+- **Replaced Cloudy with Vitro (`io.github.itshedimisawi:vitro:0.1.0`):** Real iOS 26 calibrated AGSL Liquid Glass with rim refraction, color fringing, soft shadows, adaptive light/dark materials, and touch interaction response (Android 13+ full AGSL, Android 12 platform blur + lens, Android 6–11 blurred snapshot + lens).
+- **Platform Upgrade:** Upgraded to **Compose BOM `2026.08.00` (Compose 1.12)**, **`compileSdk = 37`**, **AGP `9.1.1`** (built-in Kotlin), and **Gradle `9.3.1`**.
+- **Liquid Glass Settings Controls:** Added **Regular / Clear / Dimmed** preset picker, **Tint Intensity (`0%–65%`)** slider, and **Interactive Touch Response** toggle under **Tema & Görünüm**.
+- **Clickable Open-Source Links:** Every package in **Kullanılan Kaynaklar & Paketler** now opens its GitHub repository or official documentation page when tapped.

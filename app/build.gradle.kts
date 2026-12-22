@@ -1,6 +1,5 @@
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
@@ -16,14 +15,14 @@ val hasReleaseSigning = keystorePath != null &&
 
 android {
     namespace = "com.sublite.app"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.sublite.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 28
-        versionName = "5.0.4"
+        versionCode = 29
+        versionName = "5.1.0"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
@@ -81,7 +80,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
     implementation("androidx.activity:activity-compose:1.9.3")
 
-    val composeBom = platform("androidx.compose:compose-bom:2024.11.00")
+    val composeBom = platform("androidx.compose:compose-bom:2026.08.00")
     implementation(composeBom)
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
@@ -89,8 +88,8 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
 
-    // Real-time backdrop blur & Liquid Glass effect (GPU RenderEffect on API 31+, safe fallback below)
-    implementation("com.github.skydoves:cloudy:0.6.1")
+    // Apple iOS 26 calibrated Liquid Glass (AGSL shaders on API 33+, blur lens on API 23-32)
+    implementation("io.github.itshedimisawi:vitro:0.1.0")
 
     // LibVLC: Hardware acceleration + automatic FFmpeg software fallback for 10-bit x265
     implementation("org.videolan.android:libvlc-all:3.6.0")

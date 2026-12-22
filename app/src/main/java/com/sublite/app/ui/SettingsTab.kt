@@ -734,6 +734,63 @@ fun SettingsTab(
                             }
                         }
                     }
+                    if (settings.activeCardStyle() == CardStyleTheme.LIQUID_GLASS) {
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                        Text(
+                            text = if (settings.languageCode == "en") "Liquid Glass (Vitro)" else "Liquid Glass Ayarları (Vitro)",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        val glassOptions = listOf(
+                            "regular" to (if (settings.languageCode == "en") "Regular" else "Standart"),
+                            "clear" to (if (settings.languageCode == "en") "Clear" else "Şeffaf"),
+                            "clear_dimmed" to (if (settings.languageCode == "en") "Dimmed" else "Koyu Şeffaf")
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            glassOptions.forEach { (id, label) ->
+                                val selected = settings.glassVariant == id
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = { onUpdateSettings { it.copy(glassVariant = id) } },
+                                    label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                        Text(
+                            text = if (settings.languageCode == "en")
+                                "Glass tint intensity: ${(settings.glassTintAlpha * 100).toInt()}%"
+                            else
+                                "Cam renk yoğunluğu (Tint): %${(settings.glassTintAlpha * 100).toInt()}",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Slider(
+                            value = settings.glassTintAlpha.coerceIn(0f, 0.65f),
+                            onValueChange = { v ->
+                                onUpdateSettings { it.copy(glassTintAlpha = v.coerceIn(0f, 0.65f)) }
+                            },
+                            valueRange = 0f..0.65f
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (settings.languageCode == "en") "Interactive touch response" else "Dokunma etkileşim tepkisi",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            Switch(
+                                checked = settings.glassInteractive,
+                                onCheckedChange = { enabled ->
+                                    onUpdateSettings { it.copy(glassInteractive = enabled) }
+                                }
+                            )
+                        }
+                    }
                     HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1234,24 +1291,44 @@ fun SettingsTab(
                         style = MaterialTheme.typography.titleMedium
                     )
                     val libs = listOf(
-                        "LibVLC (org.videolan.android:libvlc-all:3.6.0)" to "LGPL-2.1+ • Video & ses motoru",
-                        "Cloudy (com.github.skydoves:cloudy:0.6.1)" to "Apache-2.0 • Canlı backdrop blur / Liquid Glass",
-                        "Jetpack Compose & Material 3 (BOM 2024.11.00)" to "Apache-2.0 • Arayüz bileşenleri",
-                        "AndroidX Core 1.15.0 / Lifecycle 2.8.7 / Activity 1.9.3" to "Apache-2.0 • Temel Android araçları",
-                        "Kotlin (2.3.0)" to "Apache-2.0 • Dil ve derleyici"
+                        Triple("LibVLC (3.6.0)", "LGPL-2.1+ • Video & ses motoru", "https://github.com/videolan/vlc-android"),
+                        Triple("Vitro (0.1.0)", "Apache-2.0 • iOS 26 AGSL Liquid Glass", "https://github.com/itshedimisawi/vitro"),
+                        Triple("Jetpack Compose & Material 3 (BOM 2026.08.00)", "Apache-2.0 • Arayüz bileşenleri", "https://developer.android.com/compose"),
+                        Triple("AndroidX Core / Lifecycle / Activity", "Apache-2.0 • Temel Android araçları", "https://github.com/androidx/androidx"),
+                        Triple("Kotlin (2.3.0)", "Apache-2.0 • Dil ve derleyici", "https://github.com/JetBrains/kotlin")
                     )
-                    libs.forEach { (name, desc) ->
-                        Column(modifier = Modifier.padding(vertical = 2.dp)) {
-                            Text(
-                                text = name,
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = desc,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                    libs.forEach { (name, desc, url) ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable {
+                                    runCatching {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                    }
+                                }
+                                .padding(vertical = 4.dp, horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = name,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    text = desc,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.Default.OpenInNew,
+                                contentDescription = name,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(15.dp)
                             )
                         }
                     }

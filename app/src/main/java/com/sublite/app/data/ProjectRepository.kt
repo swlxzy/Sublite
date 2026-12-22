@@ -352,7 +352,10 @@ class ProjectRepository(context: Context) {
             tabIndicatorColorHex = obj.optString("tabIndicatorColorHex", ""),
             timelineBlockColorHex = obj.optString("timelineBlockColorHex", ""),
             timelinePlayheadColorHex = obj.optString("timelinePlayheadColorHex", ""),
-            subtitleTextContrast = (obj.optDouble("subtitleTextContrast", 1.0).takeIf { it.isFinite() } ?: 1.0).toFloat().coerceIn(0.45f, 1.4f)
+            subtitleTextContrast = (obj.optDouble("subtitleTextContrast", 1.0).takeIf { it.isFinite() } ?: 1.0).toFloat().coerceIn(0.45f, 1.4f),
+            glassVariant = obj.optString("glassVariant", "regular").ifBlank { "regular" },
+            glassTintAlpha = (obj.optDouble("glassTintAlpha", 0.0).takeIf { it.isFinite() } ?: 0.0).toFloat().coerceIn(0f, 0.65f),
+            glassInteractive = obj.optBoolean("glassInteractive", true)
         )
     }
 
@@ -401,6 +404,9 @@ class ProjectRepository(context: Context) {
             put("timelineBlockColorHex", settings.timelineBlockColorHex)
             put("timelinePlayheadColorHex", settings.timelinePlayheadColorHex)
             put("subtitleTextContrast", settings.subtitleTextContrast.toDouble())
+            put("glassVariant", settings.glassVariant)
+            put("glassTintAlpha", settings.glassTintAlpha.toDouble())
+            put("glassInteractive", settings.glassInteractive)
         }
         atomicWriteText(prefsFile, obj.toString())
     }

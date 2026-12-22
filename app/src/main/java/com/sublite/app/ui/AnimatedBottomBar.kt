@@ -43,8 +43,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import com.skydoves.cloudy.Sky
-import com.skydoves.cloudy.cloudy
+import io.github.itshedimisawi.vitro.Glass
+import io.github.itshedimisawi.vitro.GlassBackdrop
+import io.github.itshedimisawi.vitro.glassEffect
 import com.sublite.app.model.CardStyleTheme
 import com.sublite.app.ui.theme.LocalCardStyle
 import com.sublite.app.ui.theme.LocalReducedMotion
@@ -74,7 +75,10 @@ fun AnimatedSubLiteBottomBar(
     selectedTabId: Int,
     onSelectTab: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    sky: Sky? = null
+    glassBackdrop: GlassBackdrop? = null,
+    glassVariant: String = "regular",
+    glassTintAlpha: Float = 0f,
+    glassInteractive: Boolean = true
 ) {
     if (tabs.isEmpty()) return
 
@@ -112,46 +116,47 @@ fun AnimatedSubLiteBottomBar(
     }
 
     val barBackgroundModifier = when (cardStyle) {
-        CardStyleTheme.LIQUID_GLASS -> Modifier
-            .navigationBarsPadding()
-            .padding(horizontal = 14.dp, vertical = 10.dp)
-            .clip(barShape)
-            .then(
-                if (sky != null) {
-                    // Pure crystal-white tint (zero muddy grey surface wash) + strong live GPU blur
-                    Modifier.cloudy(
-                        sky = sky,
-                        radius = 32,
-                        shape = barShape,
-                        tint = Color.White.copy(alpha = if (themeDef.isDark) 0.10f else 0.32f)
-                    )
-                } else {
-                    Modifier
-                }
-            )
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = if (themeDef.isDark) 0.28f else 0.64f),
-                        Color.White.copy(alpha = if (themeDef.isDark) 0.05f else 0.22f),
-                        Color.White.copy(alpha = if (themeDef.isDark) 0.14f else 0.42f)
-                    )
+        CardStyleTheme.LIQUID_GLASS -> {
+            val baseGlass = when (glassVariant) {
+                "clear" -> Glass.Clear
+                "clear_dimmed" -> Glass.Clear.dimmed()
+                else -> Glass.Regular
+            }
+            val tintedGlass = if (glassTintAlpha > 0.01f) {
+                baseGlass.tint(contrastColor.copy(alpha = glassTintAlpha.coerceIn(0f, 0.65f)))
+            } else {
+                baseGlass
+            }
+            val finalGlass = if (glassInteractive) tintedGlass.interactive() else tintedGlass
+            Modifier
+                .navigationBarsPadding()
+                .padding(horizontal = 14.dp, vertical = 10.dp)
+                .then(
+                    if (glassBackdrop != null) {
+                        Modifier.glassEffect(
+                            backdrop = glassBackdrop,
+                            glass = finalGlass,
+                            shape = barShape
+                        )
+                    } else {
+                        Modifier
+                            .clip(barShape)
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color.White.copy(alpha = if (themeDef.isDark) 0.24f else 0.62f),
+                                        Color.White.copy(alpha = if (themeDef.isDark) 0.06f else 0.24f)
+                                    )
+                                )
+                            )
+                            .border(
+                                width = 1.dp,
+                                color = Color.White.copy(alpha = if (themeDef.isDark) 0.48f else 0.85f),
+                                shape = barShape
+                            )
+                    }
                 )
-            )
-            // Subtle chromatic glass dispersion rim (white -> cyan -> violet -> white)
-            .border(
-                width = 1.25.dp,
-                brush = Brush.linearGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = if (themeDef.isDark) 0.85f else 0.98f),
-                        Color(0xFFA6F0FF).copy(alpha = if (themeDef.isDark) 0.45f else 0.62f),
-                        Color.White.copy(alpha = if (themeDef.isDark) 0.18f else 0.40f),
-                        Color(0xFFE0B8FF).copy(alpha = if (themeDef.isDark) 0.42f else 0.58f),
-                        Color.White.copy(alpha = if (themeDef.isDark) 0.72f else 0.92f)
-                    )
-                ),
-                shape = barShape
-            )
+        }
         else -> Modifier
             .clip(barShape)
             .background(MaterialTheme.colorScheme.surface)

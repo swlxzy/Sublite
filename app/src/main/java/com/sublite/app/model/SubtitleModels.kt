@@ -237,7 +237,10 @@ data class AppSettings(
     val tabIndicatorColorHex: String = "",
     val timelineBlockColorHex: String = "",
     val timelinePlayheadColorHex: String = "",
-    val subtitleTextContrast: Float = 1.0f
+    val subtitleTextContrast: Float = 1.0f,
+    val glassVariant: String = "regular", // "regular", "clear", "clear_dimmed"
+    val glassTintAlpha: Float = 0.0f,
+    val glassInteractive: Boolean = true
 ) {
     fun activeCardStyle(): CardStyleTheme = CardStyleTheme.fromId(cardStyleId)
 

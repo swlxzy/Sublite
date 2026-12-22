@@ -67,8 +67,9 @@ import com.sublite.app.i18n.LocalStrings
 import com.sublite.app.i18n.resolveStrings
 import com.sublite.app.model.SaveState
 import com.sublite.app.model.TrackOption
-import com.skydoves.cloudy.rememberSky
-import com.skydoves.cloudy.sky
+import io.github.itshedimisawi.vitro.LocalGlassDarkTheme
+import io.github.itshedimisawi.vitro.glassBackdrop
+import io.github.itshedimisawi.vitro.rememberGlassBackdrop
 import com.sublite.app.model.CardStyleTheme
 import com.sublite.app.ui.AnimatedSubLiteBottomBar
 import com.sublite.app.ui.BottomTabItem
@@ -516,18 +517,13 @@ private fun SubLiteApp(
         (parsed + listOf(0, 1, 2, 3, 4)).distinct()
     }
 
-    val skyState = rememberSky()
+    val glassBackdrop = rememberGlassBackdrop()
     val useLiquidGlassBlur = settings.activeCardStyle() == CardStyleTheme.LIQUID_GLASS
-
-    LaunchedEffect(selectedTab, useLiquidGlassBlur) {
-        if (useLiquidGlassBlur) {
-            skyState.invalidate(durationMillis = if (settings.reducedMotion) 16 else 260)
-        }
-    }
 
     CompositionLocalProvider(
         LocalStrings provides strings,
-        LocalDensity provides scaledDensity
+        LocalDensity provides scaledDensity,
+        LocalGlassDarkTheme provides activeTheme.isDark
     ) {
         val navItems = remember(orderedTabIds, strings) {
             orderedTabIds.map { tabId ->
@@ -561,7 +557,7 @@ private fun SubLiteApp(
                         top = innerPadding.calculateTopPadding(),
                         bottom = if (useLiquidGlassBlur) 0.dp else innerPadding.calculateBottomPadding()
                     )
-                    .then(if (useLiquidGlassBlur) Modifier.sky(skyState) else Modifier)
+                    .then(if (useLiquidGlassBlur) Modifier.glassBackdrop(glassBackdrop) else Modifier)
             ) {
                 // Keep VideoPreviewTab permanently mounted so VLCVideoLayout/TextureView
                 // is never detached or recreated when switching between Subtitle and Video tabs.
@@ -840,7 +836,10 @@ private fun SubLiteApp(
                     tabs = navItems,
                     selectedTabId = selectedTab,
                     onSelectTab = { selectedTab = it },
-                    sky = skyState,
+                    glassBackdrop = glassBackdrop,
+                    glassVariant = settings.glassVariant,
+                    glassTintAlpha = settings.glassTintAlpha,
+                    glassInteractive = settings.glassInteractive,
                     modifier = Modifier.align(Alignment.BottomCenter)
                 )
             }
