@@ -2,7 +2,7 @@ name: Build Android APK
 
 on:
   push:
-    branches: [ main, v5-redesign ]
+    branches: [ main, redesign ]
     paths:
       - 'app/build.gradle.kts'
       - 'RELEASE_NOTES.md'
