@@ -1,7 +1,18 @@
-# 5.1.0 — Vitro iOS 26 AGSL Liquid Glass & Clickable Credits 
+# 5.1.1 — Liquid Glass Control Fix, 3×3 ASS Alignment & Hybrid Canvas Timeline
 
-## Major Changes
-- **Replaced Cloudy with Vitro (`io.github.itshedimisawi:vitro:0.1.0`):** Real iOS 26 calibrated AGSL Liquid Glass with rim refraction, color fringing, soft shadows, adaptive light/dark materials, and touch interaction response (Android 13+ full AGSL, Android 12 platform blur + lens, Android 6–11 blurred snapshot + lens).
-- **Platform Upgrade:** Upgraded to **Compose BOM `2026.08.00` (Compose 1.12)**, **`compileSdk = 37`**, **AGP `9.1.1`** (built-in Kotlin), and **Gradle `9.3.1`**.
-- **Liquid Glass Settings Controls:** Added **Regular / Clear / Dimmed** preset picker, **Tint Intensity (`0%–65%`)** slider, and **Interactive Touch Response** toggle under **Tema & Görünüm**.
-- **Clickable Open-Source Links:** Every package in **Kullanılan Kaynaklar & Paketler** now opens its GitHub repository or official documentation page when tapped.
+## Bug Fixes
+- **Liquid Glass Bottom Bar Overlap (`VideoPreviewTab` & `MainActivity`):** Fixed a critical layout collision where the video transport controls (seek slider, play/pause, `-5s`/`+5s`, audio/subtitle track & sync button, external player, and video picker) sat directly behind the floating Vitro Liquid Glass navigation bar, blocking taps and preventing users from switching tabs or opening Settings. When Liquid Glass is active, the control panel surface now extends smoothly under the floating capsule while keeping all controls cleanly elevated above it (`navigationBarsPadding() + 86.dp`). Non-Liquid Glass themes remain unchanged.
+
+## New Features
+- **3×3 ASS Alignment Picker (`\an1`–`\an9`) in Cue Editor (`SubtitleEditorTab`):** Added a collapsible numpad-style 3×3 alignment grid directly below the subtitle text field inside `EditCueDialog` (`↖ 7`, `↑ 8`, `↗ 9` / `← 4`, `• 5`, `→ 6` / `↙ 1`, `↓ 2`, `↘ 3`). Tapping any cell inserts `{\anX}` at the start of the line, merges into an existing leading override block, or replaces the current `\an` tag using safe literal replacement (`Regex.escapeReplacement`). Tapping the currently active alignment removes it.
+- **Quick ASS Override Tag Chips (`SubtitleEditorTab`):** Added a horizontally scrollable row of one-tap override chips in `EditCueDialog` (`Bold \b1`, `Italic \i1`, `Line Break \N`, `Fade \fad(300,300)`, `Pos \pos(960,540)`, `Size \fs48`, `Color \c&HFFFFFF&`, `Blur \blur2`, and `Reset \r`), localized for both Turkish and English interfaces.
+
+## Performance Improvements
+- **Binary Search Viewport Culling (`SubtitleTimeline`):** Replaced the linear `O(N)` cue scan with a pre-sorted index and `prefixMaxEnds` array using binary search (`O(log N)`), keeping overlapping and long-duration cues fully accurate even on large ASS subtitle files.
+- **Dual-Mode Hybrid Canvas Timeline (`SubtitleTimeline`):**
+  - **Overview Mode (`>60` visible cues or `<10 dp/s`):** Renders all visible subtitle bars inside a single Compose `Canvas` using `drawRoundRect` (fill + conditional stroke, active/modified color states, square/rounded corner matching) instead of instantiating individual composable boxes, keeping zoom and pan smooth on dense files.
+  - **Interactive Edit Mode (zoomed in):** Preserves per-cue interactive `Box` elements with short-tap seek and long-press haptic drag-to-shift timing.
+
+## Technical Details
+- **Version Bump:** Updated `versionCode` to `30` and `versionName` to `"5.1.1"` (`app/build.gradle.kts`).
+- **Build Stack:** Unchanged from v5.1.0 (AGP `9.1.1`, Gradle `9.3.1`, `compileSdk = 37`, Compose BOM `2026.08.00`, Vitro `0.1.0`, LibVLC `3.6.0`).
