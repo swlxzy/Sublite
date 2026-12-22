@@ -1,60 +1,103 @@
-name: Build Android APK
+name: SubLite Android Build & Release
 
 on:
   push:
-    branches: [ main, redesign ]
+    branches:
+      - redesign
     paths:
       - 'app/build.gradle.kts'
       - 'RELEASE_NOTES.md'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
+      - 'gradle/**'
+      - 'gradle.properties'
+      - '.github/workflows/build-apk.yml'
 
   pull_request:
-    branches: [ main, master ]
+    branches:
+      - redesign
     paths:
       - 'app/build.gradle.kts'
       - 'RELEASE_NOTES.md'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
+      - 'gradle/**'
+      - 'gradle.properties'
+      - '.github/workflows/build-apk.yml'
 
   workflow_dispatch:
 
 permissions:
   contents: write
 
+# Only one run at a time.
+# The latest pending run replaces older pending runs.
+# The currently running build is allowed to finish.
+concurrency:
+  group: sublite-release-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build:
+    name: Build & Publish SubLite
     runs-on: ubuntu-latest
+    timeout-minutes: 45
 
     steps:
-      - name: Checkout repository
+      # --------------------------------------------------
+      # CHECKOUT
+      # --------------------------------------------------
+
+      - name: Checkout Repository
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          persist-credentials: true
 
-      # Detect changes before installing JDK and Gradle.
-      - name: Check Version and Release Notes
+      # --------------------------------------------------
+      # VERSION DETECTION
+      # --------------------------------------------------
+
+      - name: Detect Version & Release Changes
         id: detect
         env:
-          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          EVENT_NAME: ${{ github.event_name }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        shell: bash
         run: |
+          set -euo pipefail
+
           CURRENT_VERSION=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts)
 
           if [ -z "$CURRENT_VERSION" ]; then
-            echo "::error::Could not determine current versionName."
+            echo "::error::Could not detect versionName."
             exit 1
           fi
 
           BUILD=false
           PUBLISH=false
 
-          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             BUILD=true
             echo "Manual build requested."
 
           else
+            if [ "$EVENT_NAME" = "pull_request" ]; then
+              BASE_SHA="$PR_BASE_SHA"
+            else
+              BASE_SHA="$PUSH_BEFORE"
+            fi
+
             if [ -z "$BASE_SHA" ] || [[ "$BASE_SHA" =~ ^0+$ ]]; then
               OLD_VERSION="0.0.0"
               VERSION_CHANGED=true
               NOTES_CHANGED=true
             else
-              OLD_VERSION=$(git show "$BASE_SHA:app/build.gradle.kts" 2>/dev/null | grep -oP 'versionName\s*=\s*"\K[^"]+' || true)
+              OLD_VERSION=$(
+                git show "$BASE_SHA:app/build.gradle.kts" 2>/dev/null |
+                grep -oP 'versionName\s*=\s*"\K[^"]+' || true
+              )
 
               if [ -z "$OLD_VERSION" ]; then
                 OLD_VERSION="0.0.0"
@@ -78,24 +121,22 @@ jobs:
             echo "Version changed: $VERSION_CHANGED"
             echo "Release notes changed: $NOTES_CHANGED"
 
-            SORTED_VERSION=$(printf '%s\n%s\n' "$OLD_VERSION" "$CURRENT_VERSION" | sort -V | tail -n 1)
+            # Prevent version downgrades.
+            SORTED_VERSION=$(
+              printf '%s\n%s\n' "$OLD_VERSION" "$CURRENT_VERSION" |
+              sort -V |
+              tail -n 1
+            )
 
-            if [ "$SORTED_VERSION" = "$CURRENT_VERSION" ]; then
-              VERSION_VALID=true
-            else
-              VERSION_VALID=false
+            if [ "$SORTED_VERSION" != "$CURRENT_VERSION" ]; then
+              echo "::error::Version downgrade detected."
+              exit 1
             fi
 
-            # Version increased: build APK only.
-            if [ "$VERSION_CHANGED" = "true" ] && [ "$VERSION_VALID" = "true" ]; then
-              BUILD=true
-            fi
-
-            # Release notes changed: build APK and publish/update release.
-            if [ "$NOTES_CHANGED" = "true" ] && [ "$VERSION_VALID" = "true" ]; then
+            if [ "$VERSION_CHANGED" = "true" ] || [ "$NOTES_CHANGED" = "true" ]; then
               BUILD=true
 
-              if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+              if [ "$EVENT_NAME" = "push" ]; then
                 PUBLISH=true
               fi
             fi
@@ -106,28 +147,40 @@ jobs:
           echo "publish=$PUBLISH" >> "$GITHUB_OUTPUT"
 
           echo "Build required: $BUILD"
-          echo "Release required: $PUBLISH"
+          echo "Publish required: $PUBLISH"
 
-      - name: Skip Unnecessary Build
-        if: steps.detect.outputs.build != 'true'
-        run: |
-          echo "No valid version or release notes changes detected."
-          echo "Skipping APK build and release."
+      # --------------------------------------------------
+      # JAVA
+      # --------------------------------------------------
 
-      - name: Set up JDK 17
+      - name: Set Up JDK 17
         if: steps.detect.outputs.build == 'true'
         uses: actions/setup-java@v4
         with:
+          distribution: temurin
           java-version: '17'
-          distribution: 'temurin'
 
-      - name: Setup Gradle
+      # --------------------------------------------------
+      # GRADLE
+      # --------------------------------------------------
+
+      - name: Set Up Gradle
         if: steps.detect.outputs.build == 'true'
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '9.3.1'
+          cache-cleanup: on-success
 
-      - name: Check signing secrets
+      - name: Verify Build Environment
+        if: steps.detect.outputs.build == 'true'
+        run: |
+          java -version
+          ./gradlew --version
+
+      # --------------------------------------------------
+      # SIGNING
+      # --------------------------------------------------
+
+      - name: Configure Release Signing
         id: signing
         if: steps.detect.outputs.build == 'true'
         env:
@@ -135,70 +188,159 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          PUBLISH: ${{ steps.detect.outputs.publish }}
+        shell: bash
         run: |
-          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+          set -euo pipefail
+
+          if [ -n "$KEYSTORE_BASE64" ] &&
+             [ -n "$KEYSTORE_PASSWORD" ] &&
+             [ -n "$KEY_ALIAS" ] &&
+             [ -n "$KEY_PASSWORD" ]; then
+
             echo "enabled=true" >> "$GITHUB_OUTPUT"
-            printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/sublite-release.keystore"
+
+            printf '%s' "$KEYSTORE_BASE64" |
+              base64 --decode > "$RUNNER_TEMP/sublite-release.keystore"
+
             echo "KEYSTORE_PATH=$RUNNER_TEMP/sublite-release.keystore" >> "$GITHUB_ENV"
+
+            echo "Release signing configured."
+
           else
             echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Keystore secrets not fully configured; building unsigned debug APK instead."
+
+            if [ "$PUBLISH" = "true" ]; then
+              echo "::error::Release signing secrets are missing. Cannot publish an unsigned release."
+              exit 1
+            fi
+
+            echo "::notice::Signing unavailable. Building debug APK."
           fi
 
-      - name: Run Unit Tests & Build Signed Release APK
+      # --------------------------------------------------
+      # BUILD
+      # --------------------------------------------------
+
+      - name: Run Tests & Build Release APK
         if: steps.detect.outputs.build == 'true' && steps.signing.outputs.enabled == 'true'
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: gradle testDebugUnitTest assembleRelease --no-daemon
+        run: |
+          ./gradlew \
+            --no-daemon \
+            --stacktrace \
+            testDebugUnitTest \
+            assembleRelease
 
-      - name: Run Unit Tests & Build Debug APK (Fallback)
+      - name: Run Tests & Build Debug APK
         if: steps.detect.outputs.build == 'true' && steps.signing.outputs.enabled != 'true'
-        run: gradle testDebugUnitTest assembleDebug --no-daemon
+        run: |
+          ./gradlew \
+            --no-daemon \
+            --stacktrace \
+            testDebugUnitTest \
+            assembleDebug
 
-      - name: Upload Signed Release APK Artifact
+      # --------------------------------------------------
+      # ARTIFACTS
+      # --------------------------------------------------
+
+      - name: Upload Release APK
         if: steps.detect.outputs.build == 'true' && steps.signing.outputs.enabled == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: SubLite-release-apk
+          name: SubLite-v${{ steps.detect.outputs.version }}-release
           path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
           retention-days: 30
 
-      - name: Upload Debug APK Artifact
+      - name: Upload Debug APK
         if: steps.detect.outputs.build == 'true' && steps.signing.outputs.enabled != 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: SubLite-debug-apk
+          name: SubLite-v${{ steps.detect.outputs.version }}-debug
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
           retention-days: 30
 
-      - name: Publish or Update GitHub Release
+      # --------------------------------------------------
+      # LATEST COMMIT CHECK
+      # --------------------------------------------------
+
+      - name: Check Latest Branch Commit
+        id: latest
         if: steps.detect.outputs.publish == 'true' && steps.signing.outputs.enabled == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          REMOTE_SHA=$(
+            git ls-remote origin "refs/heads/${GITHUB_REF_NAME}" |
+            awk 'NR == 1 {print $1}'
+          )
+
+          if [ -z "$REMOTE_SHA" ]; then
+            echo "::error::Could not determine latest remote commit."
+            exit 1
+          fi
+
+          if [ "$REMOTE_SHA" != "$GITHUB_SHA" ]; then
+            echo "This build is outdated."
+            echo "Current run: $GITHUB_SHA"
+            echo "Latest commit: $REMOTE_SHA"
+
+            echo "current=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "This is the latest commit."
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # --------------------------------------------------
+      # GITHUB RELEASE
+      # --------------------------------------------------
+
+      - name: Publish GitHub Release
+        if: steps.detect.outputs.publish == 'true' && steps.signing.outputs.enabled == 'true' && steps.latest.outputs.current == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.detect.outputs.version }}
+        shell: bash
         run: |
-          VER="${{ steps.detect.outputs.version }}"
-          TAG="v${VER}"
+          set -euo pipefail
+
+          TAG="v${VERSION}"
           APK="SubLite-${TAG}.apk"
 
           cp app/build/outputs/apk/release/app-release.apk "$APK"
 
           if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Updating existing release $TAG..."
+            echo "Updating existing release: $TAG"
 
             gh release edit "$TAG" \
+              --title "SubLite ${TAG}" \
               --notes-file RELEASE_NOTES.md
 
             gh release upload "$TAG" "$APK" --clobber
+
           else
-            echo "Creating new release $TAG..."
+            echo "Creating new release: $TAG"
 
             gh release create "$TAG" "$APK" \
               --title "SubLite ${TAG}" \
-              --notes-file RELEASE_NOTES.md
+              --notes-file RELEASE_NOTES.md \
+              --target "$GITHUB_SHA"
           fi
 
-      - name: Clean up temporary keystore
+          echo "Successfully published ${TAG}."
+
+      # --------------------------------------------------
+      # CLEANUP
+      # --------------------------------------------------
+
+      - name: Clean Up Keystore
         if: always()
-        run: rm -f "$RUNNER_TEMP/sublite-release.keystore"
+        run: |
+          rm -f "$RUNNER_TEMP/sublite-release.keystore"
