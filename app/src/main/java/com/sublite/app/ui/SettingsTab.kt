@@ -652,7 +652,7 @@ fun SettingsTab(
                         },
                         valueRange = 0f..4f
                     )
-                    val borderPreview = parseHexColorOrNull(borderHexDraft) ?: activeTheme.outline
+                    val borderPreview = parseHexColorOrNull(borderHexDraft) ?: MaterialTheme.colorScheme.outline
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
