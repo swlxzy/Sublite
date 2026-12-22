@@ -30,6 +30,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.sublite.app.i18n.LocalStrings
+import com.sublite.app.model.AppSettings
 import com.sublite.app.model.AssStyle
 import com.sublite.app.ui.theme.BuiltInThemes
 import com.sublite.app.ui.theme.SAMPLE_CUSTOM_THEME_JSON
@@ -42,8 +43,10 @@ import com.sublite.app.ui.theme.saveCustomThemesToJson
 fun ThemePickerDialog(
     selectedThemeId: String,
     customThemesJson: String,
+    currentSettings: AppSettings? = null,
     onSelectTheme: (String) -> Unit,
     onSaveCustomAndSelect: (String, String) -> Unit,
+    onApplyProfileJson: ((org.json.JSONObject) -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val strings = LocalStrings.current
@@ -67,6 +70,25 @@ fun ThemePickerDialog(
         put("onSurface", colorToHex(t.onSurface))
         put("onSurfaceVariant", colorToHex(t.onSurfaceVariant))
         put("border", colorToHex(t.defaultBorderColor))
+        if (currentSettings != null) {
+            put("appConfig", org.json.JSONObject().apply {
+                put("cardStyleId", currentSettings.cardStyleId)
+                put("cardBorderWidthDp", currentSettings.cardBorderWidthDp.toDouble())
+                put("cardBorderColorHex", currentSettings.cardBorderColorHex)
+                put("accentColorHex", currentSettings.accentColorHex)
+                put("subtitleTextColorHex", currentSettings.subtitleTextColorHex)
+                put("subtitleTextContrast", currentSettings.subtitleTextContrast.toDouble())
+                put("tabIndicatorColorHex", currentSettings.tabIndicatorColorHex)
+                put("timelineBlockColorHex", currentSettings.timelineBlockColorHex)
+                put("timelinePlayheadColorHex", currentSettings.timelinePlayheadColorHex)
+                put("uiFontScale", currentSettings.uiFontScale.toDouble())
+                put("reducedMotion", currentSettings.reducedMotion)
+                put("showTimelineInPreview", currentSettings.showTimelineInPreview)
+                put("tabOrder", currentSettings.tabOrder)
+                put("settingsOrder", currentSettings.settingsOrder)
+                put("aiProviderOrder", currentSettings.aiProviderOrder)
+            })
+        }
     }.toString(2)
 
     MiuiXModalSheet(
@@ -191,11 +213,14 @@ fun ThemePickerDialog(
         AddCustomThemeDialog(
             titleText = if (currentEdit != null) strings.editThemeTitle else strings.addCustomTheme,
             initialJson = if (currentEdit != null) themeToPrettyJson(currentEdit) else SAMPLE_CUSTOM_THEME_JSON,
-            onSaveTheme = { newTheme ->
+            onSaveTheme = { newTheme, appConfig ->
                 val finalTheme = if (currentEdit != null) newTheme.copy(id = currentEdit.id, isCustom = true) else newTheme
                 val updated = (customThemes.filterNot { it.id == finalTheme.id } + finalTheme).distinctBy { it.id }
                 val json = runCatching { saveCustomThemesToJson(updated) }.getOrDefault(customThemesJson)
                 onSaveCustomAndSelect(json, finalTheme.id)
+                if (appConfig != null && onApplyProfileJson != null) {
+                    onApplyProfileJson(appConfig)
+                }
                 showAddDialog = false
                 editingTheme = null
                 onDismiss()
@@ -212,13 +237,16 @@ fun ThemePickerDialog(
 private fun AddCustomThemeDialog(
     titleText: String,
     initialJson: String = SAMPLE_CUSTOM_THEME_JSON,
-    onSaveTheme: (SubliteThemeDef) -> Unit,
+    onSaveTheme: (SubliteThemeDef, org.json.JSONObject?) -> Unit,
     onDismiss: () -> Unit
 ) {
     val strings = LocalStrings.current
     var jsonText by remember(initialJson) { mutableStateOf(initialJson) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     val previewTheme = remember(jsonText) { parseCustomThemeJson(jsonText).getOrNull() }
+    val hasAppConfig = remember(jsonText) {
+        runCatching { org.json.JSONObject(jsonText).optJSONObject("appConfig") != null }.getOrDefault(false)
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -239,12 +267,21 @@ private fun AddCustomThemeDialog(
                         Box(Modifier.size(16.dp).clip(CircleShape).background(previewTheme.primary))
                         Box(Modifier.size(16.dp).clip(CircleShape).background(previewTheme.secondary))
                         Box(Modifier.size(16.dp).clip(CircleShape).background(previewTheme.surface).border(1.dp, previewTheme.defaultBorderColor, CircleShape))
-                        Text(
-                            text = previewTheme.name,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = previewTheme.onBackground
-                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = previewTheme.name,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = previewTheme.onBackground
+                            )
+                            if (hasAppConfig) {
+                                Text(
+                                    text = "Tam profil ayarları dahil",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = previewTheme.onSurfaceVariant
+                                )
+                            }
+                        }
                     }
                 }
                 OutlinedTextField(
@@ -269,7 +306,8 @@ private fun AddCustomThemeDialog(
             Button(
                 onClick = {
                     parseCustomThemeJson(jsonText).fold(
-                        onSuccess = { onSaveTheme(it) },
+                        onSuccess = { val cfg = runCatching { org.json.JSONObject(jsonText).optJSONObject("appConfig") }.getOrNull()
+                    onSaveTheme(it, cfg) },
                         onFailure = { e -> errorMsg = e.localizedMessage ?: "Invalid JSON" }
                     )
                 }

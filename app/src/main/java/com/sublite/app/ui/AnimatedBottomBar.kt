@@ -106,23 +106,24 @@ fun AnimatedSubLiteBottomBar(
 
     val barShape = when (cardStyle) {
         CardStyleTheme.SQUARE -> RoundedCornerShape(0.dp)
-        CardStyleTheme.LIQUID_GLASS -> RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
+        CardStyleTheme.LIQUID_GLASS -> RoundedCornerShape(34.dp)
         CardStyleTheme.WAVY -> RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
         CardStyleTheme.SOFT_ROUNDED -> RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp)
     }
 
     val barBackgroundModifier = when (cardStyle) {
         CardStyleTheme.LIQUID_GLASS -> Modifier
+            .navigationBarsPadding()
+            .padding(horizontal = 14.dp, vertical = 10.dp)
             .clip(barShape)
             .then(
                 if (sky != null) {
+                    // Pure crystal-white tint (zero muddy grey surface wash) + strong live GPU blur
                     Modifier.cloudy(
                         sky = sky,
-                        radius = 24,
+                        radius = 32,
                         shape = barShape,
-                        tint = MaterialTheme.colorScheme.surface.copy(
-                            alpha = if (themeDef.isDark) 0.34f else 0.45f
-                        )
+                        tint = Color.White.copy(alpha = if (themeDef.isDark) 0.10f else 0.32f)
                     )
                 } else {
                     Modifier
@@ -131,19 +132,22 @@ fun AnimatedSubLiteBottomBar(
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        if (themeDef.isDark) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.55f),
-                        MaterialTheme.colorScheme.surface.copy(
-                            alpha = if (sky != null) 0.28f else 0.82f
-                        )
+                        Color.White.copy(alpha = if (themeDef.isDark) 0.28f else 0.64f),
+                        Color.White.copy(alpha = if (themeDef.isDark) 0.05f else 0.22f),
+                        Color.White.copy(alpha = if (themeDef.isDark) 0.14f else 0.42f)
                     )
                 )
             )
+            // Subtle chromatic glass dispersion rim (white -> cyan -> violet -> white)
             .border(
-                width = 1.dp,
-                brush = Brush.verticalGradient(
+                width = 1.25.dp,
+                brush = Brush.linearGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = if (themeDef.isDark) 0.52f else 0.92f),
-                        Color.White.copy(alpha = if (themeDef.isDark) 0.08f else 0.20f)
+                        Color.White.copy(alpha = if (themeDef.isDark) 0.85f else 0.98f),
+                        Color(0xFFA6F0FF).copy(alpha = if (themeDef.isDark) 0.45f else 0.62f),
+                        Color.White.copy(alpha = if (themeDef.isDark) 0.18f else 0.40f),
+                        Color(0xFFE0B8FF).copy(alpha = if (themeDef.isDark) 0.42f else 0.58f),
+                        Color.White.copy(alpha = if (themeDef.isDark) 0.72f else 0.92f)
                     )
                 ),
                 shape = barShape
@@ -162,9 +166,9 @@ fun AnimatedSubLiteBottomBar(
         modifier = modifier
             .fillMaxWidth()
             .then(barBackgroundModifier)
-            .navigationBarsPadding()
-            .height(68.dp)
-            .padding(horizontal = 6.dp, vertical = 6.dp)
+            .then(if (cardStyle == CardStyleTheme.LIQUID_GLASS) Modifier else Modifier.navigationBarsPadding())
+            .height(66.dp)
+            .padding(horizontal = 8.dp, vertical = 6.dp)
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxWidth().fillMaxHeight()) {
             val totalWidthPx = with(density) { maxWidth.toPx() }

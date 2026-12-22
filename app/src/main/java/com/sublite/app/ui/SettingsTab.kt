@@ -346,17 +346,7 @@ fun SettingsTab(
                         },
                         valueRange = 10f..22f
                     )
-                    Text(
-                        text = "${strings.subtitleTextContrastLabel}: ${(settings.subtitleTextContrast * 100).toInt()}%",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    Slider(
-                        value = settings.subtitleTextContrast.coerceIn(0.45f, 1.4f),
-                        onValueChange = { v ->
-                            onUpdateSettings { it.copy(subtitleTextContrast = v.coerceIn(0.45f, 1.4f)) }
-                        },
-                        valueRange = 0.45f..1.4f
-                    )
+
                     Text(
                         text = "${strings.drawerHandleOpacityLabel}: ${(settings.drawerHandleOpacity * 100).toInt()}%",
                         style = MaterialTheme.typography.bodySmall
@@ -952,6 +942,18 @@ fun SettingsTab(
                         ) { Text(strings.apply) }
                     }
 
+                    Text(
+                        text = "${strings.subtitleTextContrastLabel}: ${(settings.subtitleTextContrast * 100).toInt()}%",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Slider(
+                        value = settings.subtitleTextContrast.coerceIn(0.45f, 1.4f),
+                        onValueChange = { v ->
+                            onUpdateSettings { it.copy(subtitleTextContrast = v.coerceIn(0.45f, 1.4f)) }
+                        },
+                        valueRange = 0.45f..1.4f
+                    )
+
                 }
             }
                     }
@@ -1215,6 +1217,47 @@ fun SettingsTab(
                 }
             }
         }
+
+        // Open-Source Libraries & Credits Card
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = cardBorder
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = if (settings.languageCode == "en") "Open-Source Libraries" else "Kullanılan Kaynaklar & Paketler",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    val libs = listOf(
+                        "LibVLC (org.videolan.android:libvlc-all:3.6.0)" to "LGPL-2.1+ • Video & ses motoru",
+                        "Cloudy (com.github.skydoves:cloudy:0.6.1)" to "Apache-2.0 • Canlı backdrop blur / Liquid Glass",
+                        "Jetpack Compose & Material 3 (BOM 2024.11.00)" to "Apache-2.0 • Arayüz bileşenleri",
+                        "AndroidX Core 1.15.0 / Lifecycle 2.8.7 / Activity 1.9.3" to "Apache-2.0 • Temel Android araçları",
+                        "Kotlin (2.3.0)" to "Apache-2.0 • Dil ve derleyici"
+                    )
+                    libs.forEach { (name, desc) ->
+                        Column(modifier = Modifier.padding(vertical = 2.dp)) {
+                            Text(
+                                text = name,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = desc,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 
     if (showChunkInfo) {
@@ -1233,9 +1276,31 @@ fun SettingsTab(
         ThemePickerDialog(
             selectedThemeId = settings.themeId,
             customThemesJson = settings.customThemesJson,
+            currentSettings = settings,
             onSelectTheme = { id -> onUpdateSettings { it.copy(themeId = id) } },
             onSaveCustomAndSelect = { json, id ->
                 onUpdateSettings { it.copy(customThemesJson = json, themeId = id) }
+            },
+            onApplyProfileJson = { cfg ->
+                onUpdateSettings { s ->
+                    s.copy(
+                        cardStyleId = cfg.optString("cardStyleId", s.cardStyleId),
+                        cardBorderWidthDp = cfg.optDouble("cardBorderWidthDp", s.cardBorderWidthDp.toDouble()).toFloat().coerceIn(0f, 4f),
+                        cardBorderColorHex = cfg.optString("cardBorderColorHex", s.cardBorderColorHex),
+                        accentColorHex = cfg.optString("accentColorHex", s.accentColorHex),
+                        subtitleTextColorHex = cfg.optString("subtitleTextColorHex", s.subtitleTextColorHex),
+                        subtitleTextContrast = cfg.optDouble("subtitleTextContrast", s.subtitleTextContrast.toDouble()).toFloat().coerceIn(0.45f, 1.4f),
+                        tabIndicatorColorHex = cfg.optString("tabIndicatorColorHex", s.tabIndicatorColorHex),
+                        timelineBlockColorHex = cfg.optString("timelineBlockColorHex", s.timelineBlockColorHex),
+                        timelinePlayheadColorHex = cfg.optString("timelinePlayheadColorHex", s.timelinePlayheadColorHex),
+                        uiFontScale = cfg.optDouble("uiFontScale", s.uiFontScale.toDouble()).toFloat().coerceIn(0.85f, 1.25f),
+                        reducedMotion = cfg.optBoolean("reducedMotion", s.reducedMotion),
+                        showTimelineInPreview = cfg.optBoolean("showTimelineInPreview", s.showTimelineInPreview),
+                        tabOrder = cfg.optString("tabOrder", s.tabOrder),
+                        settingsOrder = cfg.optString("settingsOrder", s.settingsOrder),
+                        aiProviderOrder = cfg.optString("aiProviderOrder", s.aiProviderOrder)
+                    )
+                }
             },
             onDismiss = { showThemePicker = false }
         )

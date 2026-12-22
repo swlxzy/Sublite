@@ -1,13 +1,7 @@
-# 5.0.3 — Live Liquid Glass (Cloudy), Free Timeline Pan & Wide Zoom
+# 5.0.4 — Floating Crystal Liquid Glass, Full Profile JSON & Open-Source Credits
 
-## Added
-- **Live Liquid Glass backdrop blur (`skydoves/Cloudy 0.6.1`):** When the **Liquid Glass** card style is selected, the floating bottom navigation bar now captures and blurs scrolling content behind it in real time via GPU `RenderEffect` (API 31+, safe fallback on older Android versions).
-
-## Fixed & Improved
-- **No more snap-back on timeline pan:** Manually panning away from the playhead now stays exactly where you leave it. A compact recenter button appears in the timeline header whenever you want to jump back to the live playhead.
-- **True overview zoom (1%–333%):** Lowered minimum zoom from `18 dp/s` to `0.8 dp/s` with a smooth logarithmic slider so long 28m+ episodes compress into sleek horizontal bars across several minutes.
-- **Unified Theme & Appearance card:** Moved Global UI Font Scale, Accent Color (Hex), and Subtitle List Text Color (Hex) into **Tema & Görünüm** alongside card styles, borders, tab indicator, and timeline colors.
-
-
-
-
+## Improved
+- **True Floating Liquid Glass Capsule:** Removed the muddy double grey wash on the bottom bar. Now floats as a rounded capsule (`34.dp`) with stronger GPU backdrop blur (`radius = 32`), pure crystal-white glass sheen, and a subtle chromatic edge refraction rim.
+- **Subtitle text contrast moved to Tema & Görünüm:** Relocated out of the CPS card so every visual setting lives together in one place.
+- **Full-App Theme Profile JSON:** Copying or editing a theme JSON now includes `appConfig` (card style, borders, contrast, font scale, accent/indicator/timeline colors, reduced motion, and tab/settings/provider ordering) while staying 100% compatible with simple color-only theme JSONs.
+- **Open-Source Libraries section:** Added **Kullanılan Kaynaklar & Paketler** below About listing LibVLC, Cloudy, Jetpack Compose/Material 3, AndroidX, and Kotlin with versions and licenses.
