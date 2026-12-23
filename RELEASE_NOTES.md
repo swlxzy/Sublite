@@ -19,3 +19,4 @@
 - **Safe Modularization**: Extracted `EditCueDialog.kt`, `AssTagParser.kt`, `SettingsLiquidGlassSection.kt`, `SettingsCategoryCard.kt`, and `SettingsJsonHelpers.kt`.
 - **CI Workflow Sync**: Configured `gradle-version: '9.3.1'` in `.github/workflows/build-apk.yml` using `gradle` instead of `./gradlew`.
  
+
