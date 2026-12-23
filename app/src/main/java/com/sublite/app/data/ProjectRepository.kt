@@ -677,7 +677,8 @@ class ProjectRepository(context: Context) {
         root.put("exportedAt", System.currentTimeMillis())
 
         val s = loadSettings()
-        root.put("settingsJson", prefs.getString("app_settings_json", "{}") ?: "{}")
+        val prefsJson = synchronized(prefsLock) { readPrefsObject().toString() }
+        root.put("settingsJson", prefsJson)
         root.put("languageCode", s.languageCode)
 
         val foldersArr = JSONArray()
@@ -730,8 +731,17 @@ class ProjectRepository(context: Context) {
         val root = JSONObject(rawJson.trim())
         val rawSettings = root.optString("settingsJson", "")
         if (rawSettings.isNotBlank()) {
-            synchronized(prefsLock) {
-                prefs.edit().putString("app_settings_json", rawSettings).apply()
+            runCatching {
+                val parsed = JSONObject(rawSettings)
+                synchronized(prefsLock) {
+                    val current = readPrefsObject()
+                    val keys = parsed.keys()
+                    while (keys.hasNext()) {
+                        val k = keys.next()
+                        current.put(k, parsed.get(k))
+                    }
+                    atomicWriteText(prefsFile, current.toString())
+                }
             }
         }
         var count = 0

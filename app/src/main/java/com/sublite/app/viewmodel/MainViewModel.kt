@@ -1880,16 +1880,17 @@ class MainViewModel : ViewModel() {
     }
 
     fun exportFullBackupJson(): String {
-        return repo.exportFullAppBackupJson(_currentProject.value?.id)
+        return repo?.exportFullAppBackupJson(_currentProject.value?.id).orEmpty()
     }
 
     fun importFullBackupJson(rawJson: String): Result<Int> = runCatching {
-        val count = repo.importFullAppBackupJson(rawJson)
-        _settings.value = repo.loadSettings()
-        _folders.value = repo.loadFolders()
-        _projects.value = repo.loadProjectsIndex()
+        val r = repo ?: return@runCatching 0
+        val count = r.importFullAppBackupJson(rawJson)
+        _settings.value = r.loadSettings()
+        _folders.value = r.loadFolders()
+        _projects.value = r.loadProjectsIndex()
         _currentProject.value?.id?.let { id ->
-            _glossary.value = repo.loadGlossary(id)
+            _glossary.value = r.loadGlossary(id)
         }
         count
     }
