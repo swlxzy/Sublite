@@ -50,7 +50,10 @@ import com.sublite.app.model.CardStyleTheme
 import com.sublite.app.ui.theme.LocalCardStyle
 import com.sublite.app.ui.theme.LocalReducedMotion
 import com.sublite.app.ui.theme.LocalSubliteTheme
+import com.sublite.app.ui.theme.LocalTabIndicatorAlpha
 import com.sublite.app.ui.theme.LocalTabIndicatorColor
+import com.sublite.app.ui.theme.LocalWavyAmplitude
+import com.sublite.app.ui.theme.LocalWavyFrequency
 import com.sublite.app.ui.theme.shapeForCardStyle
 import kotlin.math.roundToInt
 
@@ -100,6 +103,9 @@ fun AnimatedSubLiteBottomBar(
     val reducedMotion = LocalReducedMotion.current
     val themeDef = LocalSubliteTheme.current
     val contrastColor = LocalTabIndicatorColor.current
+    val indicatorAlpha = LocalTabIndicatorAlpha.current.coerceIn(0.05f, 0.75f)
+    val wavyAmp = LocalWavyAmplitude.current
+    val wavyFreq = LocalWavyFrequency.current
     val density = LocalDensity.current
 
     val selectedIndex = remember(tabs, selectedTabId) {
@@ -217,9 +223,13 @@ fun AnimatedSubLiteBottomBar(
             val pillWidthPx = with(density) { pillWidthDp.toPx() }
 
             val pillOffsetX = (indicatorPos.value * slotWidthPx) + ((slotWidthPx - pillWidthPx) / 2f)
-            val pillShape = shapeForCardStyle(cardStyle, compact = true)
+            val pillShape = if (cardStyle == CardStyleTheme.LIQUID_GLASS) {
+                RoundedCornerShape(28.dp)
+            } else {
+                shapeForCardStyle(cardStyle, compact = true, wavyAmplitudeDp = wavyAmp, wavyFrequency = wavyFreq)
+            }
 
-            // Sliding contrasting indicator pill behind the selected tab icon/label
+            // Sliding harmonious indicator pill behind the selected tab icon/label
             Box(
                 modifier = Modifier
                     .offset { IntOffset(pillOffsetX.roundToInt(), 0) }
@@ -227,25 +237,16 @@ fun AnimatedSubLiteBottomBar(
                     .fillMaxHeight()
                     .clip(pillShape)
                     .background(
-                        if (cardStyle == CardStyleTheme.LIQUID_GLASS) {
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    contrastColor.copy(alpha = 0.34f),
-                                    contrastColor.copy(alpha = 0.16f)
-                                )
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                contrastColor.copy(alpha = (indicatorAlpha * 1.15f).coerceIn(0.05f, 0.85f)),
+                                contrastColor.copy(alpha = (indicatorAlpha * 0.65f).coerceIn(0.03f, 0.65f))
                             )
-                        } else {
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    contrastColor.copy(alpha = 0.24f),
-                                    contrastColor.copy(alpha = 0.14f)
-                                )
-                            )
-                        }
+                        )
                     )
                     .border(
-                        width = 1.25.dp,
-                        color = contrastColor.copy(alpha = if (cardStyle == CardStyleTheme.LIQUID_GLASS) 0.78f else 0.58f),
+                        width = 1.dp,
+                        color = contrastColor.copy(alpha = (indicatorAlpha * 1.75f).coerceIn(0.12f, 0.78f)),
                         shape = pillShape
                     )
             )

@@ -370,7 +370,12 @@ class ProjectRepository(context: Context) {
             glassShadowRadiusDp = (obj.optDouble("glassShadowRadiusDp", 30.0).takeIf { it.isFinite() } ?: 30.0).toFloat().coerceIn(0f, 60f),
             glassShadowOffsetDp = (obj.optDouble("glassShadowOffsetDp", 8.0).takeIf { it.isFinite() } ?: 8.0).toFloat().coerceIn(0f, 24f),
             glassShadowOpacity = (obj.optDouble("glassShadowOpacity", 0.16).takeIf { it.isFinite() } ?: 0.16).toFloat().coerceIn(0f, 0.6f),
-            glassEnabledTabs = obj.optString("glassEnabledTabs", "0,1,2,3,4")
+            glassEnabledTabs = obj.optString("glassEnabledTabs", "0,1,2,3,4"),
+            cardBorderAlpha = obj.optDouble("cardBorderAlpha", 1.0).toFloat().coerceIn(0.05f, 1.0f),
+            tabIndicatorAlpha = obj.optDouble("tabIndicatorAlpha", 0.24).toFloat().coerceIn(0.05f, 0.75f),
+            wavyAmplitudeDp = obj.optDouble("wavyAmplitudeDp", 3.0).toFloat().coerceIn(1.0f, 6.0f),
+            wavyFrequency = obj.optDouble("wavyFrequency", 5.0).toFloat().coerceIn(2.0f, 8.0f),
+            pinnedSettingsKeys = obj.optString("pinnedSettingsKeys", "")
         )
     }
 
@@ -437,6 +442,11 @@ class ProjectRepository(context: Context) {
             put("glassShadowOffsetDp", settings.glassShadowOffsetDp.toDouble())
             put("glassShadowOpacity", settings.glassShadowOpacity.toDouble())
             put("glassEnabledTabs", settings.glassEnabledTabs)
+            put("cardBorderAlpha", settings.cardBorderAlpha.toDouble())
+            put("tabIndicatorAlpha", settings.tabIndicatorAlpha.toDouble())
+            put("wavyAmplitudeDp", settings.wavyAmplitudeDp.toDouble())
+            put("wavyFrequency", settings.wavyFrequency.toDouble())
+            put("pinnedSettingsKeys", settings.pinnedSettingsKeys)
         }
         atomicWriteText(prefsFile, obj.toString())
     }

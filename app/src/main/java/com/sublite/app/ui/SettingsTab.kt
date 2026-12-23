@@ -1,5 +1,10 @@
 package com.sublite.app.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
+
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -13,6 +18,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.HelpOutline
@@ -48,6 +55,10 @@ import com.sublite.app.model.AppSettings
 import com.sublite.app.model.AssStyle
 import com.sublite.app.model.CardStyleTheme
 import com.sublite.app.ui.theme.LocalCardBorder
+import com.sublite.app.ui.theme.LocalCardShape
+import com.sublite.app.ui.theme.LocalCardStyle
+import com.sublite.app.ui.theme.subliteFilterChipBorder
+import com.sublite.app.ui.theme.subliteFilterChipColors
 import com.sublite.app.ui.theme.LocalCardShape
 import com.sublite.app.ui.theme.LocalReducedMotion
 import com.sublite.app.ui.theme.shapeForCardStyle
@@ -130,23 +141,106 @@ fun SettingsTab(
     var targetLangDraft by remember(settings.aiTargetLanguage) { mutableStateOf(settings.aiTargetLanguage) }
     var customPromptDraft by remember(settings.aiCustomPrompt) { mutableStateOf(settings.aiCustomPrompt) }
     var showApiKey by remember { mutableStateOf(false) }
+    var expandedSettingsKey by remember { mutableStateOf<String?>(null) }
+    var showImportGeneralDialog by remember { mutableStateOf(false) }
+    var importGeneralJsonText by remember { mutableStateOf("") }
+    val pinnedSet = remember(settings.pinnedSettingsKeys) {
+        settings.pinnedSettingsKeys.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+    }
+    val displaySettingsKeys = remember(orderedSettingsKeys, pinnedSet) {
+        orderedSettingsKeys.filter { it in pinnedSet } + orderedSettingsKeys.filter { it !in pinnedSet }
+    }
+    val cardShape = LocalCardShape.current
+    val cardStyle = LocalCardStyle.current
+    val cardContainerColor = if (cardStyle == CardStyleTheme.LIQUID_GLASS) {
+        MaterialTheme.colorScheme.surface.copy(alpha = 0.62f)
+    } else {
+        MaterialTheme.colorScheme.surface
+    }
+    val isEnUi = settings.languageCode == "en"
+    fun togglePin(key: String) {
+        val next = if (key in pinnedSet) pinnedSet - key else pinnedSet + key
+        onUpdateSettings { it.copy(pinnedSettingsKeys = next.joinToString(",")) }
+        Toast.makeText(
+            context,
+            if (key in pinnedSet) {
+                if (isEnUi) "Unpinned category" else "Sabitleme kaldırıldı"
+            } else {
+                if (isEnUi) "Pinned to top" else "En üste sabitlendi"
+            },
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+    fun categoryTitle(key: String): String = when (key) {
+        "language" -> strings.languageTitle
+        "export" -> strings.exportSectionTitle
+        "cps" -> strings.cpsSectionTitle
+        "ai" -> strings.aiSectionTitle
+        "theme" -> strings.themeSectionTitle
+        "styles" -> strings.settingsCardStyles
+        "glossary" -> strings.settingsCardGlossary
+        else -> strings.customizationSectionTitle
+    }
 
     LazyColumn(
         modifier = Modifier
-            .fillMaxSize()
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .fillMaxSize(),
+        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 96.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
-            Text(
-                text = strings.settingsHeader,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = strings.settingsHeader,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = if (isEnUi) "Tap a category to open • Hold to pin to top" else "Açmak için dokun • Sabitlemek için basılı tut",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            val json = generalSettingsToJson(settings)
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            cm.setPrimaryClip(ClipData.newPlainText("SubLite Settings", json))
+                            Toast.makeText(
+                                context,
+                                if (isEnUi) "General settings copied" else "Genel ayarlar kopyalandı",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        },
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (isEnUi) "Export Settings" else "Ayarları Kopyala", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            importGeneralJsonText = cm.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
+                            showImportGeneralDialog = true
+                        },
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (isEnUi) "Import Settings" else "Ayarları İçe Aktar", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                    }
+                }
+            }
         }
 
         // Dynamic reorderable settings sections (About remains pinned at the bottom)
-        orderedSettingsKeys.forEachIndexed { cardIndex, cardKey ->
+        displaySettingsKeys.forEachIndexed { cardIndex, cardKey ->
             item(key = "settings_card_$cardKey") {
                 Box(
                     modifier = Modifier.staggeredPyramidAppear(
@@ -155,12 +249,22 @@ fun SettingsTab(
                         stepDelayMs = 42
                     )
                 ) {
+                SettingsCategoryCard(
+                    title = categoryTitle(cardKey),
+                    expanded = expandedSettingsKey == cardKey,
+                    pinned = cardKey in pinnedSet,
+                    onToggleExpand = {
+                        expandedSettingsKey = if (expandedSettingsKey == cardKey) null else cardKey
+                    },
+                    onTogglePin = { togglePin(cardKey) }
+                ) {
                 when (cardKey) {
                     "language" -> {
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = cardShape,
+                colors = CardDefaults.cardColors(containerColor = cardContainerColor),
                 border = cardBorder
             ) {
                 Column(
@@ -191,7 +295,8 @@ fun SettingsTab(
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = cardShape,
+                colors = CardDefaults.cardColors(containerColor = cardContainerColor),
                 border = cardBorder
             ) {
                 Column(
@@ -262,7 +367,8 @@ fun SettingsTab(
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = cardShape,
+                colors = CardDefaults.cardColors(containerColor = cardContainerColor),
                 border = cardBorder
             ) {
                 Column(
@@ -365,7 +471,8 @@ fun SettingsTab(
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = cardShape,
+                colors = CardDefaults.cardColors(containerColor = cardContainerColor),
                 border = cardBorder
             ) {
                 Column(
@@ -607,7 +714,8 @@ fun SettingsTab(
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = cardShape,
+                colors = CardDefaults.cardColors(containerColor = cardContainerColor),
                 border = cardBorder
             ) {
                 Column(
@@ -631,17 +739,43 @@ fun SettingsTab(
                             Text(strings.selectThemeLabel)
                         }
                     }
-                    Text(
-                        text = "${strings.cardBorderWidthLabel}: ${String.format(java.util.Locale.US, "%.1f", settings.cardBorderWidthDp)} dp",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    Slider(
-                        value = settings.cardBorderWidthDp,
-                        onValueChange = { v ->
-                            onUpdateSettings { it.copy(cardBorderWidthDp = v.coerceIn(0f, 4f)) }
-                        },
-                        valueRange = 0f..4f
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "${strings.cardBorderWidthLabel}: ${String.format(java.util.Locale.US, "%.1f", settings.cardBorderWidthDp)} dp",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Text(
+                            text = "${(settings.cardBorderAlpha * 100).toInt()}%",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Slider(
+                            value = settings.cardBorderWidthDp,
+                            onValueChange = { v ->
+                                onUpdateSettings { it.copy(cardBorderWidthDp = v.coerceIn(0f, 4f)) }
+                            },
+                            valueRange = 0f..4f,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Slider(
+                            value = settings.cardBorderAlpha,
+                            onValueChange = { v ->
+                                onUpdateSettings { it.copy(cardBorderAlpha = v.coerceIn(0.05f, 1f)) }
+                            },
+                            valueRange = 0.05f..1f,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                     val borderPreview = parseHexColorOrNull(borderHexDraft) ?: MaterialTheme.colorScheme.outline
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -735,283 +869,37 @@ fun SettingsTab(
                         }
                     }
                     if (settings.activeCardStyle() == CardStyleTheme.LIQUID_GLASS) {
+                        SettingsLiquidGlassSection(
+                            settings = settings,
+                            onUpdateSettings = onUpdateSettings
+                        )
+                    }
+                    if (settings.activeCardStyle() == CardStyleTheme.WAVY) {
                         HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                        val isEnWavy = settings.languageCode == "en"
                         Text(
-                            text = if (settings.languageCode == "en") "Liquid Glass (Vitro)" else "Liquid Glass Ayarları (Vitro)",
+                            text = if (isEnWavy) "Wavy Box Tuning" else "Dalgalı Kutu Ayarları",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold
                         )
-                        val isEnGlass = settings.languageCode == "en"
-                        val enabledGlassSet = remember(settings.glassEnabledTabs) {
-                            settings.glassEnabledTabs.split(",").mapNotNull { it.trim().toIntOrNull() }.toSet()
-                        }
-                        val glassTabEntries = remember(strings) {
-                            listOf(
-                                0 to strings.tabPreview,
-                                1 to strings.tabSubtitles,
-                                2 to strings.tabCompare,
-                                3 to strings.tabProjects,
-                                4 to strings.tabSettings
-                            )
-                        }
                         Text(
-                            text = if (isEnGlass) "Tabs with Liquid Glass" else "Liquid Glass uygulanacak sekmeler",
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Medium
-                        )
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            glassTabEntries.chunked(3).forEach { rowItems ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    rowItems.forEach { (tabId, tabLabel) ->
-                                        val isTabOn = tabId in enabledGlassSet
-                                        FilterChip(
-                                            selected = isTabOn,
-                                            onClick = {
-                                                onUpdateSettings { cur ->
-                                                    val curSet = cur.glassEnabledTabs.split(",")
-                                                        .mapNotNull { it.trim().toIntOrNull() }
-                                                        .toMutableSet()
-                                                    if (tabId in curSet) curSet.remove(tabId) else curSet.add(tabId)
-                                                    cur.copy(glassEnabledTabs = curSet.sorted().joinToString(","))
-                                                }
-                                            },
-                                            label = { Text(tabLabel, style = MaterialTheme.typography.labelSmall, maxLines = 1) },
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                    }
-                                    repeat(3 - rowItems.size) {
-                                        Spacer(modifier = Modifier.weight(1f))
-                                    }
-                                }
-                            }
-                        }
-                        Text(
-                            text = if (isEnGlass)
-                                "Tip: Disabling Liquid Glass on Video keeps playback smoother with zero backdrop blur overhead."
-                            else
-                                "İpucu: Video sekmesinde Liquid Glass'ı kapatmak oynatmayı daha akıcı hale getirir.",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        val glassOptions = listOf(
-                            "regular" to (if (settings.languageCode == "en") "Regular" else "Standart"),
-                            "clear" to (if (settings.languageCode == "en") "Clear" else "Şeffaf"),
-                            "clear_dimmed" to (if (settings.languageCode == "en") "Dimmed" else "Koyu Şeffaf")
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            glassOptions.forEach { (id, label) ->
-                                val selected = settings.glassVariant == id
-                                FilterChip(
-                                    selected = selected,
-                                    onClick = { onUpdateSettings { it.copy(glassVariant = id) } },
-                                    label = { Text(label, style = MaterialTheme.typography.labelSmall) },
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                        }
-                        Text(
-                            text = if (settings.languageCode == "en")
-                                "Glass tint intensity: ${(settings.glassTintAlpha * 100).toInt()}%"
-                            else
-                                "Cam renk yoğunluğu (Tint): %${(settings.glassTintAlpha * 100).toInt()}",
-                            style = MaterialTheme.typography.bodySmall
+                            text = "${if (isEnWavy) "Wave height" else "Dalga sertliği / yüksekliği"}: ${String.format(java.util.Locale.US, "%.1f", settings.wavyAmplitudeDp)} dp",
+                            style = MaterialTheme.typography.labelSmall
                         )
                         Slider(
-                            value = settings.glassTintAlpha.coerceIn(0f, 0.65f),
-                            onValueChange = { v ->
-                                onUpdateSettings { it.copy(glassTintAlpha = v.coerceIn(0f, 0.65f)) }
-                            },
-                            valueRange = 0f..0.65f
+                            value = settings.wavyAmplitudeDp,
+                            onValueChange = { v -> onUpdateSettings { it.copy(wavyAmplitudeDp = v.coerceIn(1f, 6f)) } },
+                            valueRange = 1f..6f
                         )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = if (settings.languageCode == "en") "Interactive touch response" else "Dokunma etkileşim tepkisi",
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                            Switch(
-                                checked = settings.glassInteractive,
-                                onCheckedChange = { enabled ->
-                                    onUpdateSettings { it.copy(glassInteractive = enabled) }
-                                }
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = if (settings.languageCode == "en") "Custom shader fine-tuning" else "Özel cam/shader ince ayarları",
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.Medium
-                            )
-                            Switch(
-                                checked = settings.glassCustomParams,
-                                onCheckedChange = { enabled ->
-                                    onUpdateSettings { it.copy(glassCustomParams = enabled) }
-                                }
-                            )
-                        }
-                        if (settings.glassCustomParams) {
-                            val isEn = settings.languageCode == "en"
-                            Text(
-                                text = (if (isEn) "Blur radius: " else "Bulanıklık (Blur): ") + "${String.format(Locale.US, "%.1f", settings.glassBlurDp)} dp",
-                                style = MaterialTheme.typography.labelSmall
-                            )
-                            Slider(
-                                value = settings.glassBlurDp.coerceIn(0f, 40f),
-                                onValueChange = { v -> onUpdateSettings { it.copy(glassBlurDp = v.coerceIn(0f, 40f)) } },
-                                valueRange = 0f..40f
-                            )
-                            Text(
-                                text = (if (isEn) "Refraction height: " else "Kırılma yüksekliği (refractionHeight): ") + "${String.format(Locale.US, "%.1f", settings.glassRefractionHeightDp)} dp",
-                                style = MaterialTheme.typography.labelSmall
-                            )
-                            Slider(
-                                value = settings.glassRefractionHeightDp.coerceIn(0f, 40f),
-                                onValueChange = { v -> onUpdateSettings { it.copy(glassRefractionHeightDp = v.coerceIn(0f, 40f)) } },
-                                valueRange = 0f..40f
-                            )
-                            Text(
-                                text = (if (isEn) "Refraction amount: " else "Kırılma miktarı (refractionAmount): ") + "${String.format(Locale.US, "%.1f", settings.glassRefractionAmountDp)} dp",
-                                style = MaterialTheme.typography.labelSmall
-                            )
-                            Slider(
-                                value = settings.glassRefractionAmountDp.coerceIn(0f, 60f),
-                                onValueChange = { v -> onUpdateSettings { it.copy(glassRefractionAmountDp = v.coerceIn(0f, 60f)) } },
-                                valueRange = 0f..60f
-                            )
-                            Text(
-                                text = (if (isEn) "Color dispersion: " else "Renk saçılması (dispersion): ") + "${String.format(Locale.US, "%.2f", settings.glassDispersion)}",
-                                style = MaterialTheme.typography.labelSmall
-                            )
-                            Slider(
-                                value = settings.glassDispersion.coerceIn(0f, 2.0f),
-                                onValueChange = { v -> onUpdateSettings { it.copy(glassDispersion = v.coerceIn(0f, 2.0f)) } },
-                                valueRange = 0f..2.0f
-                            )
-                            Text(
-                                text = (if (isEn) "Dimming: " else "Karartma (dimming): ") + "${String.format(Locale.US, "%.2f", settings.glassDimming)}",
-                                style = MaterialTheme.typography.labelSmall
-                            )
-                            Slider(
-                                value = settings.glassDimming.coerceIn(0f, 1.0f),
-                                onValueChange = { v -> onUpdateSettings { it.copy(glassDimming = v.coerceIn(0f, 1.0f)) } },
-                                valueRange = 0f..1.0f
-                            )
-                            Text(
-                                text = (if (isEn) "Magnification: " else "Büyütme (Magnification): ") + "${String.format(Locale.US, "%.2f", settings.glassMagnification)}x",
-                                style = MaterialTheme.typography.labelSmall
-                            )
-                            Slider(
-                                value = settings.glassMagnification.coerceIn(0.8f, 1.5f),
-                                onValueChange = { v -> onUpdateSettings { it.copy(glassMagnification = v.coerceIn(0.8f, 1.5f)) } },
-                                valueRange = 0.8f..1.5f
-                            )
-                            Text(
-                                text = (if (isEn) "Saturation: " else "Doygunluk (Saturation): ") + "${String.format(Locale.US, "%.2f", settings.glassSaturation)}",
-                                style = MaterialTheme.typography.labelSmall
-                            )
-                            Slider(
-                                value = settings.glassSaturation.coerceIn(0.4f, 2.0f),
-                                onValueChange = { v -> onUpdateSettings { it.copy(glassSaturation = v.coerceIn(0.4f, 2.0f)) } },
-                                valueRange = 0.4f..2.0f
-                            )
-                            Text(
-                                text = (if (isEn) "Brightness: " else "Parlaklık (Brightness): ") + "${String.format(Locale.US, "%.2f", settings.glassBrightness)}",
-                                style = MaterialTheme.typography.labelSmall
-                            )
-                            Slider(
-                                value = settings.glassBrightness.coerceIn(0f, 1.0f),
-                                onValueChange = { v -> onUpdateSettings { it.copy(glassBrightness = v.coerceIn(0f, 1.0f)) } },
-                                valueRange = 0f..1.0f
-                            )
-                            Text(
-                                text = (if (isEn) "Light angle: " else "Işık açısı (Light angle): ") + "${settings.glassLightAngle.toInt()}°",
-                                style = MaterialTheme.typography.labelSmall
-                            )
-                            Slider(
-                                value = settings.glassLightAngle.coerceIn(-180f, 180f),
-                                onValueChange = { v -> onUpdateSettings { it.copy(glassLightAngle = v.coerceIn(-180f, 180f)) } },
-                                valueRange = -180f..180f
-                            )
-                            Text(
-                                text = (if (isEn) "Highlight intensity: " else "Yansıma şiddeti (Highlight): ") + "${String.format(Locale.US, "%.2f", settings.glassHighlightIntensity)}",
-                                style = MaterialTheme.typography.labelSmall
-                            )
-                            Slider(
-                                value = settings.glassHighlightIntensity.coerceIn(0f, 2.0f),
-                                onValueChange = { v -> onUpdateSettings { it.copy(glassHighlightIntensity = v.coerceIn(0f, 2.0f)) } },
-                                valueRange = 0f..2.0f
-                            )
-                            Text(
-                                text = (if (isEn) "Shadow radius: " else "Gölge yarıçapı: ") + "${settings.glassShadowRadiusDp.toInt()} dp",
-                                style = MaterialTheme.typography.labelSmall
-                            )
-                            Slider(
-                                value = settings.glassShadowRadiusDp.coerceIn(0f, 60f),
-                                onValueChange = { v -> onUpdateSettings { it.copy(glassShadowRadiusDp = v.coerceIn(0f, 60f)) } },
-                                valueRange = 0f..60f
-                            )
-                            Text(
-                                text = (if (isEn) "Shadow offset: " else "Gölge kayması: ") + "${settings.glassShadowOffsetDp.toInt()} dp",
-                                style = MaterialTheme.typography.labelSmall
-                            )
-                            Slider(
-                                value = settings.glassShadowOffsetDp.coerceIn(0f, 24f),
-                                onValueChange = { v -> onUpdateSettings { it.copy(glassShadowOffsetDp = v.coerceIn(0f, 24f)) } },
-                                valueRange = 0f..24f
-                            )
-                            Text(
-                                text = (if (isEn) "Shadow opacity: " else "Gölge opaklığı: ") + "${(settings.glassShadowOpacity * 100).toInt()}%",
-                                style = MaterialTheme.typography.labelSmall
-                            )
-                            Slider(
-                                value = settings.glassShadowOpacity.coerceIn(0f, 0.6f),
-                                onValueChange = { v -> onUpdateSettings { it.copy(glassShadowOpacity = v.coerceIn(0f, 0.6f)) } },
-                                valueRange = 0f..0.6f
-                            )
-                            OutlinedButton(
-                                onClick = {
-                                    onUpdateSettings {
-                                        val isClear = it.glassVariant == "clear" || it.glassVariant == "clear_dimmed"
-                                        it.copy(
-                                            glassBlurDp = if (isClear) 2.0f else 2.5f,
-                                            glassRefractionHeightDp = 12.0f,
-                                            glassRefractionAmountDp = 26.0f,
-                                            glassDispersion = 0.0f,
-                                            glassDimming = 0.0f,
-                                            glassMagnification = 1.0f,
-                                            glassSaturation = if (isClear) 1.0f else 1.1f,
-                                            glassBrightness = if (isClear) 0.1f else 0.5f,
-                                            glassLightAngle = -45f,
-                                            glassHighlightIntensity = 1.0f,
-                                            glassShadowRadiusDp = 30f,
-                                            glassShadowOffsetDp = 8f,
-                                            glassShadowOpacity = 0.16f
-                                        )
-                                    }
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Icon(Icons.Default.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(if (isEn) "Reset Glass Defaults" else "Cam Ayarlarını Varsayılana Sıfırla", style = MaterialTheme.typography.labelSmall)
-                            }
-                        }
+                        Text(
+                            text = "${if (isEnWavy) "Wave spacing" else "Dalga sıklığı"}: ${String.format(java.util.Locale.US, "%.1f", settings.wavyFrequency)}",
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                        Slider(
+                            value = settings.wavyFrequency,
+                            onValueChange = { v -> onUpdateSettings { it.copy(wavyFrequency = v.coerceIn(2f, 8f)) } },
+                            valueRange = 2f..8f
+                        )
                     }
                     HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                     Row(
@@ -1082,6 +970,15 @@ fun SettingsTab(
                             onClick = { onUpdateSettings { it.copy(tabIndicatorColorHex = tabIndicatorHexDraft.trim()) } }
                         ) { Text(strings.apply) }
                     }
+                    Text(
+                        text = "${if (isEnUi) "Tab indicator brightness" else "Sekme kutusu parlaklığı"}: ${(settings.tabIndicatorAlpha * 100).toInt()}%",
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                    Slider(
+                        value = settings.tabIndicatorAlpha,
+                        onValueChange = { v -> onUpdateSettings { it.copy(tabIndicatorAlpha = v.coerceIn(0.05f, 0.75f)) } },
+                        valueRange = 0.05f..0.75f
+                    )
                     val tlBlockPreview = parseHexColorOrNull(timelineBlockHexDraft) ?: activeTheme.primary
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1240,7 +1137,8 @@ fun SettingsTab(
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = cardShape,
+                colors = CardDefaults.cardColors(containerColor = cardContainerColor),
                 border = cardBorder
             ) {
                 Column(
@@ -1269,7 +1167,8 @@ fun SettingsTab(
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = cardShape,
+                colors = CardDefaults.cardColors(containerColor = cardContainerColor),
                 border = cardBorder
             ) {
                 Column(
@@ -1361,7 +1260,8 @@ fun SettingsTab(
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = cardShape,
+                colors = CardDefaults.cardColors(containerColor = cardContainerColor),
                 border = cardBorder
             ) {
                 Column(
@@ -1455,7 +1355,8 @@ fun SettingsTab(
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = cardShape,
+                colors = CardDefaults.cardColors(containerColor = cardContainerColor),
                 border = cardBorder
             ) {
                 Column(
@@ -1494,6 +1395,7 @@ fun SettingsTab(
                         }
                     }
                 }
+                }
             }
         }
 
@@ -1501,7 +1403,8 @@ fun SettingsTab(
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = cardShape,
+                colors = CardDefaults.cardColors(containerColor = cardContainerColor),
                 border = cardBorder
             ) {
                 Column(
@@ -1571,6 +1474,49 @@ fun SettingsTab(
             }
         )
     }
+    if (showImportGeneralDialog) {
+        AlertDialog(
+            onDismissRequest = { showImportGeneralDialog = false },
+            shape = RoundedCornerShape(18.dp),
+            title = { Text(if (isEnUi) "Import General Settings JSON" else "Genel Ayarları İçe Aktar") },
+            text = {
+                OutlinedTextField(
+                    value = importGeneralJsonText,
+                    onValueChange = { importGeneralJsonText = it },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 140.dp, max = 260.dp),
+                    placeholder = { Text("{ "type": "sublite_general_settings", ... }") },
+                    singleLine = false
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    applyGeneralSettingsJson(settings, importGeneralJsonText)
+                        .onSuccess { updated ->
+                            onUpdateSettings { updated }
+                            showImportGeneralDialog = false
+                            Toast.makeText(
+                                context,
+                                if (isEnUi) "Settings imported" else "Ayarlar içe aktarıldı",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                        .onFailure {
+                            Toast.makeText(
+                                context,
+                                if (isEnUi) "Invalid JSON" else "Geçersiz JSON",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                }) { Text(strings.apply) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showImportGeneralDialog = false }) { Text(strings.cancel) }
+            }
+        )
+    }
+
     if (showThemePicker) {
         ThemePickerDialog(
             selectedThemeId = settings.themeId,
@@ -1590,6 +1536,12 @@ fun SettingsTab(
                         subtitleTextColorHex = cfg.optString("subtitleTextColorHex", s.subtitleTextColorHex),
                         subtitleTextContrast = cfg.optDouble("subtitleTextContrast", s.subtitleTextContrast.toDouble()).toFloat().coerceIn(0.45f, 1.4f),
                         tabIndicatorColorHex = cfg.optString("tabIndicatorColorHex", s.tabIndicatorColorHex),
+                        cardBorderAlpha = cfg.optDouble("cardBorderAlpha", s.cardBorderAlpha.toDouble()).toFloat().coerceIn(0.05f, 1f),
+                        tabIndicatorAlpha = cfg.optDouble("tabIndicatorAlpha", s.tabIndicatorAlpha.toDouble()).toFloat().coerceIn(0.05f, 0.75f),
+                        wavyAmplitudeDp = cfg.optDouble("wavyAmplitudeDp", s.wavyAmplitudeDp.toDouble()).toFloat().coerceIn(1f, 6f),
+                        wavyFrequency = cfg.optDouble("wavyFrequency", s.wavyFrequency.toDouble()).toFloat().coerceIn(2f, 8f),
+                        pinnedSettingsKeys = cfg.optString("pinnedSettingsKeys", s.pinnedSettingsKeys),
+                        glassEnabledTabs = cfg.optString("glassEnabledTabs", s.glassEnabledTabs),
                         timelineBlockColorHex = cfg.optString("timelineBlockColorHex", s.timelineBlockColorHex),
                         timelinePlayheadColorHex = cfg.optString("timelinePlayheadColorHex", s.timelinePlayheadColorHex),
                         uiFontScale = cfg.optDouble("uiFontScale", s.uiFontScale.toDouble()).toFloat().coerceIn(0.85f, 1.25f),

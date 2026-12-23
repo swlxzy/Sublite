@@ -111,7 +111,11 @@ class MainActivity : ComponentActivity() {
                 accentColorHex = settings.accentColorHex,
                 cardStyle = settings.activeCardStyle(),
                 reducedMotion = settings.reducedMotion,
-                tabIndicatorColorHex = settings.tabIndicatorColorHex
+                tabIndicatorColorHex = settings.tabIndicatorColorHex,
+                cardBorderAlpha = settings.cardBorderAlpha,
+                tabIndicatorAlpha = settings.tabIndicatorAlpha,
+                wavyAmplitudeDp = settings.wavyAmplitudeDp,
+                wavyFrequency = settings.wavyFrequency
             ) {
                 SubLiteApp(
                     viewModel = viewModel,
@@ -532,7 +536,11 @@ private fun SubLiteApp(
         LocalDensity provides scaledDensity,
         LocalGlassDarkTheme provides com.sublite.app.ui.theme.LocalSubliteTheme.current.isDark,
         LocalCardStyle provides effectiveCardStyle,
-        LocalCardShape provides shapeForCardStyle(effectiveCardStyle)
+        LocalCardShape provides shapeForCardStyle(
+            effectiveCardStyle,
+            wavyAmplitudeDp = settings.wavyAmplitudeDp,
+            wavyFrequency = settings.wavyFrequency
+        )
     ) {
         val navItems = remember(orderedTabIds, strings) {
             orderedTabIds.map { tabId ->

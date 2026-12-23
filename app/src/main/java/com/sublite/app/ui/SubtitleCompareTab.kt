@@ -17,7 +17,15 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import com.sublite.app.model.CardStyleTheme
+import com.sublite.app.ui.theme.LocalCardBorder
+import com.sublite.app.ui.theme.LocalCardShape
+import com.sublite.app.ui.theme.LocalCardStyle
+import com.sublite.app.ui.theme.subliteFilterChipBorder
+import com.sublite.app.ui.theme.subliteFilterChipColors
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CompareArrows
 import androidx.compose.material.icons.filled.Description
@@ -166,6 +174,8 @@ fun SubtitleCompareTab(
             }
             FilterChip(
                 selected = syncEnabled,
+                colors = subliteFilterChipColors(),
+                border = subliteFilterChipBorder(syncEnabled),
                 onClick = { syncEnabled = !syncEnabled },
                 leadingIcon = {
                     Icon(
@@ -472,9 +482,13 @@ private fun ComparePane(
                     val timeDiff = counterpart != null && kotlin.math.abs(counterpart.startMs - cue.startMs) > 250L
                     val hasEffects = remember(cue.text) { cue.text.contains('{') && cue.text.contains('}') }
                     var showMenu by remember { mutableStateOf(false) }
+                    val rowCardShape = LocalCardShape.current
+                    val rowCardStyle = LocalCardStyle.current
+                    val rowCardBorder = LocalCardBorder.current
                     val bgColor = when {
                         isSelected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
                         timeDiff -> Color(0xFFFFB300).copy(alpha = 0.12f)
+                        rowCardStyle == CardStyleTheme.LIQUID_GLASS -> MaterialTheme.colorScheme.surface.copy(alpha = 0.62f)
                         else -> MaterialTheme.colorScheme.surface
                     }
 
@@ -482,7 +496,12 @@ private fun ComparePane(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(bgColor, RoundedCornerShape(6.dp))
+                                .clip(rowCardShape)
+                                .background(bgColor, rowCardShape)
+                                .then(
+                                    if (rowCardBorder != null) Modifier.border(rowCardBorder, rowCardShape)
+                                    else Modifier
+                                )
                                 .combinedClickable(
                                     onClick = { onCueClick(idx, cue) },
                                     onLongClick = { showMenu = true }

@@ -4,7 +4,9 @@ import androidx.compose.runtime.staticCompositionLocalOf
 
 enum class AppLanguage(val code: String, val nativeName: String) {
     TR("tr", "Türkçe"),
-    EN("en", "English");
+    EN("en", "English"),
+    FR("fr", "Français"),
+    DE("de", "Deutsch");
 
     companion object {
         fun fromCode(code: String): AppLanguage =
@@ -944,9 +946,105 @@ private val enStrings = LocalizedStrings(
     stayButton = "Stay"
 )
 
+private val frStrings = enStrings.copy(
+    tabPreview = "Aperçu",
+    tabSubtitles = "Sous-titres",
+    tabCompare = "Comparer",
+    tabProjects = "Projets",
+    tabSettings = "Paramètres",
+    save = "Enregistrer",
+    cancel = "Annuler",
+    delete = "Supprimer",
+    close = "Fermer",
+    reset = "Réinitialiser",
+    apply = "Appliquer",
+    copy = "Copier",
+    none = "Aucun",
+    ready = "Prêt",
+    saving = "Enregistrement...",
+    settingsTitle = "Paramètres",
+    languageTitle = "Langue de l'application",
+    languageDesc = "Change instantanément la langue de l'interface.",
+    exportSectionTitle = "Dossier d'export par défaut",
+    cpsSectionTitle = "Calcul du CPS",
+    aiSectionTitle = "Traduction IA",
+    themeSectionTitle = "Thème & Apparence",
+    selectThemeLabel = "Choisir un thème",
+    addCustomTheme = "Importer un thème JSON",
+    exitTitle = "Quitter l'application",
+    exitMessage = "Votre travail est enregistré localement mais pas encore exporté. Voulez-vous quitter ?",
+    exitButton = "Quitter",
+    stayButton = "Rester",
+    customization = enStrings.customization.copy(
+        customizationSectionTitle = "Personnalisation & Disposition",
+        customizationSectionDesc = "Personnalisez l'échelle de texte, les couleurs, les animations et l'ordre des onglets.",
+        cardStyleTitle = "Style des cartes",
+        cardStyleSoftRounded = "Arrondi doux",
+        cardStyleSquare = "Carré",
+        cardStyleWavy = "Boîte ondulée",
+        cardStyleLiquidGlass = "Liquid Glass",
+        reducedMotionTitle = "Réduire les animations",
+        reducedMotionDesc = "Désactive le rebond des onglets et les animations de transition.",
+        timelineZoomLabel = "Chronologie",
+        timelineToggleTitle = "Chronologie des sous-titres",
+        themeCopiedToast = "JSON du thème copié",
+        editThemeTitle = "Modifier le thème",
+        subtitleTextContrastLabel = "Contraste du texte des sous-titres"
+    )
+)
+
+private val deStrings = enStrings.copy(
+    tabPreview = "Vorschau",
+    tabSubtitles = "Untertitel",
+    tabCompare = "Vergleich",
+    tabProjects = "Projekte",
+    tabSettings = "Einstellungen",
+    save = "Speichern",
+    cancel = "Abbrechen",
+    delete = "Löschen",
+    close = "Schließen",
+    reset = "Zurücksetzen",
+    apply = "Anwenden",
+    copy = "Kopieren",
+    none = "Keine",
+    ready = "Bereit",
+    saving = "Speichern...",
+    settingsTitle = "Einstellungen",
+    languageTitle = "App-Sprache",
+    languageDesc = "Ändert die Sprache der Benutzeroberfläche sofort.",
+    exportSectionTitle = "Standard-Exportordner",
+    cpsSectionTitle = "CPS-Berechnung",
+    aiSectionTitle = "KI-Übersetzung",
+    themeSectionTitle = "Design & Erscheinungsbild",
+    selectThemeLabel = "Design wählen",
+    addCustomTheme = "Design-JSON importieren",
+    exitTitle = "App beenden",
+    exitMessage = "Deine Arbeit ist lokal gespeichert, aber noch nicht exportiert. Wirklich beenden?",
+    exitButton = "Beenden",
+    stayButton = "Bleiben",
+    customization = enStrings.customization.copy(
+        customizationSectionTitle = "Anpassung & Layout",
+        customizationSectionDesc = "Passe Schriftgröße, Akzentfarben, Animationen und Tab-Reihenfolge an.",
+        cardStyleTitle = "Kartenstil",
+        cardStyleSoftRounded = "Weich gerundet",
+        cardStyleSquare = "Eckig",
+        cardStyleWavy = "Wellenbox",
+        cardStyleLiquidGlass = "Liquid Glass",
+        reducedMotionTitle = "Bewegung reduzieren",
+        reducedMotionDesc = "Deaktiviert Tab-Federung und Übergangsanimationen.",
+        timelineZoomLabel = "Zeitleiste",
+        timelineToggleTitle = "Untertitel-Zeitleiste",
+        themeCopiedToast = "Design-JSON kopiert",
+        editThemeTitle = "Design bearbeiten",
+        subtitleTextContrastLabel = "Untertitel-Textkontrast"
+    )
+)
+
 fun resolveStrings(code: String): LocalizedStrings = when (AppLanguage.fromCode(code)) {
     AppLanguage.TR -> trStrings
     AppLanguage.EN -> enStrings
+    AppLanguage.FR -> frStrings
+    AppLanguage.DE -> deStrings
 }
 
 val LocalStrings = staticCompositionLocalOf { trStrings }

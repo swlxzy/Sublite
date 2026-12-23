@@ -1,18 +1,20 @@
-# 5.1.2 — Smooth Playback, Pause White-Frame Fix, Accurate ASS Scaling & Per-Tab Liquid Glass
- 
-## Bug Fixes
-- **White Video Frame on Pause (`VideoPreviewTab` & `MainActivity`):** Set an explicit black background on `VLCVideoLayout` and skipped the unnecessary offscreen `graphicsLayer` on the video container when settled on the Preview tab, preventing paused `TextureView` frames from flashing or turning white while subtitles remained visible.
-- **Original Reference Line Shift on Manual Insert (`MainActivity`):** `EditCueDialog` previously looked up `originalText` by array index (`originalCues.getOrNull(editIdx)`), causing every subsequent line's reference text to shift when inserting, pasting, deleting, moving, or sorting cues. Original reference lookup now matches by stable cue `id` (`originalTextById[cues[editIdx].id]`).
-- **Slightly Oversized ASS Subtitles (`AssRenderer`):** Applied the libass/VSFilter cell-height-to-em metric factor (`0.85f`) when converting ASS `Fontsize` values to Compose `sp` text sizes so rendered subtitles match VLC/mpv/Aegisub proportions instead of appearing slightly too large. Positioning, margins, and vector drawings continue to scale strictly with `PlayRes`.
+# SubLite v5.2.0 (Redesign)
 
-## Performance Improvements
-- **Stutter-Free Video Playback (`MainActivity`):** Removed aggressive `--avcodec-fast`, `--avcodec-skiploopfilter=1`, `--skip-frames`, and `--clock-jitter=0` flags from LibVLC and increased file/network caching (`1500 ms` HW / `1800 ms` SW) to eliminate frame drops and choppy playback.
-- **On-Demand Liquid Glass Backdrop (`MainActivity`):** `Modifier.glassBackdrop` is now attached only when the currently active tab has Liquid Glass enabled, avoiding live full-screen video capture overhead whenever glass is disabled on the Video tab.
-
-## New Features
-- **Per-Tab Liquid Glass Controls (`SettingsTab`, `SubtitleModels`, `ProjectRepository`):** Added `glassEnabledTabs` (defaulting to all 5 tabs: Preview, Subtitles, Compare, Projects, Settings) with persisted toggle chips inside Liquid Glass settings so users can choose exactly which tabs render Liquid Glass and keep heavier effects off specific tabs.
-
-## Technical Details
-- **Version Bump:** Updated `versionCode` to `31` and `versionName` to `"5.1.2"` (`app/build.gradle.kts`).
-- **Build Stack:** Unchanged from v5.1.1 (AGP `9.1.1`, Gradle `9.3.1`, `compileSdk = 37`, Compose BOM `2026.08.00`, Vitro `0.1.0`, LibVLC `3.6.0`).
-- **Backdrop Fix:** Removed outer bottom padding on tabs 1–4 so content scrolls cleanly behind the floating Liquid Glass bar.
+## What's New
+- **iOS-Style Collapsible & Pinnable Settings**: Settings categories now start collapsed as compact cards. Tap to smoothly expand or collapse a single category, and long-press to pin/unpin it to the top.
+- **French & German Support**: Added French (`Français`) and German (`Deutsch`) interface languages alongside Turkish and English.
+- **Wavy Box Upgrade**: Wavy Box now waves all four edges (top, right, bottom, left) with adjustable wave height and spacing sliders.
+- **Border & Tab Indicator Controls**:
+  - Added inline card border opacity/brightness slider right beside border width.
+  - Fixed the selected bottom tab pill corner radius to match the outer Liquid Glass capsule (`28.dp` inside `34.dp`).
+  - Removed the random complementary hue shift so the active tab indicator follows the active theme harmoniously, with an adjustable brightness/opacity slider.
+- **Liquid Glass & Card Styles Across All Tabs**:
+  - Removed the outer bottom padding on tabs 1–4 so scrollable content always flows full-bleed behind the Liquid Glass bar.
+  - Applied active card styles (`Soft Rounded`, `Full Square`, `Wavy Box`, `Liquid Glass`) consistently across Subtitles, Compare, Projects, and Settings.
+  - Removed English parenthetical suffixes from Turkish Liquid Glass labels.
+  - Added Copy / Import JSON buttons for custom Liquid Glass parameters next to Reset Defaults.
+- **General Settings Export / Import**: Copy or import general preferences (language, CPS, AI config, theme, appearance, Liquid Glass, Wavy Box, custom toggles) as JSON — excluding default export folder URI, ASS styles, and glossary. Theme JSON exports now include all new v5.2.0 properties.
+- **Timeline Vertical Scrolling Fix**: Switched background pan gesture to `detectHorizontalDragGestures` so vertical lane scrolling works cleanly.
+- **Softer Selection Chips**: Lowered `FilterChip` border and fill contrast to remove harsh inverted white outlines.
+- **Safe Modularization**: Extracted `EditCueDialog.kt`, `AssTagParser.kt`, `SettingsLiquidGlassSection.kt`, `SettingsCategoryCard.kt`, and `SettingsJsonHelpers.kt`.
+- **CI Workflow Sync**: Configured `gradle-version: '9.3.1'` in `.github/workflows/build-apk.yml` using `gradle` instead of `./gradlew`.

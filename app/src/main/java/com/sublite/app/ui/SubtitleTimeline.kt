@@ -8,6 +8,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -382,16 +383,16 @@ fun SubtitleTimeline(
                     .height(totalCanvasHeightDp)
                     // Horizontal 1-finger pan on background
                     .pointerInput(pxPerMs, maxViewStartMs) {
-                        detectDragGestures(
+                        detectHorizontalDragGestures(
                             onDragStart = {
                                 isUserScrolling = true
                                 followPlayhead = false
                             },
                             onDragEnd = { isUserScrolling = false },
                             onDragCancel = { isUserScrolling = false },
-                            onDrag = { change, dragAmount ->
+                            onHorizontalDrag = { change, dragAmount ->
                                 change.consume()
-                                val deltaMs = dragAmount.x / pxPerMs
+                                val deltaMs = dragAmount / pxPerMs
                                 viewStartMs = (viewStartMs - deltaMs).coerceIn(0f, maxViewStartMs)
                             }
                         )

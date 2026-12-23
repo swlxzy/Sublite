@@ -8,6 +8,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilterChipColors
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -35,15 +38,19 @@ import kotlin.math.sin
 val LocalCardStyle = staticCompositionLocalOf { CardStyleTheme.SOFT_ROUNDED }
 val LocalCardShape = staticCompositionLocalOf<Shape> { RoundedCornerShape(10.dp) }
 val LocalReducedMotion = staticCompositionLocalOf { false }
-val LocalTabIndicatorColor = staticCompositionLocalOf { Color(0xFFFF8F5E) }
+val LocalTabIndicatorColor = staticCompositionLocalOf { Color(0xFF6C9EFF) }
+val LocalTabIndicatorAlpha = staticCompositionLocalOf { 0.24f }
+val LocalCardBorderAlpha = staticCompositionLocalOf { 1.0f }
+val LocalWavyAmplitude = staticCompositionLocalOf { 3.0f }
+val LocalWavyFrequency = staticCompositionLocalOf { 5.0f }
 
 /**
  * Custom organic wavy rectangle shape for the "Wavy Box" (Dalgalı Kutu) theme style.
- * Top and bottom edges follow a smooth, subtle sinusoidal wave while keeping vertical
- * edges cleanly readable inside lists and cards.
+ * All four edges (top, right, bottom, left) follow a smooth sinusoidal wave scaled by
+ * user-configurable amplitude and frequency.
  */
 class WavyBoxShape(
-    private val waveHeightDp: Float = 3.2f,
+    private val waveHeightDp: Float = 3.0f,
     private val wavesPerWidth: Float = 5.0f,
     private val cornerRadiusDp: Float = 10f
 ) : Shape {
@@ -54,65 +61,86 @@ class WavyBoxShape(
     ): Outline {
         val w = size.width
         val h = size.height
-        if (w <= 4f || h <= 4f) {
+        if (w <= 6f || h <= 6f) {
             return Outline.Rectangle(androidx.compose.ui.geometry.Rect(0f, 0f, w, h))
         }
-        val amp = (waveHeightDp * density.density).coerceAtMost(h * 0.14f)
-        val r = (cornerRadiusDp * density.density).coerceAtMost(minOf(w, h) * 0.25f)
-        val steps = 36
+        val amp = (waveHeightDp * density.density).coerceAtMost(minOf(w, h) * 0.12f)
+        val r = (cornerRadiusDp * density.density).coerceAtMost(minOf(w, h) * 0.22f)
+        val freqX = wavesPerWidth.coerceIn(1.5f, 10f)
+        val freqY = (freqX * (h / w.coerceAtLeast(1f))).coerceIn(1.0f, 10f)
+        val stepsX = 32
+        val stepsY = (h / 18f).toInt().coerceIn(8, 32)
         val path = Path()
 
         val usableW = (w - 2f * r).coerceAtLeast(1f)
+        val usableH = (h - 2f * r).coerceAtLeast(1f)
+        val edgeInset = amp
+
         // Start after top-left rounded corner
-        path.moveTo(r, amp)
+        path.moveTo(r, edgeInset)
 
         // Top wavy edge
-        for (i in 1..steps) {
-            val t = i.toFloat() / steps.toFloat()
+        for (i in 1..stepsX) {
+            val t = i.toFloat() / stepsX.toFloat()
             val x = r + usableW * t
-            val wave = sin(t * wavesPerWidth * 2f * PI.toFloat()) * amp * 0.72f
-            path.lineTo(x, amp + wave)
+            val wave = sin(t * freqX * 2f * PI.toFloat()) * amp * 0.72f
+            path.lineTo(x, edgeInset + wave)
         }
 
         // Top-right corner
-        path.quadraticTo(w, amp, w, r + amp)
+        path.quadraticTo(w - edgeInset, edgeInset, w - edgeInset, r + edgeInset)
 
-        // Right edge
-        path.lineTo(w, (h - r - amp).coerceAtLeast(r + amp))
+        // Right wavy edge
+        for (i in 1..stepsY) {
+            val t = i.toFloat() / stepsY.toFloat()
+            val y = (r + edgeInset) + (usableH - 2f * edgeInset).coerceAtLeast(1f) * t
+            val wave = sin(t * freqY * 2f * PI.toFloat() + 0.6f) * amp * 0.72f
+            path.lineTo((w - edgeInset) + wave, y)
+        }
 
         // Bottom-right corner
-        path.quadraticTo(w, h - amp, w - r, h - amp)
+        path.quadraticTo(w - edgeInset, h - edgeInset, w - r, h - edgeInset)
 
         // Bottom wavy edge (mirrored phase for organic flow)
-        for (i in 1..steps) {
-            val t = i.toFloat() / steps.toFloat()
+        for (i in 1..stepsX) {
+            val t = i.toFloat() / stepsX.toFloat()
             val x = (w - r) - usableW * t
-            val wave = sin((1f - t) * wavesPerWidth * 2f * PI.toFloat() + 1.1f) * amp * 0.72f
-            path.lineTo(x, (h - amp) + wave)
+            val wave = sin((1f - t) * freqX * 2f * PI.toFloat() + 1.1f) * amp * 0.72f
+            path.lineTo(x, (h - edgeInset) + wave)
         }
 
         // Bottom-left corner
-        path.quadraticTo(0f, h - amp, 0f, (h - r - amp).coerceAtLeast(r + amp))
+        path.quadraticTo(edgeInset, h - edgeInset, edgeInset, (h - r - edgeInset).coerceAtLeast(r + edgeInset))
 
-        // Left edge
-        path.lineTo(0f, r + amp)
+        // Left wavy edge
+        for (i in 1..stepsY) {
+            val t = i.toFloat() / stepsY.toFloat()
+            val y = (h - r - edgeInset) - (usableH - 2f * edgeInset).coerceAtLeast(1f) * t
+            val wave = sin((1f - t) * freqY * 2f * PI.toFloat() + 1.7f) * amp * 0.72f
+            path.lineTo(edgeInset + wave, y)
+        }
 
         // Top-left corner back to start
-        path.quadraticTo(0f, amp, r, amp)
+        path.quadraticTo(edgeInset, edgeInset, r, edgeInset)
         path.close()
         return Outline.Generic(path)
     }
 }
 
-fun shapeForCardStyle(style: CardStyleTheme, compact: Boolean = false): Shape = when (style) {
+fun shapeForCardStyle(
+    style: CardStyleTheme,
+    compact: Boolean = false,
+    wavyAmplitudeDp: Float = 3.0f,
+    wavyFrequency: Float = 5.0f
+): Shape = when (style) {
     CardStyleTheme.SOFT_ROUNDED -> RoundedCornerShape(if (compact) 8.dp else 10.dp)
     CardStyleTheme.SQUARE -> RoundedCornerShape(0.dp)
     CardStyleTheme.WAVY -> WavyBoxShape(
-        waveHeightDp = if (compact) 2.2f else 3.0f,
-        wavesPerWidth = if (compact) 3.5f else 5.0f,
+        waveHeightDp = if (compact) (wavyAmplitudeDp * 0.7f).coerceIn(0.8f, 4.0f) else wavyAmplitudeDp.coerceIn(1.0f, 6.0f),
+        wavesPerWidth = if (compact) (wavyFrequency * 0.7f).coerceIn(1.5f, 6.0f) else wavyFrequency.coerceIn(2.0f, 8.0f),
         cornerRadiusDp = if (compact) 6f else 10f
     )
-    CardStyleTheme.LIQUID_GLASS -> RoundedCornerShape(if (compact) 14.dp else 20.dp)
+    CardStyleTheme.LIQUID_GLASS -> RoundedCornerShape(if (compact) 16.dp else 20.dp)
 }
 
 fun shapesForCardStyle(style: CardStyleTheme): Shapes = when (style) {
@@ -138,8 +166,8 @@ fun shapesForCardStyle(style: CardStyleTheme): Shapes = when (style) {
         extraLarge = RoundedCornerShape(18.dp)
     )
     CardStyleTheme.LIQUID_GLASS -> Shapes(
-        extraSmall = RoundedCornerShape(10.dp),
-        small = RoundedCornerShape(14.dp),
+        extraSmall = RoundedCornerShape(12.dp),
+        small = RoundedCornerShape(16.dp),
         medium = RoundedCornerShape(20.dp),
         large = RoundedCornerShape(24.dp),
         extraLarge = RoundedCornerShape(28.dp)
@@ -147,8 +175,8 @@ fun shapesForCardStyle(style: CardStyleTheme): Shapes = when (style) {
 }
 
 /**
- * Generates a distinct, harmonious contrasting accent color for the active tab indicator
- * so it visibly stands out from the active theme's primary color.
+ * Generates a harmonious indicator accent derived directly from the active theme's primary
+ * color (no arbitrary complementary hue jump).
  */
 fun computeTabIndicatorColor(primary: Color, secondary: Color, isDark: Boolean): Color {
     val hsv = FloatArray(3)
@@ -161,17 +189,48 @@ fun computeTabIndicatorColor(primary: Color, secondary: Color, isDark: Boolean):
         ),
         hsv
     )
-    // Shift hue by ~140° (triadic/complementary pop) while keeping saturation crisp
-    val shiftedHue = (hsv[0] + 142f) % 360f
-    val sat = if (hsv[1] < 0.18f) 0.72f else hsv[1].coerceIn(0.48f, 0.85f)
-    val value = if (isDark) 0.96f else 0.78f
-    val argb = android.graphics.Color.HSVToColor(floatArrayOf(shiftedHue, sat, value))
+    // Keep neutral/monochrome themes neutral instead of injecting random hue
+    if (hsv[1] < 0.08f) {
+        return if (isDark) Color(0xFFD4D8E0) else Color(0xFF334155)
+    }
+    val sat = hsv[1].coerceIn(0.30f, 0.82f)
+    val value = if (isDark) 0.94f else 0.72f
+    val argb = android.graphics.Color.HSVToColor(floatArrayOf(hsv[0], sat, value))
     return Color(argb)
 }
 
 /**
- * Visual surface modifier applying Liquid Glass frost + specular border, Wavy border,
- * Square sharp edge, or Soft Rounded styling.
+ * Subtle, low-contrast FilterChip colors that avoid harsh white borders or inverted selection cues.
+ */
+@Composable
+fun subliteFilterChipColors(): FilterChipColors {
+    val isDark = LocalSubliteTheme.current.isDark
+    return FilterChipDefaults.filterChipColors(
+        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.42f else 0.55f),
+        labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.24f else 0.16f),
+        selectedLabelColor = MaterialTheme.colorScheme.primary,
+        selectedLeadingIconColor = MaterialTheme.colorScheme.primary
+    )
+}
+
+@Composable
+fun subliteFilterChipBorder(selected: Boolean): BorderStroke {
+    val isDark = LocalSubliteTheme.current.isDark
+    return BorderStroke(
+        width = if (selected) 1.dp else 0.75.dp,
+        color = if (selected) {
+            MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.48f else 0.36f)
+        } else {
+            MaterialTheme.colorScheme.outline.copy(alpha = if (isDark) 0.28f else 0.22f)
+        }
+    )
+}
+
+/**
+ * Visual surface modifier applying Liquid Glass frost + specular border, Wavy 4-edge border,
+ * Square sharp edge, or Soft Rounded styling consistently across all tabs.
  */
 fun Modifier.themedCardChrome(
     cardStyle: CardStyleTheme,
@@ -179,25 +238,27 @@ fun Modifier.themedCardChrome(
     borderWidthDp: Dp = 1.dp,
     borderColor: Color = Color.White.copy(alpha = 0.22f),
     isDark: Boolean = true,
-    compact: Boolean = false
+    compact: Boolean = false,
+    wavyAmplitudeDp: Float = 3.0f,
+    wavyFrequency: Float = 5.0f
 ): Modifier {
-    val shape = shapeForCardStyle(cardStyle, compact)
+    val shape = shapeForCardStyle(cardStyle, compact, wavyAmplitudeDp, wavyFrequency)
     return when (cardStyle) {
         CardStyleTheme.LIQUID_GLASS -> {
-            val topTint = if (isDark) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.72f)
-            val bottomTint = if (isDark) baseColor.copy(alpha = 0.58f) else baseColor.copy(alpha = 0.62f)
+            val topTint = if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.70f)
+            val bottomTint = if (isDark) baseColor.copy(alpha = 0.56f) else baseColor.copy(alpha = 0.64f)
             val glassBorderBrush = Brush.linearGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = if (isDark) 0.48f else 0.85f),
-                    borderColor.copy(alpha = if (isDark) 0.22f else 0.35f),
-                    Color.White.copy(alpha = if (isDark) 0.14f else 0.45f)
+                    Color.White.copy(alpha = if (isDark) 0.34f else 0.72f),
+                    borderColor.copy(alpha = if (isDark) 0.22f else 0.32f),
+                    Color.White.copy(alpha = if (isDark) 0.10f else 0.38f)
                 )
             )
             this
                 .clip(shape)
                 .background(Brush.verticalGradient(colors = listOf(topTint, bottomTint)))
                 .border(
-                    width = borderWidthDp.coerceAtLeast(1.dp),
+                    width = borderWidthDp.coerceAtLeast(0.75.dp),
                     brush = glassBorderBrush,
                     shape = shape
                 )
@@ -232,10 +293,36 @@ fun Modifier.themedCardChrome(
 }
 
 /**
+ * Convenience Composable modifier that applies the active theme's CardStyleTheme
+ * (Liquid Glass, Wavy, Square, Soft Rounded) with user border width/alpha/color and wave params.
+ */
+@Composable
+fun Modifier.subliteCardSurface(
+    baseColor: Color = MaterialTheme.colorScheme.surface,
+    compact: Boolean = false
+): Modifier {
+    val style = LocalCardStyle.current
+    val border = LocalCardBorder.current
+    val themeDef = LocalSubliteTheme.current
+    val borderAlpha = LocalCardBorderAlpha.current
+    val waveAmp = LocalWavyAmplitude.current
+    val waveFreq = LocalWavyFrequency.current
+    val bw = border?.width ?: 0.dp
+    val bc = MaterialTheme.colorScheme.outline.copy(alpha = borderAlpha.coerceIn(0.05f, 1.0f))
+    return this.themedCardChrome(
+        cardStyle = style,
+        baseColor = baseColor,
+        borderWidthDp = bw,
+        borderColor = bc,
+        isDark = themeDef.isDark,
+        compact = compact,
+        wavyAmplitudeDp = waveAmp,
+        wavyFrequency = waveFreq
+    )
+}
+
+/**
  * Staggered "pyramid grow & settle" entrance animation for vertically stacked lists and cards.
- * Each item scales up from slightly smaller size and rises into place with a brief stagger delay
- * based on its index, creating a cascading pyramid reveal effect.
- * Respects [reducedMotion] by jumping immediately to its final settled state.
  */
 fun Modifier.staggeredPyramidAppear(
     index: Int,

@@ -14,7 +14,12 @@ import androidx.compose.material.icons.filled.VideoFile
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import com.sublite.app.model.ProjectFolder
+import com.sublite.app.model.CardStyleTheme
 import com.sublite.app.ui.theme.LocalCardBorder
+import com.sublite.app.ui.theme.LocalCardShape
+import com.sublite.app.ui.theme.LocalCardStyle
+import com.sublite.app.ui.theme.subliteFilterChipBorder
+import com.sublite.app.ui.theme.subliteFilterChipColors
 import com.sublite.app.util.CreateDocumentArgs
 import com.sublite.app.util.CreateDocumentWithInitialUri
 import com.sublite.app.util.OpenDocumentArgs
@@ -82,6 +87,13 @@ fun ImportExportTab(
     val context = LocalContext.current
     val strings = LocalStrings.current
     val cardBorder = LocalCardBorder.current
+    val cardShape = LocalCardShape.current
+    val cardStyle = LocalCardStyle.current
+    val cardContainerColor = if (cardStyle == CardStyleTheme.LIQUID_GLASS) {
+        MaterialTheme.colorScheme.surface.copy(alpha = 0.62f)
+    } else {
+        MaterialTheme.colorScheme.surface
+    }
 
     var activeFolderId by remember { mutableStateOf<String?>(null) }
     var showCreateFolderDialog by remember { mutableStateOf(false) }
@@ -207,7 +219,8 @@ fun ImportExportTab(
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = cardShape,
+                colors = CardDefaults.cardColors(containerColor = cardContainerColor),
                 border = cardBorder
             ) {
                 Column(
@@ -250,7 +263,8 @@ fun ImportExportTab(
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = cardShape,
+                colors = CardDefaults.cardColors(containerColor = cardContainerColor),
                 border = cardBorder
             ) {
                 Column(
@@ -289,13 +303,17 @@ fun ImportExportTab(
                         ) {
                             FilterChip(
                                 selected = activeFolderId == null,
+                                colors = subliteFilterChipColors(),
+                                border = subliteFilterChipBorder(activeFolderId == null),
                                 onClick = { activeFolderId = null },
                                 label = { Text(strings.allProjectsFilter) }
                             )
                             folders.forEach { folder ->
                                 FilterChip(
-                                    selected = activeFolderId == folder.id,
-                                    onClick = { activeFolderId = folder.id },
+                                selected = activeFolderId == folder.id,
+                                colors = subliteFilterChipColors(),
+                                border = subliteFilterChipBorder(activeFolderId == folder.id),
+                                onClick = { activeFolderId = folder.id },
                                     label = { Text(folder.name) }
                                 )
                             }
@@ -448,7 +466,8 @@ fun ImportExportTab(
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = cardShape,
+                colors = CardDefaults.cardColors(containerColor = cardContainerColor),
                 border = cardBorder
             ) {
                 Column(
@@ -489,7 +508,8 @@ fun ImportExportTab(
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = cardShape,
+                colors = CardDefaults.cardColors(containerColor = cardContainerColor),
                 border = cardBorder
             ) {
                 Column(
@@ -677,13 +697,17 @@ fun ImportExportTab(
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(
-                            selected = selectedFmt == SubtitleFormat.ASS,
-                            onClick = { selectedFmt = SubtitleFormat.ASS },
+                                selected = selectedFmt == SubtitleFormat.ASS,
+                                colors = subliteFilterChipColors(),
+                                border = subliteFilterChipBorder(selectedFmt == SubtitleFormat.ASS),
+                                onClick = { selectedFmt = SubtitleFormat.ASS },
                             label = { Text("ASS") }
                         )
                         FilterChip(
-                            selected = selectedFmt == SubtitleFormat.SRT,
-                            onClick = { selectedFmt = SubtitleFormat.SRT },
+                                selected = selectedFmt == SubtitleFormat.SRT,
+                                colors = subliteFilterChipColors(),
+                                border = subliteFilterChipBorder(selectedFmt == SubtitleFormat.SRT),
+                                onClick = { selectedFmt = SubtitleFormat.SRT },
                             label = { Text("SRT") }
                         )
                     }

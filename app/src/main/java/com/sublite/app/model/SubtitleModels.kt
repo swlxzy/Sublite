@@ -255,7 +255,12 @@ data class AppSettings(
     val glassShadowRadiusDp: Float = 30f,
     val glassShadowOffsetDp: Float = 8f,
     val glassShadowOpacity: Float = 0.16f,
-    val glassEnabledTabs: String = "0,1,2,3,4"
+    val glassEnabledTabs: String = "0,1,2,3,4",
+    val cardBorderAlpha: Float = 1.0f,
+    val tabIndicatorAlpha: Float = 0.24f,
+    val wavyAmplitudeDp: Float = 3.0f,
+    val wavyFrequency: Float = 5.0f,
+    val pinnedSettingsKeys: String = ""
 ) {
     fun activeCardStyle(): CardStyleTheme = CardStyleTheme.fromId(cardStyleId)
 

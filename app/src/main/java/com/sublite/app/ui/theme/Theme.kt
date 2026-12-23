@@ -249,9 +249,18 @@ fun SubLiteTheme(
     cardStyle: CardStyleTheme = CardStyleTheme.SOFT_ROUNDED,
     reducedMotion: Boolean = false,
     tabIndicatorColorHex: String = "",
+    cardBorderAlpha: Float = 1.0f,
+    tabIndicatorAlpha: Float = 0.24f,
+    wavyAmplitudeDp: Float = 3.0f,
+    wavyFrequency: Float = 5.0f,
     content: @Composable () -> Unit
 ) {
-    val resolvedBorderColor = parseHexColorOrNull(borderColorHex) ?: themeDef.defaultBorderColor
+    val clampedBorderAlpha = cardBorderAlpha.coerceIn(0.05f, 1.0f)
+    val clampedIndicatorAlpha = tabIndicatorAlpha.coerceIn(0.05f, 0.75f)
+    val clampedWaveAmp = wavyAmplitudeDp.coerceIn(1.0f, 6.0f)
+    val clampedWaveFreq = wavyFrequency.coerceIn(2.0f, 8.0f)
+    val baseBorderColor = parseHexColorOrNull(borderColorHex) ?: themeDef.defaultBorderColor
+    val resolvedBorderColor = baseBorderColor.copy(alpha = clampedBorderAlpha)
     val customAccent = parseHexColorOrNull(accentColorHex)
     val resolvedPrimary = customAccent ?: themeDef.primary
     val resolvedOnPrimary = if (customAccent != null) {
@@ -321,7 +330,7 @@ fun SubLiteTheme(
         }
     }
 
-    val cardShape = shapeForCardStyle(cardStyle, compact = false)
+    val cardShape = shapeForCardStyle(cardStyle, compact = false, wavyAmplitudeDp = clampedWaveAmp, wavyFrequency = clampedWaveFreq)
     val themeShapes = shapesForCardStyle(cardStyle)
     val tabIndicatorColor = parseHexColorOrNull(tabIndicatorColorHex) ?: computeTabIndicatorColor(resolvedPrimary, themeDef.secondary, themeDef.isDark)
 
@@ -331,7 +340,11 @@ fun SubLiteTheme(
         LocalCardStyle provides cardStyle,
         LocalCardShape provides cardShape,
         LocalReducedMotion provides reducedMotion,
-        LocalTabIndicatorColor provides tabIndicatorColor
+        LocalTabIndicatorColor provides tabIndicatorColor,
+        LocalTabIndicatorAlpha provides clampedIndicatorAlpha,
+        LocalCardBorderAlpha provides clampedBorderAlpha,
+        LocalWavyAmplitude provides clampedWaveAmp,
+        LocalWavyFrequency provides clampedWaveFreq
     ) {
         MaterialTheme(
             colorScheme = scheme,
