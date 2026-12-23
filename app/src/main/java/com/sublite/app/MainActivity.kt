@@ -80,8 +80,11 @@ import com.sublite.app.ui.SubtitleCompareTab
 import com.sublite.app.ui.SubtitleEditorTab
 import com.sublite.app.ui.VideoPreviewTab
 import com.sublite.app.ui.theme.LocalCardBorder
+import com.sublite.app.ui.theme.LocalCardShape
+import com.sublite.app.ui.theme.LocalCardStyle
 import com.sublite.app.ui.theme.SubLiteTheme
 import com.sublite.app.ui.theme.resolveSubliteTheme
+import com.sublite.app.ui.theme.shapeForCardStyle
 import com.sublite.app.viewmodel.MainViewModel
 import org.videolan.libvlc.LibVLC
 import org.videolan.libvlc.Media
@@ -152,22 +155,18 @@ private fun SubLiteApp(
     val settings by viewModel.settings.collectAsState()
     val strings = remember(settings.languageCode) { resolveStrings(settings.languageCode) }
 
-    // Seek-friendly & 10-bit resilient LibVLC flags:
-    // Higher caching + auto FFmpeg threads prevent grey frames/stalls on 10-bit x265 seeking.
+    // Smooth, stutter-free & 10-bit resilient LibVLC flags:
+    // Generous buffering without aggressive --skip-frames / --avcodec-fast prevents frame drops and pauses.
     val libVLC = remember {
         LibVLC(
             context,
             arrayListOf(
                 "--avcodec-hw=any",
                 "--avcodec-threads=0",
-                "--avcodec-fast",
-                "--avcodec-skiploopfilter=1",
-                "--file-caching=500",
-                "--network-caching=500",
-                "--live-caching=500",
-                "--clock-jitter=0",
-                "--drop-late-frames",
-                "--skip-frames"
+                "--file-caching=1500",
+                "--network-caching=1500",
+                "--live-caching=1000",
+                "--drop-late-frames"
             )
         )
     }
@@ -359,10 +358,10 @@ private fun SubLiteApp(
                 media.addOption(":codec=avcodec,all")
                 media.addOption(":avcodec-threads=0")
                 media.addOption(":no-avcodec-hurry-up")
-                media.addOption(":file-caching=900")
+                media.addOption(":file-caching=1800")
             } else {
                 media.setHWDecoderEnabled(true, false)
-                media.addOption(":file-caching=500")
+                media.addOption(":file-caching=1500")
             }
             mediaPlayer.media = media
             media.release()
@@ -518,12 +517,22 @@ private fun SubLiteApp(
     }
 
     val glassBackdrop = rememberGlassBackdrop()
-    val useLiquidGlassBlur = settings.activeCardStyle() == CardStyleTheme.LIQUID_GLASS
+    val useLiquidGlassBlur = settings.isGlassEnabledForTab(selectedTab)
+    val effectiveCardStyle = if (settings.activeCardStyle() == CardStyleTheme.LIQUID_GLASS && !useLiquidGlassBlur) {
+        CardStyleTheme.SOFT_ROUNDED
+    } else {
+        settings.activeCardStyle()
+    }
+    val originalTextById = remember(originalCues) {
+        originalCues.associate { it.id to it.text }
+    }
 
     CompositionLocalProvider(
         LocalStrings provides strings,
         LocalDensity provides scaledDensity,
-        LocalGlassDarkTheme provides com.sublite.app.ui.theme.LocalSubliteTheme.current.isDark
+        LocalGlassDarkTheme provides com.sublite.app.ui.theme.LocalSubliteTheme.current.isDark,
+        LocalCardStyle provides effectiveCardStyle,
+        LocalCardShape provides shapeForCardStyle(effectiveCardStyle)
     ) {
         val navItems = remember(orderedTabIds, strings) {
             orderedTabIds.map { tabId ->
@@ -574,19 +583,26 @@ private fun SubLiteApp(
                     ),
                     label = "previewScale"
                 )
+                val previewSettledVisible = selectedTab == 0 && (settings.reducedMotion || (previewAlpha >= 0.999f && previewScale >= 0.999f))
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .graphicsLayer {
-                            alpha = if (settings.reducedMotion) {
-                                if (selectedTab == 0) 1f else 0f
+                        .then(
+                            if (previewSettledVisible) {
+                                Modifier
                             } else {
-                                previewAlpha
+                                Modifier.graphicsLayer {
+                                    alpha = if (settings.reducedMotion) {
+                                        if (selectedTab == 0) 1f else 0f
+                                    } else {
+                                        previewAlpha
+                                    }
+                                    val s = if (settings.reducedMotion) 1f else previewScale
+                                    scaleX = s
+                                    scaleY = s
+                                }
                             }
-                            val s = if (settings.reducedMotion) 1f else previewScale
-                            scaleX = s
-                            scaleY = s
-                        }
+                        )
                 ) {
                     VideoPreviewTab(
                         mediaPlayer = mediaPlayer,
@@ -712,6 +728,13 @@ private fun SubLiteApp(
                         modifier = Modifier
                             .fillMaxSize()
                             .background(MaterialTheme.colorScheme.background)
+                            .then(
+                                if (settings.isGlassEnabledForTab(tab)) {
+                                    Modifier.padding(bottom = 86.dp)
+                                } else {
+                                    Modifier
+                                }
+                            )
                     ) {
                         when (tab) {
                     1 -> SubtitleEditorTab(
@@ -867,7 +890,7 @@ private fun SubLiteApp(
                 lineNumber = editIdx + 1,
                 totalCount = cues.size,
                 cue = cues[editIdx],
-                originalText = originalCues.getOrNull(editIdx)?.text,
+                originalText = originalTextById[cues[editIdx].id],
                 format = metadata.format,
                 settings = settings,
                 onDismiss = { editingIndex = null },

@@ -741,6 +741,64 @@ fun SettingsTab(
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold
                         )
+                        val isEnGlass = settings.languageCode == "en"
+                        val enabledGlassSet = remember(settings.glassEnabledTabs) {
+                            settings.glassEnabledTabs.split(",").mapNotNull { it.trim().toIntOrNull() }.toSet()
+                        }
+                        val glassTabEntries = remember(strings) {
+                            listOf(
+                                0 to strings.tabPreview,
+                                1 to strings.tabSubtitles,
+                                2 to strings.tabCompare,
+                                3 to strings.tabProjects,
+                                4 to strings.tabSettings
+                            )
+                        }
+                        Text(
+                            text = if (isEnGlass) "Tabs with Liquid Glass" else "Liquid Glass uygulanacak sekmeler",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            glassTabEntries.chunked(3).forEach { rowItems ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    rowItems.forEach { (tabId, tabLabel) ->
+                                        val isTabOn = tabId in enabledGlassSet
+                                        FilterChip(
+                                            selected = isTabOn,
+                                            onClick = {
+                                                onUpdateSettings { cur ->
+                                                    val curSet = cur.glassEnabledTabs.split(",")
+                                                        .mapNotNull { it.trim().toIntOrNull() }
+                                                        .toMutableSet()
+                                                    if (tabId in curSet) curSet.remove(tabId) else curSet.add(tabId)
+                                                    cur.copy(glassEnabledTabs = curSet.sorted().joinToString(","))
+                                                }
+                                            },
+                                            label = { Text(tabLabel, style = MaterialTheme.typography.labelSmall, maxLines = 1) },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                    repeat(3 - rowItems.size) {
+                                        Spacer(modifier = Modifier.weight(1f))
+                                    }
+                                }
+                            }
+                        }
+                        Text(
+                            text = if (isEnGlass)
+                                "Tip: Disabling Liquid Glass on Video keeps playback smoother with zero backdrop blur overhead."
+                            else
+                                "İpucu: Video sekmesinde Liquid Glass'ı kapatmak oynatmayı daha akıcı hale getirir.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                         val glassOptions = listOf(
                             "regular" to (if (settings.languageCode == "en") "Regular" else "Standart"),
                             "clear" to (if (settings.languageCode == "en") "Clear" else "Şeffaf"),

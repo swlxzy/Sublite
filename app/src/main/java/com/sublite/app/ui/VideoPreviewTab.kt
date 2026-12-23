@@ -270,6 +270,7 @@ fun VideoPreviewTab(
                         factory = { ctx ->
                             VLCVideoLayout(ctx).apply {
                                 keepScreenOn = true
+                                setBackgroundColor(android.graphics.Color.BLACK)
                                 mediaPlayer.attachViews(this, null, false, true)
                             }
                         },

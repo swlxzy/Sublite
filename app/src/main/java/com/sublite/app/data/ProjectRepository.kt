@@ -369,7 +369,8 @@ class ProjectRepository(context: Context) {
             glassHighlightIntensity = (obj.optDouble("glassHighlightIntensity", 1.0).takeIf { it.isFinite() } ?: 1.0).toFloat().coerceIn(0f, 2.0f),
             glassShadowRadiusDp = (obj.optDouble("glassShadowRadiusDp", 30.0).takeIf { it.isFinite() } ?: 30.0).toFloat().coerceIn(0f, 60f),
             glassShadowOffsetDp = (obj.optDouble("glassShadowOffsetDp", 8.0).takeIf { it.isFinite() } ?: 8.0).toFloat().coerceIn(0f, 24f),
-            glassShadowOpacity = (obj.optDouble("glassShadowOpacity", 0.16).takeIf { it.isFinite() } ?: 0.16).toFloat().coerceIn(0f, 0.6f)
+            glassShadowOpacity = (obj.optDouble("glassShadowOpacity", 0.16).takeIf { it.isFinite() } ?: 0.16).toFloat().coerceIn(0f, 0.6f),
+            glassEnabledTabs = obj.optString("glassEnabledTabs", "0,1,2,3,4")
         )
     }
 
@@ -435,6 +436,7 @@ class ProjectRepository(context: Context) {
             put("glassShadowRadiusDp", settings.glassShadowRadiusDp.toDouble())
             put("glassShadowOffsetDp", settings.glassShadowOffsetDp.toDouble())
             put("glassShadowOpacity", settings.glassShadowOpacity.toDouble())
+            put("glassEnabledTabs", settings.glassEnabledTabs)
         }
         atomicWriteText(prefsFile, obj.toString())
     }

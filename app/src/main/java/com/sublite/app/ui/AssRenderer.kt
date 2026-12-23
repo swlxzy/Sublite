@@ -525,8 +525,11 @@ fun parseAssCueForRender(
     var curStrike = baseStyle.strikeOut
     var curColor = baseStyle.primaryColor
     var rawFontSize = baseStyle.fontSize
+    // In libass/VSFilter, ASS Fontsize maps to winAscent+winDescent (cell height),
+    // whereas Android/Compose Text fontSize sets the em square (~15-18% larger visually).
+    val assFontSizeToEm = 0.85f
     val calcSp = { assFs: Float ->
-        (assFs * scaleFactor * pxToSpFactor).coerceIn(6f, 120f)
+        (assFs * assFontSizeToEm * scaleFactor * pxToSpFactor).coerceIn(6f, 120f)
     }
     var curFontSizeSp = calcSp(rawFontSize)
 

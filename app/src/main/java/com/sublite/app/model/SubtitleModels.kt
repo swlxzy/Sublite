@@ -254,9 +254,16 @@ data class AppSettings(
     val glassHighlightIntensity: Float = 1.0f,
     val glassShadowRadiusDp: Float = 30f,
     val glassShadowOffsetDp: Float = 8f,
-    val glassShadowOpacity: Float = 0.16f
+    val glassShadowOpacity: Float = 0.16f,
+    val glassEnabledTabs: String = "0,1,2,3,4"
 ) {
     fun activeCardStyle(): CardStyleTheme = CardStyleTheme.fromId(cardStyleId)
+
+    fun isGlassEnabledForTab(tabId: Int): Boolean {
+        if (activeCardStyle() != CardStyleTheme.LIQUID_GLASS) return false
+        if (glassEnabledTabs.isBlank()) return false
+        return glassEnabledTabs.split(",").any { it.trim().toIntOrNull() == tabId }
+    }
 
     fun activeAiProvider(): AiProvider = AiProvider.fromId(aiProviderId)
 
