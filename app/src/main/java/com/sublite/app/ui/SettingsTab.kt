@@ -62,7 +62,6 @@ import com.sublite.app.ui.theme.LocalCardStyle
 import com.sublite.app.ui.theme.subliteFilterChipBorder
 import com.sublite.app.ui.theme.subliteCardBorder
 import com.sublite.app.ui.theme.subliteCardContainerColor
-import com.sublite.app.ui.theme.subliteGlassSurface
 import com.sublite.app.ui.theme.subliteFilterChipColors
 import com.sublite.app.ui.theme.LocalCardShape
 import com.sublite.app.ui.theme.LocalReducedMotion
@@ -175,7 +174,7 @@ fun SettingsTab(
     }
     val cardShape = LocalCardShape.current
     val cardStyle = LocalCardStyle.current
-    val cardContainerColor = subliteCardContainerColor()
+    val cardContainerColor = subliteCardContainerColor(forceFrostedFallback = true)
     val isEnUi = settings.languageCode == "en"
     val exportSettingsLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
@@ -385,9 +384,7 @@ fun SettingsTab(
                     "language" -> {
 
             Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .subliteGlassSurface(shape = cardShape),
+                modifier = Modifier.fillMaxWidth(),
                 shape = cardShape,
                 colors = CardDefaults.cardColors(containerColor = cardContainerColor),
                 border = subliteCardBorder()
@@ -419,9 +416,7 @@ fun SettingsTab(
                     "export" -> {
 
             Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .subliteGlassSurface(shape = cardShape),
+                modifier = Modifier.fillMaxWidth(),
                 shape = cardShape,
                 colors = CardDefaults.cardColors(containerColor = cardContainerColor),
                 border = subliteCardBorder()
@@ -493,9 +488,7 @@ fun SettingsTab(
                     "cps" -> {
 
             Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .subliteGlassSurface(shape = cardShape),
+                modifier = Modifier.fillMaxWidth(),
                 shape = cardShape,
                 colors = CardDefaults.cardColors(containerColor = cardContainerColor),
                 border = subliteCardBorder()
@@ -599,9 +592,7 @@ fun SettingsTab(
                     "ai" -> {
 
             Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .subliteGlassSurface(shape = cardShape),
+                modifier = Modifier.fillMaxWidth(),
                 shape = cardShape,
                 colors = CardDefaults.cardColors(containerColor = cardContainerColor),
                 border = subliteCardBorder()
@@ -844,9 +835,7 @@ fun SettingsTab(
                     "theme" -> {
 
             Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .subliteGlassSurface(shape = cardShape),
+                modifier = Modifier.fillMaxWidth(),
                 shape = cardShape,
                 colors = CardDefaults.cardColors(containerColor = cardContainerColor),
                 border = subliteCardBorder()
@@ -1419,9 +1408,7 @@ fun SettingsTab(
                     "styles" -> {
 
             Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .subliteGlassSurface(shape = cardShape),
+                modifier = Modifier.fillMaxWidth(),
                 shape = cardShape,
                 colors = CardDefaults.cardColors(containerColor = cardContainerColor),
                 border = subliteCardBorder()
@@ -1451,9 +1438,7 @@ fun SettingsTab(
                     "glossary" -> {
 
             Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .subliteGlassSurface(shape = cardShape),
+                modifier = Modifier.fillMaxWidth(),
                 shape = cardShape,
                 colors = CardDefaults.cardColors(containerColor = cardContainerColor),
                 border = subliteCardBorder()
@@ -1546,9 +1531,7 @@ fun SettingsTab(
                     "custom" -> {
 
             Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .subliteGlassSurface(shape = cardShape),
+                modifier = Modifier.fillMaxWidth(),
                 shape = cardShape,
                 colors = CardDefaults.cardColors(containerColor = cardContainerColor),
                 border = subliteCardBorder()
@@ -1644,9 +1627,7 @@ fun SettingsTab(
         // About & GitHub Section
         item {
             Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .subliteGlassSurface(shape = cardShape),
+                modifier = Modifier.fillMaxWidth(),
                 shape = cardShape,
                 colors = CardDefaults.cardColors(containerColor = cardContainerColor),
                 border = subliteCardBorder()
@@ -1693,9 +1674,7 @@ fun SettingsTab(
         // Open-Source Libraries & Credits Card
         item {
             Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .subliteGlassSurface(shape = cardShape),
+                modifier = Modifier.fillMaxWidth(),
                 shape = cardShape,
                 colors = CardDefaults.cardColors(containerColor = cardContainerColor),
                 border = subliteCardBorder()
