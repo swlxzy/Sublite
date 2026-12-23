@@ -168,13 +168,14 @@ jobs:
         if: steps.detect.outputs.build == 'true'
         uses: gradle/actions/setup-gradle@v4
         with:
+          gradle-version: '9.3.1'
           cache-cleanup: on-success
 
       - name: Verify Build Environment
         if: steps.detect.outputs.build == 'true'
         run: |
           java -version
-          ./gradlew --version
+          gradle --version
 
       # --------------------------------------------------
       # SIGNING
@@ -229,7 +230,7 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          ./gradlew \
+          gradle \
             --no-daemon \
             --stacktrace \
             testDebugUnitTest \
@@ -238,7 +239,7 @@ jobs:
       - name: Run Tests & Build Debug APK
         if: steps.detect.outputs.build == 'true' && steps.signing.outputs.enabled != 'true'
         run: |
-          ./gradlew \
+          gradle \
             --no-daemon \
             --stacktrace \
             testDebugUnitTest \
