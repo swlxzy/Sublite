@@ -76,6 +76,7 @@ import com.sublite.app.ui.BottomTabItem
 import com.sublite.app.ui.EditCueDialog
 import com.sublite.app.ui.ImportExportTab
 import com.sublite.app.ui.SettingsTab
+import com.sublite.app.ui.SubLiteAmbientBackground
 import com.sublite.app.ui.SubtitleCompareTab
 import com.sublite.app.ui.SubtitleEditorTab
 import com.sublite.app.ui.VideoPreviewTab
