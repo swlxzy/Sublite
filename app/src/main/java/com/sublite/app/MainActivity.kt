@@ -527,6 +527,8 @@ private fun SubLiteApp(
     } else {
         settings.activeCardStyle()
     }
+    var expandedSettingsKey by remember { mutableStateOf<String?>(null) }
+    val settingsListState = rememberLazyListState()
     val originalTextById = remember(originalCues) {
         originalCues.associate { it.id to it.text }
     }
@@ -733,10 +735,9 @@ private fun SubLiteApp(
                 ) { tab ->
                 if (tab != 0) {
                     Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(MaterialTheme.colorScheme.background)
+                        modifier = Modifier.fillMaxSize()
                     ) {
+                        SubLiteAmbientBackground(settings = settings)
                         when (tab) {
                     1 -> SubtitleEditorTab(
                         cues = cues,
@@ -841,6 +842,9 @@ private fun SubLiteApp(
                     4 -> SettingsTab(
                         settings = settings,
                         isBusy = isBusy,
+                        expandedSettingsKey = expandedSettingsKey,
+                        onExpandedSettingsKeyChange = { expandedSettingsKey = it },
+                        listState = settingsListState,
                         assStyles = metadata.styles,
                         onUpdateAssStyle = viewModel::updateAssStyle,
                         glossary = glossary,

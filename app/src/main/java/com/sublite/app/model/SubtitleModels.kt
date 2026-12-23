@@ -260,7 +260,12 @@ data class AppSettings(
     val tabIndicatorAlpha: Float = 0.24f,
     val wavyAmplitudeDp: Float = 3.0f,
     val wavyFrequency: Float = 5.0f,
-    val pinnedSettingsKeys: String = ""
+    val pinnedSettingsKeys: String = "",
+    val bgMode: String = "solid", // "solid", "ambient", "photo"
+    val bgAmbientAnimated: Boolean = true,
+    val bgSolidColorHex: String = "",
+    val bgPhotoUri: String = "",
+    val bgDimAlpha: Float = 0.28f
 ) {
     fun activeCardStyle(): CardStyleTheme = CardStyleTheme.fromId(cardStyleId)
 

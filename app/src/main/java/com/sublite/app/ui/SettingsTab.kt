@@ -27,6 +27,8 @@ import androidx.compose.material.icons.filled.UnfoldMore
 import androidx.compose.ui.draw.clip
 import java.util.Locale
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Book
@@ -72,6 +74,9 @@ import com.sublite.app.ui.theme.resolveSubliteTheme
 fun SettingsTab(
     settings: AppSettings,
     isBusy: Boolean,
+    expandedSettingsKey: String? = null,
+    onExpandedSettingsKeyChange: (String?) -> Unit = {},
+    listState: LazyListState = rememberLazyListState(),
     assStyles: Map<String, AssStyle> = emptyMap(),
     onUpdateAssStyle: (AssStyle) -> Unit = {},
     glossary: String = "",
@@ -143,8 +148,21 @@ fun SettingsTab(
     var targetLangDraft by remember(settings.aiTargetLanguage) { mutableStateOf(settings.aiTargetLanguage) }
     var customPromptDraft by remember(settings.aiCustomPrompt) { mutableStateOf(settings.aiCustomPrompt) }
     var showApiKey by remember { mutableStateOf(false) }
-    var expandedSettingsKey by remember { mutableStateOf<String?>(null) }
     var showImportGeneralDialog by remember { mutableStateOf(false) }
+    var activeColorPicker by remember { mutableStateOf<Triple<String, String, (String) -> Unit>?>(null) }
+    val pickBgPhotoLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+            onUpdateSettings { it.copy(bgMode = "photo", bgPhotoUri = uri.toString()) }
+        }
+    }
     var importGeneralJsonText by remember { mutableStateOf("") }
     val pinnedSet = remember(settings.pinnedSettingsKeys) {
         settings.pinnedSettingsKeys.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
@@ -228,6 +246,7 @@ fun SettingsTab(
     }
 
     LazyColumn(
+        state = listState,
         modifier = Modifier
             .fillMaxSize(),
         contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 96.dp),
@@ -290,7 +309,7 @@ fun SettingsTab(
                     expanded = expandedSettingsKey == cardKey,
                     pinned = cardKey in pinnedSet,
                     onToggleExpand = {
-                        expandedSettingsKey = if (expandedSettingsKey == cardKey) null else cardKey
+                        onExpandedSettingsKeyChange(if (expandedSettingsKey == cardKey) null else cardKey)
                     },
                     onTogglePin = { togglePin(cardKey) }
                 ) {
@@ -775,6 +794,111 @@ fun SettingsTab(
                             Text(strings.selectThemeLabel)
                         }
                     }
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                    Text(
+                        text = if (isEnUi) "Background" else "Arka Plan",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(
+                            "solid" to if (isEnUi) "Solid" else "Düz Renk",
+                            "ambient" to "Ambient",
+                            "photo" to if (isEnUi) "Photo" else "Fotoğraf"
+                        ).forEach { (modeId, modeLabel) ->
+                            val selected = settings.bgMode == modeId
+                            FilterChip(
+                                selected = selected,
+                                onClick = { onUpdateSettings { it.copy(bgMode = modeId) } },
+                                colors = subliteFilterChipColors(),
+                                border = subliteFilterChipBorder(selected),
+                                label = { Text(modeLabel, style = MaterialTheme.typography.labelSmall) }
+                            )
+                        }
+                    }
+                    if (settings.bgMode == "solid") {
+                        val solidPreview = parseHexColorOrNull(settings.bgSolidColorHex) ?: activeTheme.background
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .clip(CircleShape)
+                                    .background(solidPreview)
+                                    .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                                    .clickable {
+                                        activeColorPicker = Triple(
+                                            if (isEnUi) "Background Color" else "Arka Plan Rengi",
+                                            settings.bgSolidColorHex.ifBlank { "" }
+                                        ) { hex -> onUpdateSettings { it.copy(bgSolidColorHex = hex) } }
+                                    }
+                            )
+                            Text(
+                                text = if (isEnUi) "Tap circle to pick color" else "Renk seçmek için daireye dokun",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (settings.bgSolidColorHex.isNotBlank()) {
+                                TextButton(onClick = { onUpdateSettings { it.copy(bgSolidColorHex = "") } }) {
+                                    Text(if (isEnUi) "Reset" else "Sıfırla")
+                                }
+                            }
+                        }
+                    }
+                    if (settings.bgMode == "ambient") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (isEnUi) "Slow drifting animation" else "Yavaş akan ambient animasyon",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            Switch(
+                                checked = settings.bgAmbientAnimated,
+                                onCheckedChange = { enabled -> onUpdateSettings { it.copy(bgAmbientAnimated = enabled) } }
+                            )
+                        }
+                    }
+                    if (settings.bgMode == "photo") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FilledTonalButton(
+                                onClick = { pickBgPhotoLauncher.launch(arrayOf("image/*")) },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(if (isEnUi) "Choose Photo" else "Fotoğraf Seç", style = MaterialTheme.typography.labelSmall)
+                            }
+                            if (settings.bgPhotoUri.isNotBlank()) {
+                                OutlinedButton(
+                                    onClick = { onUpdateSettings { it.copy(bgPhotoUri = "", bgMode = "solid") } }
+                                ) {
+                                    Text(if (isEnUi) "Clear" else "Kaldır", style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
+                    }
+                    if (settings.bgMode != "solid") {
+                        Text(
+                            text = "${if (isEnUi) "Background dim" else "Arka plan karartma"}: ${(settings.bgDimAlpha * 100).toInt()}%",
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                        Slider(
+                            value = settings.bgDimAlpha,
+                            onValueChange = { v -> onUpdateSettings { it.copy(bgDimAlpha = v.coerceIn(0f, 0.85f)) } },
+                            valueRange = 0f..0.85f
+                        )
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -820,10 +944,19 @@ fun SettingsTab(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(24.dp)
+                                .size(28.dp)
                                 .clip(CircleShape)
                                 .background(borderPreview)
                                 .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                                .clickable {
+                                    activeColorPicker = Triple(
+                                        strings.cardBorderColorLabel,
+                                        borderHexDraft
+                                    ) { hex ->
+                                        borderHexDraft = hex
+                                        onUpdateSettings { it.copy(cardBorderColorHex = hex) }
+                                    }
+                                }
                         )
                         OutlinedTextField(
                             value = borderHexDraft,
@@ -989,10 +1122,19 @@ fun SettingsTab(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(24.dp)
+                                .size(28.dp)
                                 .clip(CircleShape)
                                 .background(tabIndPreview)
                                 .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                                .clickable {
+                                    activeColorPicker = Triple(
+                                        strings.tabIndicatorColorLabel,
+                                        tabIndicatorHexDraft
+                                    ) { hex ->
+                                        tabIndicatorHexDraft = hex
+                                        onUpdateSettings { it.copy(tabIndicatorColorHex = hex) }
+                                    }
+                                }
                         )
                         OutlinedTextField(
                             value = tabIndicatorHexDraft,
@@ -1550,6 +1692,19 @@ fun SettingsTab(
             dismissButton = {
                 TextButton(onClick = { showImportGeneralDialog = false }) { Text(strings.cancel) }
             }
+        )
+    }
+
+    activeColorPicker?.let { (pickerTitle, initialHex, onPicked) ->
+        ColorPickerDialog(
+            title = pickerTitle,
+            initialHex = initialHex,
+            fallbackColor = activeTheme.primary,
+            onConfirm = { hex ->
+                onPicked(hex)
+                activeColorPicker = null
+            },
+            onDismiss = { activeColorPicker = null }
         )
     }
 

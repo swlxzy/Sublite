@@ -1,7 +1,9 @@
 package com.sublite.app.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -111,8 +113,12 @@ fun SettingsCategoryCard(
 
             AnimatedVisibility(
                 visible = expanded,
-                enter = if (reducedMotion) fadeIn(tween(0)) else expandVertically(tween(240)) + fadeIn(tween(180)),
-                exit = if (reducedMotion) fadeOut(tween(0)) else shrinkVertically(tween(200)) + fadeOut(tween(140))
+                enter = if (reducedMotion) fadeIn(tween(0)) else expandVertically(
+                    animationSpec = spring(dampingRatio = 0.56f, stiffness = 360f)
+                ) + fadeIn(tween(180)),
+                exit = if (reducedMotion) fadeOut(tween(0)) else shrinkVertically(
+                    animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 420f)
+                ) + fadeOut(tween(120))
             ) {
                 Column(
                     modifier = Modifier

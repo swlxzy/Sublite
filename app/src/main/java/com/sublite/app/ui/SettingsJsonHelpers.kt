@@ -72,6 +72,10 @@ fun generalSettingsToJson(settings: AppSettings): String = JSONObject().apply {
     put("tabOrder", settings.tabOrder)
     put("settingsOrder", settings.settingsOrder)
     put("pinnedSettingsKeys", settings.pinnedSettingsKeys)
+    put("bgMode", settings.bgMode)
+    put("bgAmbientAnimated", settings.bgAmbientAnimated)
+    put("bgSolidColorHex", settings.bgSolidColorHex)
+    put("bgDimAlpha", settings.bgDimAlpha.toDouble())
     // AI Translation config
     put("aiProviderId", settings.aiProviderId)
     put("aiCustomBaseUrl", settings.aiCustomBaseUrl)
@@ -137,6 +141,10 @@ fun applyGeneralSettingsJson(settings: AppSettings, rawJson: String): Result<App
         tabOrder = obj.optString("tabOrder", settings.tabOrder),
         settingsOrder = obj.optString("settingsOrder", settings.settingsOrder),
         pinnedSettingsKeys = obj.optString("pinnedSettingsKeys", settings.pinnedSettingsKeys),
+        bgMode = obj.optString("bgMode", settings.bgMode),
+        bgAmbientAnimated = obj.optBoolean("bgAmbientAnimated", settings.bgAmbientAnimated),
+        bgSolidColorHex = obj.optString("bgSolidColorHex", settings.bgSolidColorHex),
+        bgDimAlpha = obj.optDouble("bgDimAlpha", settings.bgDimAlpha.toDouble()).toFloat().coerceIn(0f, 0.85f),
         aiProviderId = obj.optString("aiProviderId", settings.aiProviderId),
         aiCustomBaseUrl = obj.optString("aiCustomBaseUrl", settings.aiCustomBaseUrl),
         aiTemperature = obj.optDouble("aiTemperature", settings.aiTemperature.toDouble()).toFloat().coerceIn(0f, 1.5f),

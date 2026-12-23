@@ -375,7 +375,12 @@ class ProjectRepository(context: Context) {
             tabIndicatorAlpha = obj.optDouble("tabIndicatorAlpha", 0.24).toFloat().coerceIn(0.05f, 0.75f),
             wavyAmplitudeDp = obj.optDouble("wavyAmplitudeDp", 3.0).toFloat().coerceIn(1.0f, 6.0f),
             wavyFrequency = obj.optDouble("wavyFrequency", 5.0).toFloat().coerceIn(2.0f, 8.0f),
-            pinnedSettingsKeys = obj.optString("pinnedSettingsKeys", "")
+            pinnedSettingsKeys = obj.optString("pinnedSettingsKeys", ""),
+            bgMode = obj.optString("bgMode", "solid"),
+            bgAmbientAnimated = obj.optBoolean("bgAmbientAnimated", true),
+            bgSolidColorHex = obj.optString("bgSolidColorHex", ""),
+            bgPhotoUri = obj.optString("bgPhotoUri", ""),
+            bgDimAlpha = obj.optDouble("bgDimAlpha", 0.28).toFloat().coerceIn(0f, 0.85f)
         )
     }
 
@@ -447,6 +452,11 @@ class ProjectRepository(context: Context) {
             put("wavyAmplitudeDp", settings.wavyAmplitudeDp.toDouble())
             put("wavyFrequency", settings.wavyFrequency.toDouble())
             put("pinnedSettingsKeys", settings.pinnedSettingsKeys)
+            put("bgMode", settings.bgMode)
+            put("bgAmbientAnimated", settings.bgAmbientAnimated)
+            put("bgSolidColorHex", settings.bgSolidColorHex)
+            put("bgPhotoUri", settings.bgPhotoUri)
+            put("bgDimAlpha", settings.bgDimAlpha.toDouble())
         }
         atomicWriteText(prefsFile, obj.toString())
     }

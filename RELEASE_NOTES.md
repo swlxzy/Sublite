@@ -1,9 +1,10 @@
-# SubLite v5.2.1 (Redesign)
+# SubLite v5.3.0 (Redesign)
 
-## Fixes & Improvements
-- **Fixed Duplicated About Card in Settings**: Resolved the misplaced closing brace so the About & GitHub card renders once at the bottom of Settings instead of repeating between every category.
-- **Fixed 4-Edge Wavy Box Proportions**: `WavyBoxShape` now computes a consistent physical wavelength across top, right, bottom, and left edges so side waves stay equally crisp at any card aspect ratio.
-- **File-Based Settings Export / Import (`.json`)**: General settings Export and Import now open the system file saver/picker (`sublite-settings.json`) instead of clipboard text dialogs.
-- **Crisper Liquid Glass Card Chrome**: Added specular white-to-primary rim borders and frosted translucent fills across Subtitles, Compare, Projects, and Settings cards when Liquid Glass is active.
-- **Reorder Feedback**: Added haptic feedback when moving rows in Settings → Customization reorder lists.
-- **CI Release Guard Fix**: `Check Latest Branch Commit` now checks against the latest commit touching build/release files so pushing `README.md` during a build never skips publishing a GitHub Release.
+## What's New
+- **Ambient, Solid & Photo Backgrounds**:
+  - Added a pure-Compose **Ambient** background mode with 4 soft, slowly drifting radial color blobs (zero video/GIF, respects Reduced Motion).
+  - Added a **Photo** background mode with gallery selection, safe downsampling, and adjustable dimming overlay.
+  - Added a custom **Solid** background color option.
+- **Visual Touch Color Picker**: Tap color swatches (background, border, tab indicator) to pick any color interactively by dragging on a Saturation/Value pad and Hue bar — no hex memorization required.
+- **Persistent Settings State & Scroll Position**: Switching from Settings to Preview and back now keeps both your opened category and exact scroll position.
+- **Jelly Spring Category Animations**: Settings cards now expand with a smooth, bouncy jelly spring animation (respects Reduced Motion).
