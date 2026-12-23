@@ -491,7 +491,7 @@ private fun ComparePane(
                     val bgColor = when {
                         isSelected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
                         timeDiff -> Color(0xFFFFB300).copy(alpha = 0.12f)
-                        rowCardStyle == CardStyleTheme.LIQUID_GLASS -> subliteCardContainerColor()
+                        rowCardStyle == CardStyleTheme.LIQUID_GLASS -> subliteCardContainerColor(forceFrostedFallback = true)
                         else -> MaterialTheme.colorScheme.surface
                     }
 
@@ -499,7 +499,6 @@ private fun ComparePane(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .subliteGlassSurface(shape = rowCardShape)
                                 .clip(rowCardShape)
                                 .background(bgColor, rowCardShape)
                                 .then(

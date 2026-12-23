@@ -130,15 +130,21 @@ fun Modifier.subliteGlassSurface(
     if (style != CardStyleTheme.LIQUID_GLASS || backdrop == null) return this
     val config = LocalGlassConfig.current
     val tintColor = LocalTabIndicatorColor.current
+    // Slightly cap dispersion/refraction on content cards to avoid HWUI texture bleed / RGB ghosting
+    val safeConfig = config.copy(
+        dispersion = config.dispersion.coerceIn(0f, 0.25f),
+        refractionAmountDp = config.refractionAmountDp.coerceIn(0f, 18f)
+    )
     val glass = buildSubliteVitroGlass(
-        config = config,
+        config = safeConfig,
         tintColor = tintColor,
         interactive = interactive && config.interactive
     )
+    val glassShape = (shape as? androidx.compose.foundation.shape.CornerBasedShape) ?: RoundedCornerShape(20.dp)
     return this.glassEffect(
         backdrop = backdrop,
         glass = glass,
-        shape = (shape as? androidx.compose.foundation.shape.CornerBasedShape) ?: RoundedCornerShape(20.dp)
+        shape = glassShape
     )
 }
 
@@ -513,7 +519,10 @@ fun subliteCardBorder(): BorderStroke? {
 }
 
 @Composable
-fun subliteCardContainerColor(defaultColor: Color = MaterialTheme.colorScheme.surface): Color {
+fun subliteCardContainerColor(
+    defaultColor: Color = MaterialTheme.colorScheme.surface,
+    forceFrostedFallback: Boolean = false
+): Color {
     val style = LocalCardStyle.current
     val isDark = LocalSubliteTheme.current.isDark
     val variant = LocalGlassVariant.current
@@ -523,7 +532,7 @@ fun subliteCardContainerColor(defaultColor: Color = MaterialTheme.colorScheme.su
     val indicatorColor = LocalTabIndicatorColor.current
     val hasLiveGlassBackdrop = LocalGlassCardBackdrop.current != null
     return if (style == CardStyleTheme.LIQUID_GLASS) {
-        if (hasLiveGlassBackdrop) {
+        if (hasLiveGlassBackdrop && !forceFrostedFallback) {
             return Color.Transparent
         }
         val baseAlpha = when (variant) {

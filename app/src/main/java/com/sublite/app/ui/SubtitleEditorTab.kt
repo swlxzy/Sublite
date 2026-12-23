@@ -755,7 +755,6 @@ private fun SubtitleCueRow(
                 maxStaggerItems = 8,
                 restartKey = cue.id
             )
-            .subliteGlassSurface(shape = cardShape)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
         shape = cardShape,
         colors = CardDefaults.cardColors(
@@ -764,7 +763,7 @@ private fun SubtitleCueRow(
                 isActive -> MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
                 isCpsProblem -> Color(0xFFEF5350).copy(alpha = 0.11f)
                 isCpsWarning -> Color(0xFFFFB300).copy(alpha = 0.08f)
-                cardStyle == CardStyleTheme.LIQUID_GLASS -> subliteCardContainerColor()
+                cardStyle == CardStyleTheme.LIQUID_GLASS -> subliteCardContainerColor(forceFrostedFallback = true)
                 else -> MaterialTheme.colorScheme.surface
             }
         ),
