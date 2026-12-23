@@ -8,7 +8,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilterChipColors
+import androidx.compose.material3.SelectableChipColors
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -203,7 +203,7 @@ fun computeTabIndicatorColor(primary: Color, secondary: Color, isDark: Boolean):
  * Subtle, low-contrast FilterChip colors that avoid harsh white borders or inverted selection cues.
  */
 @Composable
-fun subliteFilterChipColors(): FilterChipColors {
+fun subliteSelectableChipColors(): SelectableChipColors {
     val isDark = LocalSubliteTheme.current.isDark
     return FilterChipDefaults.filterChipColors(
         containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.42f else 0.55f),

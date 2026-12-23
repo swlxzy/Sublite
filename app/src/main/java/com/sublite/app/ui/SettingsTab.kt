@@ -172,8 +172,8 @@ fun SettingsTab(
         ).show()
     }
     fun categoryTitle(key: String): String = when (key) {
-        "language" -> strings.languageTitle
-        "export" -> strings.exportSectionTitle
+        "language" -> strings.languageSectionTitle
+        "export" -> strings.exportFolderSectionTitle
         "cps" -> strings.cpsSectionTitle
         "ai" -> strings.aiSectionTitle
         "theme" -> strings.themeSectionTitle
@@ -1486,7 +1486,7 @@ fun SettingsTab(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 140.dp, max = 260.dp),
-                    placeholder = { Text("{ "type": "sublite_general_settings", ... }") },
+                    placeholder = { Text("{ \"type\": \"sublite_general_settings\", ... }") },
                     singleLine = false
                 )
             },

@@ -59,7 +59,7 @@ data class CustomizationStrings(
     val subtitleTextContrastLabel: String = "Subtitle text contrast"
 )
 
-class LocalizedStrings(
+data class LocalizedStrings(
     // Navigation tabs
     val tabPreview: String,
     val tabSubtitles: String,
@@ -958,14 +958,13 @@ private val frStrings = enStrings.copy(
     close = "Fermer",
     reset = "Réinitialiser",
     apply = "Appliquer",
-    copy = "Copier",
     none = "Aucun",
     ready = "Prêt",
     saving = "Enregistrement...",
-    settingsTitle = "Paramètres",
-    languageTitle = "Langue de l'application",
-    languageDesc = "Change instantanément la langue de l'interface.",
-    exportSectionTitle = "Dossier d'export par défaut",
+    settingsHeader = "Paramètres",
+    languageSectionTitle = "Langue de l'application",
+    languageSectionDesc = "Change instantanément la langue de l'interface.",
+    exportFolderSectionTitle = "Dossier d'export par défaut",
     cpsSectionTitle = "Calcul du CPS",
     aiSectionTitle = "Traduction IA",
     themeSectionTitle = "Thème & Apparence",
@@ -1005,14 +1004,13 @@ private val deStrings = enStrings.copy(
     close = "Schließen",
     reset = "Zurücksetzen",
     apply = "Anwenden",
-    copy = "Kopieren",
     none = "Keine",
     ready = "Bereit",
     saving = "Speichern...",
-    settingsTitle = "Einstellungen",
-    languageTitle = "App-Sprache",
-    languageDesc = "Ändert die Sprache der Benutzeroberfläche sofort.",
-    exportSectionTitle = "Standard-Exportordner",
+    settingsHeader = "Einstellungen",
+    languageSectionTitle = "App-Sprache",
+    languageSectionDesc = "Ändert die Sprache der Benutzeroberfläche sofort.",
+    exportFolderSectionTitle = "Standard-Exportordner",
     cpsSectionTitle = "CPS-Berechnung",
     aiSectionTitle = "KI-Übersetzung",
     themeSectionTitle = "Design & Erscheinungsbild",
