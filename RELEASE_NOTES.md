@@ -15,3 +15,4 @@
 ## Technical Details
 - **Version Bump:** Updated `versionCode` to `31` and `versionName` to `"5.1.2"` (`app/build.gradle.kts`).
 - **Build Stack:** Unchanged from v5.1.1 (AGP `9.1.1`, Gradle `9.3.1`, `compileSdk = 37`, Compose BOM `2026.08.00`, Vitro `0.1.0`, LibVLC `3.6.0`).
+- **Backdrop Fix:** Removed outer bottom padding on tabs 1–4 so content scrolls cleanly behind the floating Liquid Glass bar.

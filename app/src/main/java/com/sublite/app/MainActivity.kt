@@ -728,13 +728,6 @@ private fun SubLiteApp(
                         modifier = Modifier
                             .fillMaxSize()
                             .background(MaterialTheme.colorScheme.background)
-                            .then(
-                                if (settings.isGlassEnabledForTab(tab)) {
-                                    Modifier.padding(bottom = 86.dp)
-                                } else {
-                                    Modifier
-                                }
-                            )
                     ) {
                         when (tab) {
                     1 -> SubtitleEditorTab(
