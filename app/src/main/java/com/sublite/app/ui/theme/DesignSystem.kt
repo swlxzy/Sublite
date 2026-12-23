@@ -31,6 +31,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.sublite.app.model.CardStyleTheme
+import io.github.itshedimisawi.vitro.Glass
+import io.github.itshedimisawi.vitro.GlassBackdrop
+import io.github.itshedimisawi.vitro.glassEffect
 import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.sin
@@ -48,6 +51,96 @@ val LocalGlassDimming = staticCompositionLocalOf { 0.0f }
 val LocalGlassHighlight = staticCompositionLocalOf { 1.0f }
 val LocalGlassBrightness = staticCompositionLocalOf { 0.5f }
 val LocalGlassVariant = staticCompositionLocalOf { "regular" }
+
+data class SubliteGlassConfig(
+    val variant: String = "regular",
+    val tintAlpha: Float = 0.0f,
+    val interactive: Boolean = true,
+    val customParams: Boolean = false,
+    val blurDp: Float = 2.5f,
+    val refractionHeightDp: Float = 12.0f,
+    val refractionAmountDp: Float = 26.0f,
+    val dispersion: Float = 0.0f,
+    val dimming: Float = 0.0f,
+    val magnification: Float = 1.0f,
+    val saturation: Float = 1.1f,
+    val brightness: Float = 0.5f,
+    val lightAngle: Float = -45f,
+    val highlightIntensity: Float = 1.0f,
+    val shadowRadiusDp: Float = 30f,
+    val shadowOffsetDp: Float = 8f,
+    val shadowOpacity: Float = 0.16f
+)
+
+val LocalGlassConfig = staticCompositionLocalOf { SubliteGlassConfig() }
+val LocalGlassCardBackdrop = staticCompositionLocalOf<GlassBackdrop?> { null }
+
+/**
+ * Single source of truth for building the Vitro Liquid Glass shader/blur spec
+ * shared by the floating bottom bar and all glass cards across tabs.
+ */
+fun buildSubliteVitroGlass(
+    config: SubliteGlassConfig,
+    tintColor: Color,
+    interactive: Boolean = config.interactive
+): Glass {
+    val presetGlass = when (config.variant) {
+        "clear" -> Glass.Clear
+        "clear_dimmed" -> Glass.Clear.dimmed()
+        else -> Glass.Regular
+    }
+    val baseGlass = if (config.customParams) {
+        presetGlass.copy(
+            blurRadius = config.blurDp.coerceIn(0f, 40f).dp,
+            refractionHeight = config.refractionHeightDp.coerceIn(0f, 40f).dp,
+            refractionAmount = config.refractionAmountDp.coerceIn(0f, 60f).dp,
+            dispersion = config.dispersion.coerceIn(0f, 2.0f),
+            magnification = config.magnification.coerceIn(0.8f, 1.5f),
+            saturation = config.saturation.coerceIn(0.4f, 2.0f),
+            brightness = config.brightness.coerceIn(0f, 1.0f),
+            dimming = config.dimming.coerceIn(0f, 1.0f),
+            lightAngle = config.lightAngle.coerceIn(-180f, 180f),
+            highlightIntensity = config.highlightIntensity.coerceIn(0f, 2.0f),
+            shadowRadius = config.shadowRadiusDp.coerceIn(0f, 60f).dp,
+            shadowOffset = config.shadowOffsetDp.coerceIn(0f, 24f).dp,
+            shadowOpacity = config.shadowOpacity.coerceIn(0f, 0.6f)
+        )
+    } else {
+        presetGlass
+    }
+    val tintedGlass = if (config.tintAlpha > 0.01f) {
+        baseGlass.tint(tintColor.copy(alpha = config.tintAlpha.coerceIn(0f, 0.65f)))
+    } else {
+        baseGlass
+    }
+    return if (interactive) tintedGlass.interactive() else tintedGlass
+}
+
+/**
+ * Applies the real Vitro Liquid Glass effect behind a tab card when LIQUID_GLASS is active
+ * and the tab is not excluded via `glassEnabledTabs`.
+ */
+@Composable
+fun Modifier.subliteGlassSurface(
+    shape: Shape = LocalCardShape.current,
+    interactive: Boolean = false
+): Modifier {
+    val style = LocalCardStyle.current
+    val backdrop = LocalGlassCardBackdrop.current
+    if (style != CardStyleTheme.LIQUID_GLASS || backdrop == null) return this
+    val config = LocalGlassConfig.current
+    val tintColor = LocalTabIndicatorColor.current
+    val glass = buildSubliteVitroGlass(
+        config = config,
+        tintColor = tintColor,
+        interactive = interactive && config.interactive
+    )
+    return this.glassEffect(
+        backdrop = backdrop,
+        glass = glass,
+        shape = shape
+    )
+}
 
 /**
  * Custom organic wavy rectangle shape for the "Wavy Box" (Dalgalı Kutu) theme style.
@@ -428,7 +521,11 @@ fun subliteCardContainerColor(defaultColor: Color = MaterialTheme.colorScheme.su
     val dimming = LocalGlassDimming.current.coerceIn(0f, 1f)
     val brightness = LocalGlassBrightness.current.coerceIn(0f, 1f)
     val indicatorColor = LocalTabIndicatorColor.current
+    val hasLiveGlassBackdrop = LocalGlassCardBackdrop.current != null
     return if (style == CardStyleTheme.LIQUID_GLASS) {
+        if (hasLiveGlassBackdrop) {
+            return Color.Transparent
+        }
         val baseAlpha = when (variant) {
             "clear" -> if (isDark) 0.22f else 0.34f
             "clear_dimmed" -> if (isDark) 0.44f else 0.52f

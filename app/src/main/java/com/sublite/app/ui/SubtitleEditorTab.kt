@@ -57,6 +57,7 @@ import com.sublite.app.ui.theme.LocalCardShape
 import com.sublite.app.ui.theme.LocalCardStyle
 import com.sublite.app.ui.theme.subliteCardBorder
 import com.sublite.app.ui.theme.subliteCardContainerColor
+import com.sublite.app.ui.theme.subliteGlassSurface
 import com.sublite.app.ui.theme.subliteFilterChipBorder
 import com.sublite.app.ui.theme.subliteFilterChipColors
 import com.sublite.app.ui.theme.LocalReducedMotion
@@ -274,10 +275,20 @@ fun SubtitleEditorTab(
 
         // Multi-Select Action Bar OR Count Row
         if (selectedIndices.isNotEmpty()) {
+            val barCardShape = LocalCardShape.current
             Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                border = LocalCardBorder.current,
-                modifier = Modifier.fillMaxWidth()
+                shape = barCardShape,
+                colors = CardDefaults.cardColors(
+                    containerColor = if (LocalCardStyle.current == CardStyleTheme.LIQUID_GLASS) {
+                        subliteCardContainerColor(MaterialTheme.colorScheme.surfaceVariant)
+                    } else {
+                        MaterialTheme.colorScheme.surfaceVariant
+                    }
+                ),
+                border = subliteCardBorder(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .subliteGlassSurface(shape = barCardShape)
             ) {
                 Row(
                     modifier = Modifier
@@ -744,6 +755,7 @@ private fun SubtitleCueRow(
                 maxStaggerItems = 8,
                 restartKey = cue.id
             )
+            .subliteGlassSurface(shape = cardShape)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
         shape = cardShape,
         colors = CardDefaults.cardColors(

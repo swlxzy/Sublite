@@ -20,6 +20,7 @@ import com.sublite.app.ui.theme.LocalCardShape
 import com.sublite.app.ui.theme.LocalCardStyle
 import com.sublite.app.ui.theme.subliteCardBorder
 import com.sublite.app.ui.theme.subliteCardContainerColor
+import com.sublite.app.ui.theme.subliteGlassSurface
 import com.sublite.app.ui.theme.subliteFilterChipBorder
 import com.sublite.app.ui.theme.subliteFilterChipColors
 import com.sublite.app.util.CreateDocumentArgs
@@ -216,7 +217,9 @@ fun ImportExportTab(
         // Active Project & Save Status Card
         item {
             Card(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .subliteGlassSurface(shape = cardShape),
                 shape = cardShape,
                 colors = CardDefaults.cardColors(containerColor = cardContainerColor),
                 border = subliteCardBorder()
@@ -260,7 +263,9 @@ fun ImportExportTab(
         // Project Folders Section (Multi-Video & Multi-Subtitle scoped folders)
         item {
             Card(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .subliteGlassSurface(shape = cardShape),
                 shape = cardShape,
                 colors = CardDefaults.cardColors(containerColor = cardContainerColor),
                 border = subliteCardBorder()
@@ -463,7 +468,9 @@ fun ImportExportTab(
         // Import & Create Actions
         item {
             Card(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .subliteGlassSurface(shape = cardShape),
                 shape = cardShape,
                 colors = CardDefaults.cardColors(containerColor = cardContainerColor),
                 border = subliteCardBorder()
@@ -505,7 +512,9 @@ fun ImportExportTab(
         // Export & Backup Actions
         item {
             Card(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .subliteGlassSurface(shape = cardShape),
                 shape = cardShape,
                 colors = CardDefaults.cardColors(containerColor = cardContainerColor),
                 border = subliteCardBorder()
@@ -642,11 +651,13 @@ fun ImportExportTab(
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .subliteGlassSurface(shape = cardShape)
                     .clickable(enabled = !isCurrent && !isBusy) { onSwitchProject(proj) },
-                border = if (isCurrent) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else cardBorder,
+                shape = cardShape,
+                border = if (isCurrent) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else subliteCardBorder(),
                 colors = CardDefaults.cardColors(
                     containerColor = if (isCurrent) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-                    else MaterialTheme.colorScheme.surface
+                    else cardContainerColor
                 )
             ) {
                 Row(

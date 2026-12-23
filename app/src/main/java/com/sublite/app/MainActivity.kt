@@ -84,10 +84,13 @@ import com.sublite.app.ui.theme.LocalCardBorder
 import com.sublite.app.ui.theme.LocalCardShape
 import com.sublite.app.ui.theme.LocalCardStyle
 import com.sublite.app.ui.theme.LocalGlassBrightness
+import com.sublite.app.ui.theme.LocalGlassCardBackdrop
+import com.sublite.app.ui.theme.LocalGlassConfig
 import com.sublite.app.ui.theme.LocalGlassDimming
 import com.sublite.app.ui.theme.LocalGlassHighlight
 import com.sublite.app.ui.theme.LocalGlassTintAlpha
 import com.sublite.app.ui.theme.LocalGlassVariant
+import com.sublite.app.ui.theme.SubliteGlassConfig
 import com.sublite.app.ui.theme.SubLiteTheme
 import com.sublite.app.ui.theme.resolveSubliteTheme
 import com.sublite.app.ui.theme.shapeForCardStyle
@@ -268,6 +271,7 @@ private fun SubLiteApp(
 
     var isPlaying by remember { mutableStateOf(false) }
     var isBuffering by remember { mutableStateOf(false) }
+    var hasFirstFrame by remember { mutableStateOf(false) }
     var hasEnded by remember { mutableStateOf(false) }
     var bufferPercent by remember { mutableIntStateOf(0) }
     var durationMs by remember { mutableLongStateOf(0L) }
@@ -348,6 +352,7 @@ private fun SubLiteApp(
     fun loadVideoUri(uri: Uri, startPositionMs: Long = 0L, autoPlay: Boolean = true) {
         playerError = null
         isBuffering = true
+        hasFirstFrame = false
         hasEnded = false
         bufferPercent = 0
         pendingSeekTargetMs = null
@@ -489,6 +494,9 @@ private fun SubLiteApp(
                 }
                 MediaPlayer.Event.TimeChanged -> {
                     val reported = event.timeChanged.coerceAtLeast(0L)
+                    if (!hasFirstFrame && reported > 80L) {
+                        hasFirstFrame = true
+                    }
                     val target = pendingSeekTargetMs
                     if (target != null) {
                         val expired = System.currentTimeMillis() > pendingSeekDeadlineMs
@@ -527,7 +535,47 @@ private fun SubLiteApp(
     }
 
     val glassBackdrop = rememberGlassBackdrop()
+    val contentGlassBackdrop = rememberGlassBackdrop()
     val useLiquidGlassBlur = settings.isGlassEnabledForTab(selectedTab)
+    val glassConfig = remember(
+        settings.glassVariant,
+        settings.glassTintAlpha,
+        settings.glassInteractive,
+        settings.glassCustomParams,
+        settings.glassBlurDp,
+        settings.glassRefractionHeightDp,
+        settings.glassRefractionAmountDp,
+        settings.glassDispersion,
+        settings.glassDimming,
+        settings.glassMagnification,
+        settings.glassSaturation,
+        settings.glassBrightness,
+        settings.glassLightAngle,
+        settings.glassHighlightIntensity,
+        settings.glassShadowRadiusDp,
+        settings.glassShadowOffsetDp,
+        settings.glassShadowOpacity
+    ) {
+        SubliteGlassConfig(
+            variant = settings.glassVariant,
+            tintAlpha = settings.glassTintAlpha,
+            interactive = settings.glassInteractive,
+            customParams = settings.glassCustomParams,
+            blurDp = settings.glassBlurDp,
+            refractionHeightDp = settings.glassRefractionHeightDp,
+            refractionAmountDp = settings.glassRefractionAmountDp,
+            dispersion = settings.glassDispersion,
+            dimming = settings.glassDimming,
+            magnification = settings.glassMagnification,
+            saturation = settings.glassSaturation,
+            brightness = settings.glassBrightness,
+            lightAngle = settings.glassLightAngle,
+            highlightIntensity = settings.glassHighlightIntensity,
+            shadowRadiusDp = settings.glassShadowRadiusDp,
+            shadowOffsetDp = settings.glassShadowOffsetDp,
+            shadowOpacity = settings.glassShadowOpacity
+        )
+    }
     val effectiveCardStyle = if (settings.activeCardStyle() == CardStyleTheme.LIQUID_GLASS && !useLiquidGlassBlur) {
         CardStyleTheme.SOFT_ROUNDED
     } else {
@@ -549,6 +597,8 @@ private fun SubLiteApp(
         LocalGlassHighlight provides settings.glassHighlightIntensity,
         LocalGlassBrightness provides settings.glassBrightness,
         LocalGlassVariant provides settings.glassVariant,
+        LocalGlassConfig provides glassConfig,
+        LocalGlassCardBackdrop provides (if (useLiquidGlassBlur) contentGlassBackdrop else null),
         LocalCardShape provides shapeForCardStyle(
             effectiveCardStyle,
             wavyAmplitudeDp = settings.wavyAmplitudeDp,
@@ -633,6 +683,8 @@ private fun SubLiteApp(
                         videoHeight = videoHeight,
                         isPlaying = isPlaying,
                         isBuffering = isBuffering,
+                        hasFirstFrame = hasFirstFrame,
+                        onFirstFrameRendered = { hasFirstFrame = true },
                         bufferPercent = bufferPercent,
                         durationMs = durationMs,
                         playerError = playerError,
@@ -748,7 +800,10 @@ private fun SubLiteApp(
                     Box(
                         modifier = Modifier.fillMaxSize()
                     ) {
-                        SubLiteAmbientBackground(settings = settings)
+                        SubLiteAmbientBackground(
+                            settings = settings,
+                            modifier = if (useLiquidGlassBlur) Modifier.glassBackdrop(contentGlassBackdrop) else Modifier
+                        )
                         when (tab) {
                     1 -> SubtitleEditorTab(
                         cues = cues,

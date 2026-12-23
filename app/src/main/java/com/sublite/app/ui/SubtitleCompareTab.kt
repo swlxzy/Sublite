@@ -26,6 +26,7 @@ import com.sublite.app.ui.theme.LocalCardShape
 import com.sublite.app.ui.theme.LocalCardStyle
 import com.sublite.app.ui.theme.subliteCardBorder
 import com.sublite.app.ui.theme.subliteCardContainerColor
+import com.sublite.app.ui.theme.subliteGlassSurface
 import com.sublite.app.ui.theme.subliteFilterChipBorder
 import com.sublite.app.ui.theme.subliteFilterChipColors
 import androidx.compose.material.icons.Icons
@@ -498,6 +499,7 @@ private fun ComparePane(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .subliteGlassSurface(shape = rowCardShape)
                                 .clip(rowCardShape)
                                 .background(bgColor, rowCardShape)
                                 .then(

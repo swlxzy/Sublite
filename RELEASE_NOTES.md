@@ -1,7 +1,7 @@
-# SubLite v5.3.1 (Redesign)
+# SubLite v5.3.2 (Redesign)
 
 ## What's New
-- **Full App Backup & Restore (`.json`)**: Added **Full Backup / Restore Backup** buttons in Settings that export and restore all settings (themes, Liquid Glass, blur, ambient, export folders), all project folder records (IDs and linked video/subtitle tree URIs), all project index records (IDs, video URIs, folder links), and glossary — without dumping large media files.
-- **Unified Live Liquid Glass Across All Tabs**: `subliteCardContainerColor()` and `subliteCardBorder()` now react live to your actual `glassTintAlpha`, `glassDimming`, `glassBrightness`, `glassHighlightIntensity`, and `glassVariant` settings — keeping Projects, Settings, Subtitles, and Compare in exact visual harmony with the floating bottom bar.
-- **Apple Music-Style Ambient Mesh & Speed Control**: Refined the Ambient background to 3 sleek, tighter fluid color blobs (max 3 distinct hues visible at once) and added **Slow / Normal / Fast** speed presets.
+- **True Unified Liquid Glass Across All Tabs**: Shared the exact Vitro `Glass` shader/blur configuration (`blur`, `refraction`, `dispersion`, `magnification`, `saturation`, `brightness`, `lightAngle`, `highlightIntensity`, `shadow`, `tint`) between the floating bottom bar and cards across Subtitles, Compare, Projects, and Settings (respecting the per-tab exclusion toggle).
+- **Living Ambient Mode**: Removed the hardcoded purple tint (`#9D4EDD`), added smooth HSV hue drift derived from your active theme/accent colors, widened the orbital motion path, and tuned speed presets (`Slow 16s / Normal 9s / Fast 4.5s`) so movement and color shifts are clearly visible behind glass cards.
+- **Zero White Flash on Video Start**: Added a pure black curtain over the LibVLC `TextureView` until the very first real frame is rendered (`onSurfaceTextureUpdated` / playback fallback), eliminating the 2–3 second white screen on load and start.
 

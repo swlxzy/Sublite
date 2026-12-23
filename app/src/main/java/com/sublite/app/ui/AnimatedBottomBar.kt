@@ -43,11 +43,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import io.github.itshedimisawi.vitro.Glass
 import io.github.itshedimisawi.vitro.GlassBackdrop
 import io.github.itshedimisawi.vitro.glassEffect
 import com.sublite.app.model.CardStyleTheme
 import com.sublite.app.ui.theme.LocalCardStyle
+import com.sublite.app.ui.theme.SubliteGlassConfig
+import com.sublite.app.ui.theme.buildSubliteVitroGlass
 import com.sublite.app.ui.theme.LocalReducedMotion
 import com.sublite.app.ui.theme.LocalSubliteTheme
 import com.sublite.app.ui.theme.LocalTabIndicatorAlpha
@@ -137,36 +138,29 @@ fun AnimatedSubLiteBottomBar(
 
     val barBackgroundModifier = when (cardStyle) {
         CardStyleTheme.LIQUID_GLASS -> {
-            val presetGlass = when (glassVariant) {
-                "clear" -> Glass.Clear
-                "clear_dimmed" -> Glass.Clear.dimmed()
-                else -> Glass.Regular
-            }
-            val baseGlass = if (glassCustomParams) {
-                presetGlass.copy(
-                    blurRadius = glassBlurDp.coerceIn(0f, 40f).dp,
-                    refractionHeight = glassRefractionHeightDp.coerceIn(0f, 40f).dp,
-                    refractionAmount = glassRefractionAmountDp.coerceIn(0f, 60f).dp,
-                    dispersion = glassDispersion.coerceIn(0f, 2.0f),
-                    magnification = glassMagnification.coerceIn(0.8f, 1.5f),
-                    saturation = glassSaturation.coerceIn(0.4f, 2.0f),
-                    brightness = glassBrightness.coerceIn(0f, 1.0f),
-                    dimming = glassDimming.coerceIn(0f, 1.0f),
-                    lightAngle = glassLightAngle.coerceIn(-180f, 180f),
-                    highlightIntensity = glassHighlightIntensity.coerceIn(0f, 2.0f),
-                    shadowRadius = glassShadowRadiusDp.coerceIn(0f, 60f).dp,
-                    shadowOffset = glassShadowOffsetDp.coerceIn(0f, 24f).dp,
-                    shadowOpacity = glassShadowOpacity.coerceIn(0f, 0.6f)
-                )
-            } else {
-                presetGlass
-            }
-            val tintedGlass = if (glassTintAlpha > 0.01f) {
-                baseGlass.tint(contrastColor.copy(alpha = glassTintAlpha.coerceIn(0f, 0.65f)))
-            } else {
-                baseGlass
-            }
-            val finalGlass = if (glassInteractive) tintedGlass.interactive() else tintedGlass
+            val finalGlass = buildSubliteVitroGlass(
+                config = SubliteGlassConfig(
+                    variant = glassVariant,
+                    tintAlpha = glassTintAlpha,
+                    interactive = glassInteractive,
+                    customParams = glassCustomParams,
+                    blurDp = glassBlurDp,
+                    refractionHeightDp = glassRefractionHeightDp,
+                    refractionAmountDp = glassRefractionAmountDp,
+                    dispersion = glassDispersion,
+                    dimming = glassDimming,
+                    magnification = glassMagnification,
+                    saturation = glassSaturation,
+                    brightness = glassBrightness,
+                    lightAngle = glassLightAngle,
+                    highlightIntensity = glassHighlightIntensity,
+                    shadowRadiusDp = glassShadowRadiusDp,
+                    shadowOffsetDp = glassShadowOffsetDp,
+                    shadowOpacity = glassShadowOpacity
+                ),
+                tintColor = contrastColor,
+                interactive = glassInteractive
+            )
             Modifier
                 .navigationBarsPadding()
                 .padding(horizontal = 14.dp, vertical = 10.dp)
