@@ -380,7 +380,8 @@ class ProjectRepository(context: Context) {
             bgAmbientAnimated = obj.optBoolean("bgAmbientAnimated", true),
             bgSolidColorHex = obj.optString("bgSolidColorHex", ""),
             bgPhotoUri = obj.optString("bgPhotoUri", ""),
-            bgDimAlpha = obj.optDouble("bgDimAlpha", 0.28).toFloat().coerceIn(0f, 0.85f)
+            bgDimAlpha = obj.optDouble("bgDimAlpha", 0.28).toFloat().coerceIn(0f, 0.85f),
+            bgAmbientSpeed = obj.optString("bgAmbientSpeed", "normal")
         )
     }
 
@@ -457,6 +458,7 @@ class ProjectRepository(context: Context) {
             put("bgSolidColorHex", settings.bgSolidColorHex)
             put("bgPhotoUri", settings.bgPhotoUri)
             put("bgDimAlpha", settings.bgDimAlpha.toDouble())
+            put("bgAmbientSpeed", settings.bgAmbientSpeed)
         }
         atomicWriteText(prefsFile, obj.toString())
     }
@@ -661,5 +663,139 @@ class ProjectRepository(context: Context) {
                 target.writeText(content, Charsets.UTF_8)
             }
         }
+    }
+
+    /**
+     * Full app backup JSON including all AppSettings (theme, Liquid Glass, blur, ambient,
+     * export folder URIs), all ProjectFolder records (IDs + linked video/subtitle tree URIs),
+     * all ProjectInfo records (IDs + videoUri + folderId), and glossary.
+     */
+    fun exportFullAppBackupJson(activeProjectId: String? = null): String {
+        val root = JSONObject()
+        root.put("type", "sublite_full_backup")
+        root.put("version", 1)
+        root.put("exportedAt", System.currentTimeMillis())
+
+        val s = loadSettings()
+        root.put("settingsJson", prefs.getString("app_settings_json", "{}") ?: "{}")
+        root.put("languageCode", s.languageCode)
+
+        val foldersArr = JSONArray()
+        loadFolders().forEach { f ->
+            foldersArr.put(JSONObject().apply {
+                put("id", f.id)
+                put("name", f.name)
+                put("videoTreeUri", f.videoTreeUri)
+                put("videoTreeName", f.videoTreeName)
+                put("subtitleTreeUri", f.subtitleTreeUri)
+                put("subtitleTreeName", f.subtitleTreeName)
+                put("videoUris", JSONArray(f.videoUris))
+                put("subtitleUris", JSONArray(f.subtitleUris))
+                put("createdAt", f.createdAt)
+            })
+        }
+        root.put("folders", foldersArr)
+
+        val projectsArr = JSONArray()
+        loadProjectsIndex().forEach { p ->
+            projectsArr.put(JSONObject().apply {
+                put("id", p.id)
+                put("name", p.name)
+                put("sourceFileName", p.sourceFileName)
+                put("format", p.format.name)
+                put("cueCount", p.cueCount)
+                put("videoUri", p.videoUri)
+                put("folderId", p.folderId)
+                put("lastPositionMs", p.lastPositionMs)
+                put("createdAt", p.createdAt)
+                put("updatedAt", p.updatedAt)
+                put("lastSavedAt", p.lastSavedAt)
+                put("hasUnexportedChanges", p.hasUnexportedChanges)
+            })
+        }
+        root.put("projects", projectsArr)
+
+        if (!activeProjectId.isNullOrBlank()) {
+            root.put("activeProjectId", activeProjectId)
+            root.put("glossary", loadGlossary(activeProjectId))
+        }
+        return root.toString(2)
+    }
+
+    /**
+     * Restores settings, folder IDs/URIs, project index IDs/video links, and optional glossary
+     * from a full backup JSON. Returns count of restored folders + projects.
+     */
+    fun importFullAppBackupJson(rawJson: String): Int {
+        val root = JSONObject(rawJson.trim())
+        val rawSettings = root.optString("settingsJson", "")
+        if (rawSettings.isNotBlank()) {
+            synchronized(prefsLock) {
+                prefs.edit().putString("app_settings_json", rawSettings).apply()
+            }
+        }
+        var count = 0
+        root.optJSONArray("folders")?.let { arr ->
+            val restored = mutableListOf<ProjectFolder>()
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val vUris = mutableListOf<String>()
+                o.optJSONArray("videoUris")?.let { va ->
+                    for (j in 0 until va.length()) vUris.add(va.optString(j))
+                }
+                val sUris = mutableListOf<String>()
+                o.optJSONArray("subtitleUris")?.let { sa ->
+                    for (j in 0 until sa.length()) sUris.add(sa.optString(j))
+                }
+                restored.add(
+                    ProjectFolder(
+                        id = o.optString("id"),
+                        name = o.optString("name"),
+                        videoTreeUri = o.optString("videoTreeUri", ""),
+                        videoTreeName = o.optString("videoTreeName", ""),
+                        subtitleTreeUri = o.optString("subtitleTreeUri", ""),
+                        subtitleTreeName = o.optString("subtitleTreeName", ""),
+                        videoUris = vUris,
+                        subtitleUris = sUris,
+                        createdAt = o.optLong("createdAt", System.currentTimeMillis())
+                    )
+                )
+            }
+            if (restored.isNotEmpty()) {
+                val existing = loadFolders().associateBy { it.id }.toMutableMap()
+                restored.forEach { existing[it.id] = it }
+                saveFolders(existing.values.toList())
+                count += restored.size
+            }
+        }
+        root.optJSONArray("projects")?.let { arr ->
+            val existing = loadProjectsIndex().associateBy { it.id }.toMutableMap()
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val pid = o.optString("id").ifBlank { continue }
+                val prev = existing[pid]
+                existing[pid] = ProjectInfo(
+                    id = pid,
+                    name = o.optString("name", prev?.name ?: "Project"),
+                    sourceFileName = o.optString("sourceFileName", prev?.sourceFileName ?: ""),
+                    format = runCatching { SubtitleFormat.valueOf(o.optString("format", "SRT")) }.getOrDefault(prev?.format ?: SubtitleFormat.SRT),
+                    cueCount = o.optInt("cueCount", prev?.cueCount ?: 0),
+                    videoUri = o.optString("videoUri", prev?.videoUri ?: ""),
+                    folderId = o.optString("folderId", prev?.folderId ?: ""),
+                    lastPositionMs = o.optLong("lastPositionMs", prev?.lastPositionMs ?: 0L),
+                    createdAt = o.optLong("createdAt", prev?.createdAt ?: System.currentTimeMillis()),
+                    updatedAt = o.optLong("updatedAt", System.currentTimeMillis()),
+                    lastSavedAt = o.optLong("lastSavedAt", prev?.lastSavedAt ?: 0L),
+                    hasUnexportedChanges = o.optBoolean("hasUnexportedChanges", prev?.hasUnexportedChanges ?: false)
+                )
+                count++
+            }
+            saveProjectsIndex(existing.values.toList())
+        }
+        val activeId = root.optString("activeProjectId", "")
+        if (activeId.isNotBlank() && root.has("glossary")) {
+            saveGlossary(activeId, root.optString("glossary", ""))
+        }
+        return count
     }
 }

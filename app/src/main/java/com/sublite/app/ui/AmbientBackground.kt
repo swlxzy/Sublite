@@ -40,7 +40,7 @@ import kotlin.math.sin
 /**
  * Pure-Compose background layer supporting:
  * - "solid": Flat theme background (or custom picked solid hex color)
- * - "ambient": Soft 4-corner radial color blobs drifting slowly (no video/GIF needed)
+ * - "ambient": Apple Music-style 3-blob drifting radial mesh (zero video/GIF, speed tunable)
  * - "photo": User-selected gallery photo with safe downsampling and dimming overlay
  */
 @Composable
@@ -57,75 +57,70 @@ fun SubLiteAmbientBackground(
         when (settings.bgMode) {
             "ambient" -> {
                 val animate = settings.bgAmbientAnimated && !reducedMotion
+                val durationMs = when (settings.bgAmbientSpeed) {
+                    "slow" -> 26000
+                    "fast" -> 7500
+                    else -> 15000
+                }
                 val transition = rememberInfiniteTransition(label = "ambientMesh")
                 val phase by if (animate) {
                     transition.animateFloat(
                         initialValue = 0f,
                         targetValue = (2f * PI).toFloat(),
                         animationSpec = infiniteRepeatable(
-                            animation = tween(durationMillis = 18000, easing = LinearEasing),
+                            animation = tween(durationMillis = durationMs, easing = LinearEasing),
                             repeatMode = RepeatMode.Restart
                         ),
-                        label = "ambientPhase"
+                        label = "ambientPhase_$durationMs"
                     )
                 } else {
                     remember { mutableStateOf(0.8f) }
                 }
 
+                // Strictly 3 distinct, balanced Apple Music-style blobs
                 val c1 = (parseHexColorOrNull(settings.accentColorHex) ?: theme.primary)
-                    .copy(alpha = if (theme.isDark) 0.42f else 0.32f)
-                val c2 = theme.secondary.copy(alpha = if (theme.isDark) 0.34f else 0.28f)
-                val c3 = Color(0xFF9D4EDD).copy(alpha = if (theme.isDark) 0.28f else 0.20f)
-                val c4 = Color(0xFF38BDF8).copy(alpha = if (theme.isDark) 0.24f else 0.18f)
+                    .copy(alpha = if (theme.isDark) 0.44f else 0.34f)
+                val c2 = theme.secondary.copy(alpha = if (theme.isDark) 0.36f else 0.28f)
+                val c3 = Color(0xFF9D4EDD).copy(alpha = if (theme.isDark) 0.30f else 0.22f)
 
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val w = size.width
                     val h = size.height
-                    val maxR = maxOf(w, h) * 0.72f
+                    // Smaller, tighter radii so at most 3 distinct hues stay cleanly visible
+                    val baseR = minOf(w, h) * 0.62f
 
                     val p1 = Offset(
-                        x = w * (0.20f + 0.16f * cos(phase)),
-                        y = h * (0.18f + 0.10f * sin(phase))
+                        x = w * (0.24f + 0.22f * cos(phase)),
+                        y = h * (0.22f + 0.14f * sin(phase * 1.0f))
                     )
                     val p2 = Offset(
-                        x = w * (0.82f + 0.14f * sin(phase + 1.4f)),
-                        y = h * (0.30f + 0.14f * cos(phase + 1.1f))
+                        x = w * (0.76f + 0.18f * sin(phase + 2.1f)),
+                        y = h * (0.48f + 0.18f * cos(phase + 1.4f))
                     )
                     val p3 = Offset(
-                        x = w * (0.24f + 0.18f * sin(phase + 2.8f)),
-                        y = h * (0.78f + 0.12f * cos(phase + 2.1f))
-                    )
-                    val p4 = Offset(
-                        x = w * (0.80f + 0.14f * cos(phase + 3.9f)),
-                        y = h * (0.82f + 0.10f * sin(phase + 3.4f))
+                        x = w * (0.34f + 0.24f * cos(phase + 4.1f)),
+                        y = h * (0.80f + 0.12f * sin(phase + 2.9f))
                     )
 
                     drawRect(
                         brush = Brush.radialGradient(
                             colors = listOf(c1, Color.Transparent),
                             center = p1,
-                            radius = maxR
+                            radius = baseR * 1.05f
                         )
                     )
                     drawRect(
                         brush = Brush.radialGradient(
                             colors = listOf(c2, Color.Transparent),
                             center = p2,
-                            radius = maxR * 0.92f
+                            radius = baseR * 0.94f
                         )
                     )
                     drawRect(
                         brush = Brush.radialGradient(
                             colors = listOf(c3, Color.Transparent),
                             center = p3,
-                            radius = maxR * 0.95f
-                        )
-                    )
-                    drawRect(
-                        brush = Brush.radialGradient(
-                            colors = listOf(c4, Color.Transparent),
-                            center = p4,
-                            radius = maxR * 0.85f
+                            radius = baseR * 0.98f
                         )
                     )
                 }
@@ -134,7 +129,7 @@ fun SubLiteAmbientBackground(
                     Box(
                         Modifier
                             .fillMaxSize()
-                            .background((if (theme.isDark) Color.Black else Color.White).copy(alpha = dimAlpha * 0.7f))
+                            .background((if (theme.isDark) Color.Black else Color.White).copy(alpha = dimAlpha * 0.65f))
                     )
                 }
             }

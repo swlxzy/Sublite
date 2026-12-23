@@ -43,6 +43,11 @@ val LocalTabIndicatorAlpha = staticCompositionLocalOf { 0.24f }
 val LocalCardBorderAlpha = staticCompositionLocalOf { 1.0f }
 val LocalWavyAmplitude = staticCompositionLocalOf { 3.0f }
 val LocalWavyFrequency = staticCompositionLocalOf { 5.0f }
+val LocalGlassTintAlpha = staticCompositionLocalOf { 0.0f }
+val LocalGlassDimming = staticCompositionLocalOf { 0.0f }
+val LocalGlassHighlight = staticCompositionLocalOf { 1.0f }
+val LocalGlassBrightness = staticCompositionLocalOf { 0.5f }
+val LocalGlassVariant = staticCompositionLocalOf { "regular" }
 
 /**
  * Custom organic wavy rectangle shape for the "Wavy Box" (Dalgalı Kutu) theme style.
@@ -392,14 +397,20 @@ fun subliteCardBorder(): BorderStroke? {
     val base = LocalCardBorder.current
     val isDark = LocalSubliteTheme.current.isDark
     val alpha = LocalCardBorderAlpha.current.coerceIn(0.05f, 1.0f)
+    val highlight = LocalGlassHighlight.current.coerceIn(0f, 2f)
+    val tintAlpha = LocalGlassTintAlpha.current.coerceIn(0f, 0.65f)
+    val indicatorColor = LocalTabIndicatorColor.current
     return if (style == CardStyleTheme.LIQUID_GLASS) {
+        val topSpec = ((if (isDark) 0.42f else 0.82f) * alpha * highlight).coerceIn(0.08f, 0.92f)
+        val midTint = (0.22f + tintAlpha * 0.55f) * alpha
+        val botSpec = ((if (isDark) 0.14f else 0.40f) * alpha * highlight).coerceIn(0.04f, 0.65f)
         BorderStroke(
             width = (base?.width ?: 1.dp).coerceAtLeast(1.dp),
             brush = Brush.linearGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = (if (isDark) 0.42f else 0.82f) * alpha),
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.22f * alpha),
-                    Color.White.copy(alpha = (if (isDark) 0.14f else 0.40f) * alpha)
+                    Color.White.copy(alpha = topSpec),
+                    indicatorColor.copy(alpha = midTint.coerceIn(0.06f, 0.85f)),
+                    Color.White.copy(alpha = botSpec)
                 )
             )
         )
@@ -412,8 +423,30 @@ fun subliteCardBorder(): BorderStroke? {
 fun subliteCardContainerColor(defaultColor: Color = MaterialTheme.colorScheme.surface): Color {
     val style = LocalCardStyle.current
     val isDark = LocalSubliteTheme.current.isDark
+    val variant = LocalGlassVariant.current
+    val tintAlpha = LocalGlassTintAlpha.current.coerceIn(0f, 0.65f)
+    val dimming = LocalGlassDimming.current.coerceIn(0f, 1f)
+    val brightness = LocalGlassBrightness.current.coerceIn(0f, 1f)
+    val indicatorColor = LocalTabIndicatorColor.current
     return if (style == CardStyleTheme.LIQUID_GLASS) {
-        if (isDark) Color(0xFF1A1E2A).copy(alpha = 0.46f) else Color.White.copy(alpha = 0.62f)
+        val baseAlpha = when (variant) {
+            "clear" -> if (isDark) 0.22f else 0.34f
+            "clear_dimmed" -> if (isDark) 0.44f else 0.52f
+            else -> if (isDark) 0.38f else 0.54f
+        }
+        val finalAlpha = (baseAlpha + dimming * 0.34f + (0.5f - brightness) * 0.12f).coerceIn(0.14f, 0.86f)
+        val rawBase = if (isDark) Color(0xFF1A1E2A) else Color.White
+        if (tintAlpha > 0.01f) {
+            val mix = tintAlpha.coerceIn(0f, 0.55f)
+            Color(
+                red = rawBase.red * (1f - mix) + indicatorColor.red * mix,
+                green = rawBase.green * (1f - mix) + indicatorColor.green * mix,
+                blue = rawBase.blue * (1f - mix) + indicatorColor.blue * mix,
+                alpha = finalAlpha
+            )
+        } else {
+            rawBase.copy(alpha = finalAlpha)
+        }
     } else {
         defaultColor
     }

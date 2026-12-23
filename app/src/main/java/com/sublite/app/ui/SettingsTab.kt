@@ -83,7 +83,9 @@ fun SettingsTab(
     onSaveGlossary: (String) -> Unit = {},
     onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit,
     onSelectDefaultExportFolder: (Uri?) -> Unit,
-    onTestAiConnection: () -> Unit
+    onTestAiConnection: () -> Unit,
+    onExportFullBackup: () -> String = { "{}" },
+    onImportFullBackup: (String) -> Result<Int> = { Result.success(0) }
 ) {
     val context = LocalContext.current
     val strings = LocalStrings.current
@@ -221,6 +223,52 @@ fun SettingsTab(
             }
         }
     }
+    val exportFullBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(onExportFullBackup().toByteArray(Charsets.UTF_8))
+                }
+            }.onSuccess {
+                Toast.makeText(
+                    context,
+                    if (isEnUi) "Full backup saved" else "Tam yedek dosyaya kaydedildi",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }.onFailure {
+                Toast.makeText(
+                    context,
+                    if (isEnUi) "Failed to save backup" else "Yedek kaydedilemedi",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+    }
+    val importFullBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                val raw = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                    ?: error("Empty file")
+                onImportFullBackup(raw).getOrThrow()
+            }.onSuccess { count ->
+                Toast.makeText(
+                    context,
+                    if (isEnUi) "Full backup restored ($count items)" else "Tam yedek geri yüklendi ($count öğe)",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }.onFailure {
+                Toast.makeText(
+                    context,
+                    if (isEnUi) "Invalid backup JSON file" else "Geçersiz tam yedek dosyası",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+    }
     fun togglePin(key: String) {
         val next = if (key in pinnedSet) pinnedSet - key else pinnedSet + key
         onUpdateSettings { it.copy(pinnedSettingsKeys = next.joinToString(",")) }
@@ -289,6 +337,25 @@ fun SettingsTab(
                         Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(if (isEnUi) "Import (.json)" else "İçe Aktar (.json)", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilledTonalButton(
+                        onClick = { exportFullBackupLauncher.launch("sublite-full-backup.json") },
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Text(if (isEnUi) "Full Backup (.json)" else "Tam Yedek Al (.json)", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                    }
+                    OutlinedButton(
+                        onClick = { importFullBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Text(if (isEnUi) "Restore Backup" else "Yedeği Yükle", style = MaterialTheme.typography.labelSmall, maxLines = 1)
                     }
                 }
             }
@@ -866,6 +933,33 @@ fun SettingsTab(
                                 checked = settings.bgAmbientAnimated,
                                 onCheckedChange = { enabled -> onUpdateSettings { it.copy(bgAmbientAnimated = enabled) } }
                             )
+                        }
+                        if (settings.bgAmbientAnimated) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = if (isEnUi) "Speed" else "Hız",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                listOf(
+                                    "slow" to if (isEnUi) "Slow" else "Yavaş",
+                                    "normal" to if (isEnUi) "Normal" else "Orta",
+                                    "fast" to if (isEnUi) "Fast" else "Hızlı"
+                                ).forEach { (speedId, speedLabel) ->
+                                    val selected = settings.bgAmbientSpeed == speedId
+                                    FilterChip(
+                                        selected = selected,
+                                        onClick = { onUpdateSettings { it.copy(bgAmbientSpeed = speedId) } },
+                                        colors = subliteFilterChipColors(),
+                                        border = subliteFilterChipBorder(selected),
+                                        label = { Text(speedLabel, style = MaterialTheme.typography.labelSmall) }
+                                    )
+                                }
+                            }
                         }
                     }
                     if (settings.bgMode == "photo") {

@@ -265,7 +265,8 @@ data class AppSettings(
     val bgAmbientAnimated: Boolean = true,
     val bgSolidColorHex: String = "",
     val bgPhotoUri: String = "",
-    val bgDimAlpha: Float = 0.28f
+    val bgDimAlpha: Float = 0.28f,
+    val bgAmbientSpeed: String = "normal" // "slow", "normal", "fast"
 ) {
     fun activeCardStyle(): CardStyleTheme = CardStyleTheme.fromId(cardStyleId)
 

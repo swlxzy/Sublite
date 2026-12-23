@@ -83,6 +83,11 @@ import com.sublite.app.ui.VideoPreviewTab
 import com.sublite.app.ui.theme.LocalCardBorder
 import com.sublite.app.ui.theme.LocalCardShape
 import com.sublite.app.ui.theme.LocalCardStyle
+import com.sublite.app.ui.theme.LocalGlassBrightness
+import com.sublite.app.ui.theme.LocalGlassDimming
+import com.sublite.app.ui.theme.LocalGlassHighlight
+import com.sublite.app.ui.theme.LocalGlassTintAlpha
+import com.sublite.app.ui.theme.LocalGlassVariant
 import com.sublite.app.ui.theme.SubLiteTheme
 import com.sublite.app.ui.theme.resolveSubliteTheme
 import com.sublite.app.ui.theme.shapeForCardStyle
@@ -539,6 +544,11 @@ private fun SubLiteApp(
         LocalDensity provides scaledDensity,
         LocalGlassDarkTheme provides com.sublite.app.ui.theme.LocalSubliteTheme.current.isDark,
         LocalCardStyle provides effectiveCardStyle,
+        LocalGlassTintAlpha provides settings.glassTintAlpha,
+        LocalGlassDimming provides settings.glassDimming,
+        LocalGlassHighlight provides settings.glassHighlightIntensity,
+        LocalGlassBrightness provides settings.glassBrightness,
+        LocalGlassVariant provides settings.glassVariant,
         LocalCardShape provides shapeForCardStyle(
             effectiveCardStyle,
             wavyAmplitudeDp = settings.wavyAmplitudeDp,
@@ -854,7 +864,9 @@ private fun SubLiteApp(
                         onSelectDefaultExportFolder = { treeUri ->
                             viewModel.setDefaultExportFolder(context, treeUri)
                         },
-                        onTestAiConnection = viewModel::testAiConnection
+                        onTestAiConnection = viewModel::testAiConnection,
+                        onExportFullBackup = viewModel::exportFullBackupJson,
+                        onImportFullBackup = viewModel::importFullBackupJson
                     )
                         }
                     }

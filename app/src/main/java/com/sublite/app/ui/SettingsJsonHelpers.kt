@@ -76,6 +76,7 @@ fun generalSettingsToJson(settings: AppSettings): String = JSONObject().apply {
     put("bgAmbientAnimated", settings.bgAmbientAnimated)
     put("bgSolidColorHex", settings.bgSolidColorHex)
     put("bgDimAlpha", settings.bgDimAlpha.toDouble())
+    put("bgAmbientSpeed", settings.bgAmbientSpeed)
     // AI Translation config
     put("aiProviderId", settings.aiProviderId)
     put("aiCustomBaseUrl", settings.aiCustomBaseUrl)
@@ -145,6 +146,7 @@ fun applyGeneralSettingsJson(settings: AppSettings, rawJson: String): Result<App
         bgAmbientAnimated = obj.optBoolean("bgAmbientAnimated", settings.bgAmbientAnimated),
         bgSolidColorHex = obj.optString("bgSolidColorHex", settings.bgSolidColorHex),
         bgDimAlpha = obj.optDouble("bgDimAlpha", settings.bgDimAlpha.toDouble()).toFloat().coerceIn(0f, 0.85f),
+        bgAmbientSpeed = obj.optString("bgAmbientSpeed", settings.bgAmbientSpeed),
         aiProviderId = obj.optString("aiProviderId", settings.aiProviderId),
         aiCustomBaseUrl = obj.optString("aiCustomBaseUrl", settings.aiCustomBaseUrl),
         aiTemperature = obj.optDouble("aiTemperature", settings.aiTemperature.toDouble()).toFloat().coerceIn(0f, 1.5f),

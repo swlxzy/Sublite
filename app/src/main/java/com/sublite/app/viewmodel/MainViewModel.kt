@@ -1878,4 +1878,19 @@ class MainViewModel : ViewModel() {
         }
         return uri.lastPathSegment?.substringAfterLast('/')
     }
+
+    fun exportFullBackupJson(): String {
+        return repo.exportFullAppBackupJson(_currentProject.value?.id)
+    }
+
+    fun importFullBackupJson(rawJson: String): Result<Int> = runCatching {
+        val count = repo.importFullAppBackupJson(rawJson)
+        _settings.value = repo.loadSettings()
+        _folders.value = repo.loadFolders()
+        _projects.value = repo.loadProjectsIndex()
+        _currentProject.value?.id?.let { id ->
+            _glossary.value = repo.loadGlossary(id)
+        }
+        count
+    }
 }
