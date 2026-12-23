@@ -1,30 +1,28 @@
-> **Latest updates & downloads:** See [Release Notes](RELEASE_NOTES.md) or grab the latest APK from [GitHub Releases](https://github.com/swlxzy/Sublite/releases).
+> **Latest release:** See [Release Notes](RELEASE_NOTES.md) or download the latest APK from [GitHub Releases](https://github.com/swlxzy/Sublite/releases).
 
 # SubLite
 
-A lightweight, **lossless** `.ass` / `.ssa` / `.srt` subtitle editor for Android built with **Kotlin**, **Jetpack Compose**, and **LibVLC**.
+A lightweight, **lossless** `.ass` / `.ssa` / `.srt` subtitle editor for Android built with **Kotlin**, **Jetpack Compose**, **LibVLC**, and **Vitro AGSL Liquid Glass**.
 
-SubLite is designed for translators, editors, and viewers who want to open, edit, compare, time, and AI-translate subtitle files directly on a phone or tablet—without corrupting formatting, styles, or override tags.
-
-## Features
-- **Lossless Editing:** Preserves `.ass` / `.ssa` headers, style sections, custom column order, `Comment` lines, and untouched lines byte-for-byte. Supports UTF-8 `.srt` files (including BOM, CRLF, and numberless blocks).
-- **Video Preview & Timeline:** Built-in LibVLC playback with optional software decoding, embedded MKV audio/subtitle track selection, independent audio/subtitle delay (ms), and a zoomable, scrollable subtitle timeline. Includes one-tap **Open in External Player** (`mpv` / `VLC`).
-- **Side-by-Side Comparison:** Compare two subtitle files line by line, spot timing offsets, and copy raw or plain text.
-- **CPS & Timing Analyzer:** Toggleable CPS badges, customizable thresholds, and a dry-run **Timing/CPS Check** that flags high CPS, lingering lines, and overlaps while protecting positioned ASS signs (`\pos`, `\move`, `\clip`, `\p1–9`).
-- **Multi-Provider AI Translation:** Bring your own API key and custom prompt for **Google Gemini**, **DeepSeek**, **Z.ai (GLM)**, **OpenAI**, **OpenRouter**, **Groq**, or any **OpenAI-compatible endpoint**. ASS override tags `{...}` and `\N`/`\n`/`\h` tokens are masked before translation and restored afterward.
-- **Customizable UI & Themes:** Built-in and custom JSON themes, four card styles (**Soft Rounded**, **Full Square**, **Wavy Box**, and **Liquid Glass** with adjustable shader parameters and per-tab toggles), collapsible and pinnable settings categories, and JSON export/import for general preferences.
-- **Project Management:** Multi-project folders, automatic local saving, JSON backup/restore, optional default export folder, and manual export picker.
-- **Localization:** Turkish (`tr`), English (`en`), French (`fr`), and German (`de`).
-
-## How to Use
-1. **Open a Project:** Go to the **Projects** tab to load a `.srt`, `.ass`, or `.ssa` file (and optionally link a video file or folder).
-2. **Edit & Time:** Use the **Subtitles** tab to search, filter, batch-edit, or run Timing/CPS checks, and switch to **Preview** to check lines against the video and timeline.
-3. **Compare or Translate (Optional):** Load a reference file in **Compare**, or configure an AI provider and glossary in **Settings** to translate single lines, selections, or the whole script.
-4. **Export:** Save changes back to your default export folder or pick a destination manually. Your work is also autosaved locally inside the app.
+## Highlights (v5.2.0 Redesign)
+- **Lossless Subtitle Editing:** Preserves `.ass` / `.ssa` headers, style definitions, custom column order, `Comment` lines, and untouched lines byte-for-byte. Supports UTF-8 `.srt` files (including BOM, CRLF, and numberless blocks).
+- **Video Preview & Timeline (LibVLC):** Hardware-accelerated playback with optional software decode fallback, pure black backdrop, embedded MKV audio/subtitle track selection, independent audio/subtitle delay (ms), and a zoomable horizontal + vertically scrollable **Subtitle Timeline**. Includes one-tap **Open in External Player** (`mpv` / `VLC`).
+- **Side-by-Side Compare Tab:** Compare two subtitle files line by line, spot timing offsets, and copy raw or plain text cleanly.
+- **Modern Theming & Card Styles:**
+  - Built-in & custom JSON themes with adjustable accent color, border width, border color, and **border opacity**.
+  - Four card styles applied consistently across all tabs: **Soft Rounded**, **Full Square**, **Wavy Box** (all 4 edges wavy with adjustable height & spacing), and **Liquid Glass** (iOS-style AGSL shader via Vitro with per-tab opt-in/out).
+  - **Custom Glass Parameters:** Manual blur, refraction height/amount, dispersion, dimming, magnification, saturation, brightness, light angle, highlight intensity, and shadow controls — with JSON **Copy / Import** and Reset Defaults.
+  - **Harmonious Animated Bottom Bar:** Sliding capsule pill with theme-matched accent color and adjustable brightness/opacity.
+- **iOS-Style Settings:** Collapsible category cards that expand smoothly on tap and **pin to the top** on long-press.
+- **Settings & Theme Backup (JSON):** Export/copy and import general preferences (language, CPS, AI config, theme, card style, Liquid Glass, Wavy Box, custom toggles) as JSON — excluding default export folder URI, ASS styles, and glossary.
+- **Multi-Provider AI Translation:** Bring your own API key and custom prompt for **Google Gemini**, **DeepSeek**, **Z.ai (GLM)**, **OpenAI**, **OpenRouter**, **Groq**, or any **OpenAI-compatible custom endpoint**. ASS override tags `{...}` and `\N`/`\n`/`\h` tokens are masked before translation and restored afterward.
+- **CPS & Timing/Overlap Analyzer:** Toggleable CPS badges, customizable warning/critical thresholds, and dry-run **Timing/CPS Check** protecting positioned ASS signs (`\pos`, `\move`, `\clip`, `\p1–9`) with before/after preview and Undo.
+- **Project Management & Export:** Multi-project folders, atomic debounced autosave, JSON backup/restore, optional default export folder, and manual export picker.
+- **4 Languages:** Turkish (`tr`), English (`en`), French (`fr`), and German (`de`).
 
 ## ASS Tag Support Matrix
 
-| Tag | In-App Preview | Preserved on Save |
+| Tag | In-App Preview (`AssRenderer` / `AssTagParser`) | Preserved on Save |
 | --- | :---: | :---: |
 | `\an1–9`, `\pos`, `\move`, `\fad` | ✅ | ✅ |
 | `\b`, `\i`, `\u`, `\s`, `\r` | ✅ | ✅ |
@@ -36,7 +34,7 @@ SubLite is designed for translators, editors, and viewers who want to open, edit
 
 ## Build & Automated Releases
 
-GitHub Actions (`.github/workflows/build-apk.yml`) builds a signed release APK when the following secrets are configured under **Settings → Secrets and variables → Actions** (otherwise it builds a debug APK):
+GitHub Actions (`.github/workflows/build-apk.yml`) runs on the `redesign` branch using **Gradle 9.3.1** (AGP `9.1.1`, `compileSdk = 37`, `minSdk = 26`, `targetSdk = 35`) and signs the release APK when the following repository secrets are configured under **Settings → Secrets and variables → Actions** (otherwise it builds a debug APK):
 
 | Secret Name | Value |
 | --- | --- |
@@ -45,8 +43,10 @@ GitHub Actions (`.github/workflows/build-apk.yml`) builds a signed release APK w
 | `KEY_ALIAS` | Key alias name |
 | `KEY_PASSWORD` | Key password |
 
-- Builds run only when build/version files, `RELEASE_NOTES.md`, or the workflow file change.
-- Updating `README.md` does **not** trigger a new build.
+**Trigger Rules:**
+- Builds run only when `app/build.gradle.kts`, `RELEASE_NOTES.md`, Gradle files, or `.github/workflows/build-apk.yml` change.
+- Updating **`README.md` does NOT trigger a new build.**
+- A GitHub Release is created or updated (`--clobber`) on `push` when `versionName` or `RELEASE_NOTES.md` changes.
 
 ## License
 

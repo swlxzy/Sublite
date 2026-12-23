@@ -58,6 +58,8 @@ import com.sublite.app.ui.theme.LocalCardBorder
 import com.sublite.app.ui.theme.LocalCardShape
 import com.sublite.app.ui.theme.LocalCardStyle
 import com.sublite.app.ui.theme.subliteFilterChipBorder
+import com.sublite.app.ui.theme.subliteCardBorder
+import com.sublite.app.ui.theme.subliteCardContainerColor
 import com.sublite.app.ui.theme.subliteFilterChipColors
 import com.sublite.app.ui.theme.LocalCardShape
 import com.sublite.app.ui.theme.LocalReducedMotion
@@ -152,12 +154,55 @@ fun SettingsTab(
     }
     val cardShape = LocalCardShape.current
     val cardStyle = LocalCardStyle.current
-    val cardContainerColor = if (cardStyle == CardStyleTheme.LIQUID_GLASS) {
-        MaterialTheme.colorScheme.surface.copy(alpha = 0.62f)
-    } else {
-        MaterialTheme.colorScheme.surface
-    }
+    val cardContainerColor = subliteCardContainerColor()
     val isEnUi = settings.languageCode == "en"
+    val exportSettingsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(generalSettingsToJson(settings).toByteArray(Charsets.UTF_8))
+                }
+            }.onSuccess {
+                Toast.makeText(
+                    context,
+                    if (isEnUi) "Settings saved to file" else "Ayarlar dosyaya kaydedildi",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }.onFailure {
+                Toast.makeText(
+                    context,
+                    if (isEnUi) "Failed to save file" else "Dosya kaydedilemedi",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+    }
+    val importSettingsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                val raw = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                    ?: error("Empty file")
+                applyGeneralSettingsJson(settings, raw).getOrThrow()
+            }.onSuccess { updated ->
+                onUpdateSettings { updated }
+                Toast.makeText(
+                    context,
+                    if (isEnUi) "Settings imported from file" else "Ayarlar dosyadan içe aktarıldı",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }.onFailure {
+                Toast.makeText(
+                    context,
+                    if (isEnUi) "Invalid settings JSON file" else "Geçersiz ayar JSON dosyası",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+    }
     fun togglePin(key: String) {
         val next = if (key in pinnedSet) pinnedSet - key else pinnedSet + key
         onUpdateSettings { it.copy(pinnedSettingsKeys = next.joinToString(",")) }
@@ -206,34 +251,25 @@ fun SettingsTab(
                 ) {
                     OutlinedButton(
                         onClick = {
-                            val json = generalSettingsToJson(settings)
-                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            cm.setPrimaryClip(ClipData.newPlainText("SubLite Settings", json))
-                            Toast.makeText(
-                                context,
-                                if (isEnUi) "General settings copied" else "Genel ayarlar kopyalandı",
-                                Toast.LENGTH_SHORT
-                            ).show()
+                            exportSettingsLauncher.launch("sublite-settings.json")
                         },
                         modifier = Modifier.weight(1f),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
                     ) {
                         Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(if (isEnUi) "Export Settings" else "Ayarları Kopyala", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                        Text(if (isEnUi) "Export (.json)" else "Dışa Aktar (.json)", style = MaterialTheme.typography.labelSmall, maxLines = 1)
                     }
                     OutlinedButton(
                         onClick = {
-                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            importGeneralJsonText = cm.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
-                            showImportGeneralDialog = true
+                            importSettingsLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
                         },
                         modifier = Modifier.weight(1f),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
                     ) {
                         Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(if (isEnUi) "Import Settings" else "Ayarları İçe Aktar", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                        Text(if (isEnUi) "Import (.json)" else "İçe Aktar (.json)", style = MaterialTheme.typography.labelSmall, maxLines = 1)
                     }
                 }
             }
@@ -265,7 +301,7 @@ fun SettingsTab(
                 modifier = Modifier.fillMaxWidth(),
                 shape = cardShape,
                 colors = CardDefaults.cardColors(containerColor = cardContainerColor),
-                border = cardBorder
+                border = subliteCardBorder()
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
@@ -297,7 +333,7 @@ fun SettingsTab(
                 modifier = Modifier.fillMaxWidth(),
                 shape = cardShape,
                 colors = CardDefaults.cardColors(containerColor = cardContainerColor),
-                border = cardBorder
+                border = subliteCardBorder()
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
@@ -369,7 +405,7 @@ fun SettingsTab(
                 modifier = Modifier.fillMaxWidth(),
                 shape = cardShape,
                 colors = CardDefaults.cardColors(containerColor = cardContainerColor),
-                border = cardBorder
+                border = subliteCardBorder()
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
@@ -473,7 +509,7 @@ fun SettingsTab(
                 modifier = Modifier.fillMaxWidth(),
                 shape = cardShape,
                 colors = CardDefaults.cardColors(containerColor = cardContainerColor),
-                border = cardBorder
+                border = subliteCardBorder()
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
@@ -716,7 +752,7 @@ fun SettingsTab(
                 modifier = Modifier.fillMaxWidth(),
                 shape = cardShape,
                 colors = CardDefaults.cardColors(containerColor = cardContainerColor),
-                border = cardBorder
+                border = subliteCardBorder()
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
@@ -1139,7 +1175,7 @@ fun SettingsTab(
                 modifier = Modifier.fillMaxWidth(),
                 shape = cardShape,
                 colors = CardDefaults.cardColors(containerColor = cardContainerColor),
-                border = cardBorder
+                border = subliteCardBorder()
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
@@ -1169,7 +1205,7 @@ fun SettingsTab(
                 modifier = Modifier.fillMaxWidth(),
                 shape = cardShape,
                 colors = CardDefaults.cardColors(containerColor = cardContainerColor),
-                border = cardBorder
+                border = subliteCardBorder()
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
@@ -1262,7 +1298,7 @@ fun SettingsTab(
                 modifier = Modifier.fillMaxWidth(),
                 shape = cardShape,
                 colors = CardDefaults.cardColors(containerColor = cardContainerColor),
-                border = cardBorder
+                border = subliteCardBorder()
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
@@ -1344,11 +1380,12 @@ fun SettingsTab(
                     )
                 }
             }
-
                     }
                 }
                 }
             }
+        }
+
         }
 
         // About & GitHub Section
@@ -1357,7 +1394,7 @@ fun SettingsTab(
                 modifier = Modifier.fillMaxWidth(),
                 shape = cardShape,
                 colors = CardDefaults.cardColors(containerColor = cardContainerColor),
-                border = cardBorder
+                border = subliteCardBorder()
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
@@ -1395,7 +1432,6 @@ fun SettingsTab(
                         }
                     }
                 }
-                }
             }
         }
 
@@ -1405,7 +1441,7 @@ fun SettingsTab(
                 modifier = Modifier.fillMaxWidth(),
                 shape = cardShape,
                 colors = CardDefaults.cardColors(containerColor = cardContainerColor),
-                border = cardBorder
+                border = subliteCardBorder()
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),

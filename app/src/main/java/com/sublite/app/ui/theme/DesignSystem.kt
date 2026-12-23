@@ -64,26 +64,29 @@ class WavyBoxShape(
         if (w <= 6f || h <= 6f) {
             return Outline.Rectangle(androidx.compose.ui.geometry.Rect(0f, 0f, w, h))
         }
-        val amp = (waveHeightDp * density.density).coerceAtMost(minOf(w, h) * 0.12f)
+        val amp = (waveHeightDp * density.density).coerceAtMost(minOf(w, h) * 0.14f)
         val r = (cornerRadiusDp * density.density).coerceAtMost(minOf(w, h) * 0.22f)
-        val freqX = wavesPerWidth.coerceIn(1.5f, 10f)
-        val freqY = (freqX * (h / w.coerceAtLeast(1f))).coerceIn(1.0f, 10f)
-        val stepsX = 32
-        val stepsY = (h / 18f).toInt().coerceIn(8, 32)
+        val edgeInset = amp * 0.85f
+        val usableW = (w - 2f * (r + edgeInset)).coerceAtLeast(1f)
+        val usableH = (h - 2f * (r + edgeInset)).coerceAtLeast(1f)
+        // Use a consistent physical wavelength across all 4 edges so side waves stay equally crisp
+        val wavelengthPx = (usableW / wavesPerWidth.coerceIn(1.5f, 10f)).coerceAtLeast(16f * density.density)
+        val cyclesX = (usableW / wavelengthPx).coerceAtLeast(1.0f)
+        val cyclesY = (usableH / wavelengthPx).coerceAtLeast(0.75f)
+        val stepsX = (usableW / (5f * density.density)).toInt().coerceIn(24, 96)
+        val stepsY = (usableH / (5f * density.density)).toInt().coerceIn(16, 96)
+        val waveScale = amp * 0.78f
         val path = Path()
 
-        val usableW = (w - 2f * r).coerceAtLeast(1f)
-        val usableH = (h - 2f * r).coerceAtLeast(1f)
-        val edgeInset = amp
-
-        // Start after top-left rounded corner
-        path.moveTo(r, edgeInset)
+        val startX = r + edgeInset
+        val startY = edgeInset
+        path.moveTo(startX, startY)
 
         // Top wavy edge
         for (i in 1..stepsX) {
             val t = i.toFloat() / stepsX.toFloat()
-            val x = r + usableW * t
-            val wave = sin(t * freqX * 2f * PI.toFloat()) * amp * 0.72f
+            val x = startX + usableW * t
+            val wave = sin(t * cyclesX * 2f * PI.toFloat()) * waveScale
             path.lineTo(x, edgeInset + wave)
         }
 
@@ -93,35 +96,35 @@ class WavyBoxShape(
         // Right wavy edge
         for (i in 1..stepsY) {
             val t = i.toFloat() / stepsY.toFloat()
-            val y = (r + edgeInset) + (usableH - 2f * edgeInset).coerceAtLeast(1f) * t
-            val wave = sin(t * freqY * 2f * PI.toFloat() + 0.6f) * amp * 0.72f
+            val y = (r + edgeInset) + usableH * t
+            val wave = sin(t * cyclesY * 2f * PI.toFloat() + 0.5f) * waveScale
             path.lineTo((w - edgeInset) + wave, y)
         }
 
         // Bottom-right corner
-        path.quadraticTo(w - edgeInset, h - edgeInset, w - r, h - edgeInset)
+        path.quadraticTo(w - edgeInset, h - edgeInset, w - startX, h - edgeInset)
 
-        // Bottom wavy edge (mirrored phase for organic flow)
+        // Bottom wavy edge
         for (i in 1..stepsX) {
             val t = i.toFloat() / stepsX.toFloat()
-            val x = (w - r) - usableW * t
-            val wave = sin((1f - t) * freqX * 2f * PI.toFloat() + 1.1f) * amp * 0.72f
+            val x = (w - startX) - usableW * t
+            val wave = sin((1f - t) * cyclesX * 2f * PI.toFloat() + 1.0f) * waveScale
             path.lineTo(x, (h - edgeInset) + wave)
         }
 
         // Bottom-left corner
-        path.quadraticTo(edgeInset, h - edgeInset, edgeInset, (h - r - edgeInset).coerceAtLeast(r + edgeInset))
+        path.quadraticTo(edgeInset, h - edgeInset, edgeInset, h - r - edgeInset)
 
         // Left wavy edge
         for (i in 1..stepsY) {
             val t = i.toFloat() / stepsY.toFloat()
-            val y = (h - r - edgeInset) - (usableH - 2f * edgeInset).coerceAtLeast(1f) * t
-            val wave = sin((1f - t) * freqY * 2f * PI.toFloat() + 1.7f) * amp * 0.72f
+            val y = (h - r - edgeInset) - usableH * t
+            val wave = sin((1f - t) * cyclesY * 2f * PI.toFloat() + 1.5f) * waveScale
             path.lineTo(edgeInset + wave, y)
         }
 
         // Top-left corner back to start
-        path.quadraticTo(edgeInset, edgeInset, r, edgeInset)
+        path.quadraticTo(edgeInset, edgeInset, startX, startY)
         path.close()
         return Outline.Generic(path)
     }
@@ -375,5 +378,43 @@ fun Modifier.staggeredPyramidAppear(
         scaleY = scale.value
         this.alpha = alpha.value
         translationY = offsetY.value
+    }
+}
+
+
+/**
+ * Returns a crisp specular glass rim border when LIQUID_GLASS is active,
+ * otherwise falls back to the user's configured card border.
+ */
+@Composable
+fun subliteCardBorder(): BorderStroke? {
+    val style = LocalCardStyle.current
+    val base = LocalCardBorder.current
+    val isDark = LocalSubliteTheme.current.isDark
+    val alpha = LocalCardBorderAlpha.current.coerceIn(0.05f, 1.0f)
+    return if (style == CardStyleTheme.LIQUID_GLASS) {
+        BorderStroke(
+            width = (base?.width ?: 1.dp).coerceAtLeast(1.dp),
+            brush = Brush.linearGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = (if (isDark) 0.42f else 0.82f) * alpha),
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.22f * alpha),
+                    Color.White.copy(alpha = (if (isDark) 0.14f else 0.40f) * alpha)
+                )
+            )
+        )
+    } else {
+        base
+    }
+}
+
+@Composable
+fun subliteCardContainerColor(defaultColor: Color = MaterialTheme.colorScheme.surface): Color {
+    val style = LocalCardStyle.current
+    val isDark = LocalSubliteTheme.current.isDark
+    return if (style == CardStyleTheme.LIQUID_GLASS) {
+        if (isDark) Color(0xFF1A1E2A).copy(alpha = 0.46f) else Color.White.copy(alpha = 0.62f)
+    } else {
+        defaultColor
     }
 }

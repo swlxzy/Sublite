@@ -55,6 +55,8 @@ import com.sublite.app.util.CpsLevel
 import com.sublite.app.ui.theme.LocalCardBorder
 import com.sublite.app.ui.theme.LocalCardShape
 import com.sublite.app.ui.theme.LocalCardStyle
+import com.sublite.app.ui.theme.subliteCardBorder
+import com.sublite.app.ui.theme.subliteCardContainerColor
 import com.sublite.app.ui.theme.subliteFilterChipBorder
 import com.sublite.app.ui.theme.subliteFilterChipColors
 import com.sublite.app.ui.theme.LocalReducedMotion
@@ -750,7 +752,7 @@ private fun SubtitleCueRow(
                 isActive -> MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
                 isCpsProblem -> Color(0xFFEF5350).copy(alpha = 0.11f)
                 isCpsWarning -> Color(0xFFFFB300).copy(alpha = 0.08f)
-                cardStyle == CardStyleTheme.LIQUID_GLASS -> MaterialTheme.colorScheme.surface.copy(alpha = 0.68f)
+                cardStyle == CardStyleTheme.LIQUID_GLASS -> subliteCardContainerColor()
                 else -> MaterialTheme.colorScheme.surface
             }
         ),
@@ -759,7 +761,7 @@ private fun SubtitleCueRow(
             isActive -> BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
             isCpsProblem -> BorderStroke(1.dp, Color(0xFFEF5350).copy(alpha = 0.7f))
             isCpsWarning -> BorderStroke(1.dp, Color(0xFFFFB300).copy(alpha = 0.45f))
-            else -> LocalCardBorder.current
+            else -> subliteCardBorder()
         }
     ) {
         Row(

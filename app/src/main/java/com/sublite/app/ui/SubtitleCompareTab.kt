@@ -24,6 +24,8 @@ import com.sublite.app.model.CardStyleTheme
 import com.sublite.app.ui.theme.LocalCardBorder
 import com.sublite.app.ui.theme.LocalCardShape
 import com.sublite.app.ui.theme.LocalCardStyle
+import com.sublite.app.ui.theme.subliteCardBorder
+import com.sublite.app.ui.theme.subliteCardContainerColor
 import com.sublite.app.ui.theme.subliteFilterChipBorder
 import com.sublite.app.ui.theme.subliteFilterChipColors
 import androidx.compose.material.icons.Icons
@@ -484,11 +486,11 @@ private fun ComparePane(
                     var showMenu by remember { mutableStateOf(false) }
                     val rowCardShape = LocalCardShape.current
                     val rowCardStyle = LocalCardStyle.current
-                    val rowCardBorder = LocalCardBorder.current
+                    val rowCardBorder = subliteCardBorder()
                     val bgColor = when {
                         isSelected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
                         timeDiff -> Color(0xFFFFB300).copy(alpha = 0.12f)
-                        rowCardStyle == CardStyleTheme.LIQUID_GLASS -> MaterialTheme.colorScheme.surface.copy(alpha = 0.62f)
+                        rowCardStyle == CardStyleTheme.LIQUID_GLASS -> subliteCardContainerColor()
                         else -> MaterialTheme.colorScheme.surface
                     }
 

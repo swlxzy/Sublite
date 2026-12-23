@@ -18,6 +18,8 @@ import com.sublite.app.model.CardStyleTheme
 import com.sublite.app.ui.theme.LocalCardBorder
 import com.sublite.app.ui.theme.LocalCardShape
 import com.sublite.app.ui.theme.LocalCardStyle
+import com.sublite.app.ui.theme.subliteCardBorder
+import com.sublite.app.ui.theme.subliteCardContainerColor
 import com.sublite.app.ui.theme.subliteFilterChipBorder
 import com.sublite.app.ui.theme.subliteFilterChipColors
 import com.sublite.app.util.CreateDocumentArgs
@@ -89,11 +91,7 @@ fun ImportExportTab(
     val cardBorder = LocalCardBorder.current
     val cardShape = LocalCardShape.current
     val cardStyle = LocalCardStyle.current
-    val cardContainerColor = if (cardStyle == CardStyleTheme.LIQUID_GLASS) {
-        MaterialTheme.colorScheme.surface.copy(alpha = 0.62f)
-    } else {
-        MaterialTheme.colorScheme.surface
-    }
+    val cardContainerColor = subliteCardContainerColor()
 
     var activeFolderId by remember { mutableStateOf<String?>(null) }
     var showCreateFolderDialog by remember { mutableStateOf(false) }
@@ -221,7 +219,7 @@ fun ImportExportTab(
                 modifier = Modifier.fillMaxWidth(),
                 shape = cardShape,
                 colors = CardDefaults.cardColors(containerColor = cardContainerColor),
-                border = cardBorder
+                border = subliteCardBorder()
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
@@ -265,7 +263,7 @@ fun ImportExportTab(
                 modifier = Modifier.fillMaxWidth(),
                 shape = cardShape,
                 colors = CardDefaults.cardColors(containerColor = cardContainerColor),
-                border = cardBorder
+                border = subliteCardBorder()
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
@@ -468,7 +466,7 @@ fun ImportExportTab(
                 modifier = Modifier.fillMaxWidth(),
                 shape = cardShape,
                 colors = CardDefaults.cardColors(containerColor = cardContainerColor),
-                border = cardBorder
+                border = subliteCardBorder()
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
@@ -510,7 +508,7 @@ fun ImportExportTab(
                 modifier = Modifier.fillMaxWidth(),
                 shape = cardShape,
                 colors = CardDefaults.cardColors(containerColor = cardContainerColor),
-                border = cardBorder
+                border = subliteCardBorder()
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),

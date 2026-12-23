@@ -25,6 +25,8 @@ import com.sublite.app.model.CardStyleTheme
 import com.sublite.app.ui.theme.LocalCardBorder
 import com.sublite.app.ui.theme.LocalCardShape
 import com.sublite.app.ui.theme.LocalCardStyle
+import com.sublite.app.ui.theme.subliteCardBorder
+import com.sublite.app.ui.theme.subliteCardContainerColor
 import com.sublite.app.ui.theme.LocalReducedMotion
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -42,11 +44,7 @@ fun SettingsCategoryCard(
     val cardBorder = LocalCardBorder.current
     val cardStyle = LocalCardStyle.current
     val reducedMotion = LocalReducedMotion.current
-    val containerColor = if (cardStyle == CardStyleTheme.LIQUID_GLASS) {
-        MaterialTheme.colorScheme.surface.copy(alpha = 0.62f)
-    } else {
-        MaterialTheme.colorScheme.surface
-    }
+    val containerColor = subliteCardContainerColor()
     val rotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
         animationSpec = tween(if (reducedMotion) 0 else 220),
@@ -57,7 +55,7 @@ fun SettingsCategoryCard(
         modifier = Modifier.fillMaxWidth(),
         shape = cardShape,
         colors = CardDefaults.cardColors(containerColor = containerColor),
-        border = cardBorder
+        border = subliteCardBorder()
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
