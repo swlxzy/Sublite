@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -85,7 +86,8 @@ fun ImportExportTab(
     onExportUri: (android.net.Uri, SubtitleFormat) -> Unit,
     onExportBackupUri: (android.net.Uri) -> Unit,
     onImportBackupUri: (android.net.Uri) -> Unit,
-    onAutoExportSuffixChange: (String) -> Unit = {}
+    onAutoExportSuffixChange: (String) -> Unit = {},
+    videoUri: Uri? = null
 ) {
     val context = LocalContext.current
     val strings = LocalStrings.current
@@ -97,6 +99,7 @@ fun ImportExportTab(
     var activeFolderId by remember { mutableStateOf<String?>(null) }
     var showCreateFolderDialog by remember { mutableStateOf(false) }
     var deleteFolderTarget by remember { mutableStateOf<ProjectFolder?>(null) }
+    var showFfmpegStudio by remember { mutableStateOf(false) }
 
     val activeFolder = remember(folders, activeFolderId) {
         folders.firstOrNull { it.id == activeFolderId }
@@ -548,7 +551,18 @@ fun ImportExportTab(
                         )
                     }
                     if (settings.defaultExportTreeUri.isNotBlank()) {
-                        Button(
+                        OutlinedButton(
+                        onClick = { showFfmpegStudio = true },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.Terminal, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            if (settings.languageCode == "en") "FFmpeg Video Export Studio (v6)"
+                            else "FFmpeg Video Export Studio (v6)"
+                        )
+                    }
+                    Button(
                             onClick = onQuickExportDefaultFolder,
                             enabled = !isBusy && cueCount > 0,
                             modifier = Modifier.fillMaxWidth()
@@ -769,6 +783,16 @@ fun ImportExportTab(
                 }) { Text(strings.delete) }
             },
             dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text(strings.cancel) } }
+        )
+    }
+
+    if (showFfmpegStudio) {
+        FfmpegExportDialog(
+            videoUri = videoUri,
+            projectName = currentProject?.name ?: metadata.title.ifBlank { "sublite_project" },
+            subtitleExtension = metadata.format.name.lowercase(),
+            isEn = settings.languageCode == "en",
+            onDismiss = { showFfmpegStudio = false }
         )
     }
 

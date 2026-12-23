@@ -1,8 +1,8 @@
-# SubLite v5.3.2 (Redesign)
+# SubLite v6.0.0 (Subbing Branch)
 
 ## What's New
-- **True Unified Liquid Glass Across All Tabs**: Shared the exact Vitro `Glass` shader/blur configuration (`blur`, `refraction`, `dispersion`, `magnification`, `saturation`, `brightness`, `lightAngle`, `highlightIntensity`, `shadow`, `tint`) between the floating bottom bar and cards across Subtitles, Compare, Projects, and Settings (respecting the per-tab exclusion toggle).
-- **Living Ambient Mode**: Removed the hardcoded purple tint (`#9D4EDD`), added smooth HSV hue drift derived from your active theme/accent colors, widened the orbital motion path, and tuned speed presets (`Slow 16s / Normal 9s / Fast 4.5s`) so movement and color shifts are clearly visible behind glass cards.
-- **Zero White Flash on Video Start**: Added a pure black curtain over the LibVLC `TextureView` until the very first real frame is rendered (`onSurfaceTextureUpdated` / playback fallback), eliminating the 2–3 second white screen on load and start.
-
+- **FFmpeg Export Studio (v6)**: Added a dedicated FFmpeg studio dialog inside **Projects & Export** with unrestricted raw `ffmpeg` script editing, smart placeholders (`{INPUT}`, `{SUB}`, `{OUTPUT}`, `{FONTS}`, `{VCODEC}`, `{VBITRATE}`, `{ACODEC}`, `{CRF}`, `{LANG}`), Copy Command, and Termux `.sh` script export.
+- **Hardware Encoder Detection & Warnings**: Detects real Android `MediaCodecList` hardware encoders for **H.264**, **HEVC (H.265)**, and **AV1**. Clearly warns when a codec lacks hardware encoding on your device and falls back to software encoding safely.
+- **Source-Bitrate Aware Capping**: Reads source video bitrate via `MediaMetadataRetriever` so target video bitrate stays capped at or below the source.
+- **Separate FFmpegKitNext AAR Workflow**: Added `.github/workflows/build-ffmpeg-aar.yml` (`workflow_dispatch`, `arm64-v8a` only) so normal SubLite APK builds stay fast and lightweight.
 

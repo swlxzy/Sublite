@@ -598,7 +598,7 @@ private fun SubLiteApp(
         LocalGlassBrightness provides settings.glassBrightness,
         LocalGlassVariant provides settings.glassVariant,
         LocalGlassConfig provides glassConfig,
-        LocalGlassCardBackdrop provides (if (useLiquidGlassBlur && selectedTab != 4) contentGlassBackdrop else null),
+        LocalGlassCardBackdrop provides (if (useLiquidGlassBlur) contentGlassBackdrop else null),
         LocalCardShape provides shapeForCardStyle(
             effectiveCardStyle,
             wavyAmplitudeDp = settings.wavyAmplitudeDp,
@@ -802,7 +802,7 @@ private fun SubLiteApp(
                     ) {
                         SubLiteAmbientBackground(
                             settings = settings,
-                            modifier = if (useLiquidGlassBlur && selectedTab != 4) Modifier.glassBackdrop(contentGlassBackdrop) else Modifier
+                            modifier = if (useLiquidGlassBlur) Modifier.glassBackdrop(contentGlassBackdrop) else Modifier
                         )
                         when (tab) {
                     1 -> SubtitleEditorTab(
@@ -874,6 +874,7 @@ private fun SubLiteApp(
                     )
 
                     3 -> ImportExportTab(
+                        videoUri = videoUri,
                         projects = projects,
                         folders = folders,
                         currentProject = currentProject,
