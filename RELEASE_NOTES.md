@@ -6,3 +6,4 @@
 - **Source-Bitrate Aware Capping**: Reads source video bitrate via `MediaMetadataRetriever` so target video bitrate stays capped at or below the source.
 - **Separate FFmpegKitNext AAR Workflow**: Added `.github/workflows/build-ffmpeg-aar.yml` (`workflow_dispatch`, `arm64-v8a` only) so normal SubLite APK builds stay fast and lightweight.
 
+
