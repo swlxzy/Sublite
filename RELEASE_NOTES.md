@@ -1,5 +1,5 @@
 # 5.1.2 — Smooth Playback, Pause White-Frame Fix, Accurate ASS Scaling & Per-Tab Liquid Glass
-
+ 
 ## Bug Fixes
 - **White Video Frame on Pause (`VideoPreviewTab` & `MainActivity`):** Set an explicit black background on `VLCVideoLayout` and skipped the unnecessary offscreen `graphicsLayer` on the video container when settled on the Preview tab, preventing paused `TextureView` frames from flashing or turning white while subtitles remained visible.
 - **Original Reference Line Shift on Manual Insert (`MainActivity`):** `EditCueDialog` previously looked up `originalText` by array index (`originalCues.getOrNull(editIdx)`), causing every subsequent line's reference text to shift when inserting, pasting, deleting, moving, or sorting cues. Original reference lookup now matches by stable cue `id` (`originalTextById[cues[editIdx].id]`).
