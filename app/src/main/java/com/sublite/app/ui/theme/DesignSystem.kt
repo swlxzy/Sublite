@@ -203,7 +203,7 @@ fun computeTabIndicatorColor(primary: Color, secondary: Color, isDark: Boolean):
  * Subtle, low-contrast FilterChip colors that avoid harsh white borders or inverted selection cues.
  */
 @Composable
-fun subliteSelectableChipColors(): SelectableChipColors {
+fun subliteFilterChipColors(): SelectableChipColors {
     val isDark = LocalSubliteTheme.current.isDark
     return FilterChipDefaults.filterChipColors(
         containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.42f else 0.55f),
