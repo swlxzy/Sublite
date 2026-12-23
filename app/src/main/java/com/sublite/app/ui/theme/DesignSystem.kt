@@ -138,7 +138,7 @@ fun Modifier.subliteGlassSurface(
     return this.glassEffect(
         backdrop = backdrop,
         glass = glass,
-        shape = shape
+        shape = (shape as? androidx.compose.foundation.shape.CornerBasedShape) ?: RoundedCornerShape(20.dp)
     )
 }
 
