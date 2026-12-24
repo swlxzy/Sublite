@@ -128,6 +128,7 @@ fun Modifier.subliteGlassSurface(
     val style = LocalCardStyle.current
     val backdrop = LocalGlassCardBackdrop.current
     if (style != CardStyleTheme.LIQUID_GLASS || backdrop == null) return this
+    if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) return this
     val config = LocalGlassConfig.current
     val tintColor = LocalTabIndicatorColor.current
     // Slightly cap dispersion/refraction on content cards to avoid HWUI texture bleed / RGB ghosting

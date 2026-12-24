@@ -51,7 +51,11 @@ fun SubLiteAmbientBackground(
 ) {
     val theme = LocalSubliteTheme.current
     val reducedMotion = LocalReducedMotion.current
-    val baseBg = parseHexColorOrNull(settings.bgSolidColorHex) ?: theme.background
+    val baseBg = when (settings.bgMode) {
+        "solid" -> parseHexColorOrNull(settings.bgSolidColorHex) ?: theme.background
+        "ambient" -> if (theme.isDark) Color.Black else Color(0xFFF4F6FA)
+        else -> theme.background
+    }
     val dimAlpha = settings.bgDimAlpha.coerceIn(0f, 0.85f)
 
     Box(modifier = modifier.fillMaxSize().background(baseBg)) {

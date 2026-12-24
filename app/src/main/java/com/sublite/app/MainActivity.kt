@@ -373,10 +373,10 @@ private fun SubLiteApp(
                 media.addOption(":codec=avcodec,all")
                 media.addOption(":avcodec-threads=0")
                 media.addOption(":no-avcodec-hurry-up")
-                media.addOption(":file-caching=1800")
+                media.addOption(":file-caching=700")
             } else {
                 media.setHWDecoderEnabled(true, false)
-                media.addOption(":file-caching=1500")
+                media.addOption(":file-caching=450")
             }
             mediaPlayer.media = media
             media.release()
@@ -472,6 +472,9 @@ private fun SubLiteApp(
                     if (track != null) {
                         videoWidth = track.width
                         videoHeight = track.height
+                        if (track.width > 0 && track.height > 0) {
+                            hasFirstFrame = true
+                        }
                     }
                     refreshTracks()
                 }
@@ -598,7 +601,7 @@ private fun SubLiteApp(
         LocalGlassBrightness provides settings.glassBrightness,
         LocalGlassVariant provides settings.glassVariant,
         LocalGlassConfig provides glassConfig,
-        LocalGlassCardBackdrop provides (if (useLiquidGlassBlur && selectedTab != 4) contentGlassBackdrop else null),
+        LocalGlassCardBackdrop provides (if (useLiquidGlassBlur) contentGlassBackdrop else null),
         LocalCardShape provides shapeForCardStyle(
             effectiveCardStyle,
             wavyAmplitudeDp = settings.wavyAmplitudeDp,
@@ -768,6 +771,13 @@ private fun SubLiteApp(
                     )
                 }
 
+                if (selectedTab != 0) {
+                    SubLiteAmbientBackground(
+                        settings = settings,
+                        modifier = if (useLiquidGlassBlur) Modifier.glassBackdrop(contentGlassBackdrop) else Modifier
+                    )
+                }
+
                 AnimatedContent(
                     targetState = selectedTab,
                     transitionSpec = {
@@ -800,10 +810,6 @@ private fun SubLiteApp(
                     Box(
                         modifier = Modifier.fillMaxSize()
                     ) {
-                        SubLiteAmbientBackground(
-                            settings = settings,
-                            modifier = if (useLiquidGlassBlur && selectedTab != 4) Modifier.glassBackdrop(contentGlassBackdrop) else Modifier
-                        )
                         when (tab) {
                     1 -> SubtitleEditorTab(
                         cues = cues,
@@ -874,6 +880,7 @@ private fun SubLiteApp(
                     )
 
                     3 -> ImportExportTab(
+                        videoUri = videoUri,
                         projects = projects,
                         folders = folders,
                         currentProject = currentProject,
@@ -963,7 +970,24 @@ private fun SubLiteApp(
                 lineNumber = editIdx + 1,
                 totalCount = cues.size,
                 cue = cues[editIdx],
-                originalText = originalTextById[cues[editIdx].id],
+                originalText = remember(cues[editIdx].id, cues[editIdx].startMs, cues[editIdx].endMs, originalCues) {
+                    val target = cues[editIdx]
+                    val exact = originalCues.filter { it.startMs == target.startMs && it.endMs == target.endMs }
+                    when {
+                        exact.size == 1 -> exact[0].text
+                        exact.size > 1 -> exact.firstOrNull { it.style == target.style }?.text ?: exact.firstOrNull { it.id == target.id }?.text ?: exact[0].text
+                        else -> {
+                            val near = originalCues
+                                .filter { abs(it.startMs - target.startMs) <= 250L && abs(it.endMs - target.endMs) <= 250L }
+                                .minByOrNull { abs(it.startMs - target.startMs) + abs(it.endMs - target.endMs) }
+                            when {
+                                near != null -> near.text
+                                cues.size == originalCues.size -> originalTextById[target.id]
+                                else -> null
+                            }
+                        }
+                    }
+                },
                 format = metadata.format,
                 settings = settings,
                 onDismiss = { editingIndex = null },

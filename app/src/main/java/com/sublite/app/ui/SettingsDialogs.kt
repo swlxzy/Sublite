@@ -237,7 +237,17 @@ fun ThemePickerDialog(
             titleText = if (currentEdit != null) strings.editThemeTitle else strings.addCustomTheme,
             initialJson = if (currentEdit != null) themeToPrettyJson(currentEdit) else SAMPLE_CUSTOM_THEME_JSON,
             onSaveTheme = { newTheme, appConfig ->
-                val finalTheme = if (currentEdit != null) newTheme.copy(id = currentEdit.id, isCustom = true) else newTheme
+                val finalTheme = if (currentEdit != null) {
+                    newTheme.copy(id = currentEdit.id, isCustom = true)
+                } else {
+                    val existingIds = (BuiltInThemes + customThemes).map { it.id }.toSet()
+                    val uniqueId = if (newTheme.id in existingIds) {
+                        "${newTheme.id}_${System.currentTimeMillis() % 100000}"
+                    } else {
+                        newTheme.id
+                    }
+                    newTheme.copy(id = uniqueId, isCustom = true)
+                }
                 val updated = (customThemes.filterNot { it.id == finalTheme.id } + finalTheme).distinctBy { it.id }
                 val json = runCatching { saveCustomThemesToJson(updated) }.getOrDefault(customThemesJson)
                 onSaveCustomAndSelect(json, finalTheme.id)
@@ -265,7 +275,7 @@ private fun AddCustomThemeDialog(
 ) {
     val strings = LocalStrings.current
     var jsonText by remember(initialJson) { mutableStateOf(initialJson) }
-    var errorMsg by remember { mutableStateOf<String?>(null) }
+    var errorMsg by remember(initialJson) { mutableStateOf<String?>(null) }
     val previewTheme = remember(jsonText) { parseCustomThemeJson(jsonText).getOrNull() }
     val hasAppConfig = remember(jsonText) {
         runCatching { org.json.JSONObject(jsonText).optJSONObject("appConfig") != null }.getOrDefault(false)

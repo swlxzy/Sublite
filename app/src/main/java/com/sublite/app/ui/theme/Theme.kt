@@ -153,8 +153,13 @@ fun parseHexColorOrNull(raw: String): Color? {
 
 fun parseCustomThemeJson(rawJson: String): Result<SubliteThemeDef> = runCatching {
     val trimmed = rawJson.trim()
-    if (trimmed.isEmpty()) throw IllegalArgumentException("JSON is empty")
-    val obj = JSONObject(trimmed)
+    if (trimmed.isEmpty()) throw IllegalArgumentException("JSON boş olamaz")
+    val obj = if (trimmed.startsWith("[")) {
+        val arr = JSONArray(trimmed)
+        arr.optJSONObject(0) ?: throw IllegalArgumentException("JSON dizisi içinde tema nesnesi bulunamadı")
+    } else {
+        JSONObject(trimmed)
+    }
     val name = obj.optString("name").trim().ifEmpty {
         throw IllegalArgumentException("Missing 'name' field")
     }

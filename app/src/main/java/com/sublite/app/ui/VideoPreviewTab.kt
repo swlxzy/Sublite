@@ -145,10 +145,25 @@ fun VideoPreviewTab(
         } else if (visualOverride?.cueId != primaryActiveCue.id) {
             val baseStyle = metadata.styles[primaryActiveCue.style] ?: metadata.styles["Default"] ?: com.sublite.app.model.AssStyle()
             val parsed = parseAssCueForRender(primaryActiveCue.text, baseStyle, 1f, 1f)
+            val resW = metadata.scriptInfo.playResX.coerceAtLeast(1f)
+            val resH = metadata.scriptInfo.playResY.coerceAtLeast(1f)
+            val marginV = (primaryActiveCue.marginV.toIntOrNull()?.takeIf { it > 0 } ?: baseStyle.marginV).toFloat().coerceIn(0f, resH * 0.45f)
+            val marginL = (primaryActiveCue.marginL.toIntOrNull()?.takeIf { it > 0 } ?: baseStyle.marginL).toFloat().coerceIn(0f, resW * 0.45f)
+            val marginR = (primaryActiveCue.marginR.toIntOrNull()?.takeIf { it > 0 } ?: baseStyle.marginR).toFloat().coerceIn(0f, resW * 0.45f)
+            val defaultX = when (parsed.alignment) {
+                1, 4, 7 -> marginL
+                3, 6, 9 -> resW - marginR
+                else -> resW / 2f
+            }
+            val defaultY = when (parsed.alignment) {
+                7, 8, 9 -> marginV.coerceAtLeast(resH * 0.06f)
+                4, 5, 6 -> resH / 2f
+                else -> (resH - marginV).coerceAtMost(resH * 0.94f)
+            }
             visualOverride = AssVisualOverride(
                 cueId = primaryActiveCue.id,
-                posX = parsed.posX ?: (metadata.scriptInfo.playResX / 2f),
-                posY = parsed.posY ?: (metadata.scriptInfo.playResY * 0.85f),
+                posX = parsed.posX ?: defaultX,
+                posY = parsed.posY ?: defaultY,
                 fontSize = parsed.rawFontSize,
                 rotZ = -parsed.rotZ,
                 rotX = parsed.rotX,
@@ -288,6 +303,10 @@ fun VideoPreviewTab(
                                         tv.isOpaque = false
                                         val existing = tv.surfaceTextureListener
                                         var notified = false
+                                        if (tv.isAvailable && (tv.surfaceTexture?.timestamp ?: 0L) > 0L) {
+                                            notified = true
+                                            currentOnFirstFrame()
+                                        }
                                         tv.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                                             override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) {
                                                 existing?.onSurfaceTextureAvailable(st, w, h)
