@@ -789,7 +789,7 @@ fun ImportExportTab(
     if (showFfmpegStudio) {
         FfmpegExportDialog(
             videoUri = videoUri,
-            projectName = currentProject?.name ?: metadata.title.ifBlank { "sublite_project" },
+            projectName = currentProject?.name ?: "sublite_project",
             subtitleExtension = metadata.format.name.lowercase(),
             isEn = settings.languageCode == "en",
             onDismiss = { showFfmpegStudio = false }
