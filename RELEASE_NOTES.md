@@ -1,6 +1,6 @@
 # SubLite v7.0.0 (Full Redesign)
 
-## What's New
+## What's New 
 - **True Liquid Glass on Subtitles Tab**: Cue cards now use the real Vitro AGSL `subliteGlassSurface` shader (same blur, refraction, dispersion, highlight, and dimming as the floating bottom bar and Settings cards) when Liquid Glass is active on Android 13+.
 - **Clean Subtitle List (Lossless FX Hiding)**: Raw ASS override blocks (`{...}`, long `\iclip` vectors) are hidden from the list preview and marked with a clean **FX** badge. All tags remain 100% preserved inside the edit dialog.
 - **Smoother Scrolling on Older Devices**: Added `LazyColumn` `contentType` recycling and removed redundant per-row stagger re-animations during fast scrolling. Off-screen rows are never processed in the background.
