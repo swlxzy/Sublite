@@ -1,6 +1,7 @@
 package com.sublite.app.ui
 
 import com.sublite.app.model.SubtitleCue
+import kotlin.math.max
 
 internal fun packCueLanes(cues: List<SubtitleCue>): Pair<IntArray, Int> {
     val n = cues.size

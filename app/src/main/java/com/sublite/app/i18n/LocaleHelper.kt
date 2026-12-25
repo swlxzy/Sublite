@@ -6,7 +6,7 @@ import java.util.Locale
 
 /**
  * Helper for wrapping a Context with an explicit Locale so native Android
- * res/values*/strings.xml resources match the user's in-app language choice.
+ * locale-specific strings.xml resources match the user's in-app language choice.
  */
 object LocaleHelper {
     fun wrap(context: Context, languageCode: String): Context {

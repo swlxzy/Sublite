@@ -55,7 +55,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private data class ComparePaneData(
+internal data class ComparePaneData(
     val title: String,
     val format: SubtitleFormat,
     val cues: List<SubtitleCue>
