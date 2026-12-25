@@ -142,7 +142,7 @@ fun AnimatedSubLiteBottomBar(
                 config = SubliteGlassConfig(
                     variant = glassVariant,
                     tintAlpha = glassTintAlpha,
-                    interactive = glassInteractive,
+                    interactive = true,
                     customParams = glassCustomParams,
                     blurDp = glassBlurDp,
                     refractionHeightDp = glassRefractionHeightDp,
@@ -159,7 +159,7 @@ fun AnimatedSubLiteBottomBar(
                     shadowOpacity = glassShadowOpacity
                 ),
                 tintColor = contrastColor,
-                interactive = glassInteractive
+                interactive = true
             )
             Modifier
                 .navigationBarsPadding()

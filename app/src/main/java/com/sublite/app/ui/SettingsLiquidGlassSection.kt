@@ -131,30 +131,6 @@ fun SettingsLiquidGlassSection(
         )
     }
 
-    // Interactive touch highlight toggle
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                if (isEn) "Interactive glow" else "Dokunmatik parlama",
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium
-            )
-            Text(
-                if (isEn) "Responds to touch on the glass bar." else "Cam bara dokunulduğunda tepki verir.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        Switch(
-            checked = settings.glassInteractive,
-            onCheckedChange = { enabled -> onUpdateSettings { it.copy(glassInteractive = enabled) } }
-        )
-    }
-
     // Custom shader params toggle
     Row(
         modifier = Modifier.fillMaxWidth(),

@@ -131,15 +131,10 @@ fun Modifier.subliteGlassSurface(
     if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) return this
     val config = LocalGlassConfig.current
     val tintColor = LocalTabIndicatorColor.current
-    // Slightly cap dispersion/refraction on content cards to avoid HWUI texture bleed / RGB ghosting
-    val safeConfig = config.copy(
-        dispersion = config.dispersion.coerceIn(0f, 0.25f),
-        refractionAmountDp = config.refractionAmountDp.coerceIn(0f, 18f)
-    )
     val glass = buildSubliteVitroGlass(
-        config = safeConfig,
+        config = config,
         tintColor = tintColor,
-        interactive = interactive && config.interactive
+        interactive = interactive
     )
     val glassShape = (shape as? androidx.compose.foundation.shape.CornerBasedShape) ?: RoundedCornerShape(20.dp)
     return this.glassEffect(

@@ -29,7 +29,11 @@ import com.sublite.app.ui.theme.LocalCardShape
 import com.sublite.app.ui.theme.LocalCardStyle
 import com.sublite.app.ui.theme.subliteCardBorder
 import com.sublite.app.ui.theme.subliteCardContainerColor
+import android.os.Build
+import androidx.compose.ui.graphics.Color
+import com.sublite.app.ui.theme.LocalGlassCardBackdrop
 import com.sublite.app.ui.theme.LocalReducedMotion
+import com.sublite.app.ui.theme.subliteGlassSurface
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -46,7 +50,14 @@ fun SettingsCategoryCard(
     val cardBorder = LocalCardBorder.current
     val cardStyle = LocalCardStyle.current
     val reducedMotion = LocalReducedMotion.current
-    val containerColor = subliteCardContainerColor(forceFrostedFallback = true)
+    val useRealGlass = cardStyle == CardStyleTheme.LIQUID_GLASS &&
+        LocalGlassCardBackdrop.current != null &&
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    val containerColor = if (useRealGlass) {
+        Color.Transparent
+    } else {
+        subliteCardContainerColor(forceFrostedFallback = true)
+    }
     val rotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
         animationSpec = tween(if (reducedMotion) 0 else 220),
@@ -54,10 +65,12 @@ fun SettingsCategoryCard(
     )
 
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (useRealGlass) Modifier.subliteGlassSurface(shape = cardShape) else Modifier),
         shape = cardShape,
         colors = CardDefaults.cardColors(containerColor = containerColor),
-        border = subliteCardBorder()
+        border = if (useRealGlass) null else subliteCardBorder()
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
