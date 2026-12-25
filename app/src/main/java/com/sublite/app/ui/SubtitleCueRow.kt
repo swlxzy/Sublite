@@ -124,6 +124,16 @@ internal fun SubtitleCueRow(
         }
     }
 
+    val railColor = when {
+        isSelected -> MaterialTheme.colorScheme.secondary
+        isActive -> MaterialTheme.colorScheme.primary
+        isCpsProblem -> Color(0xFFEF5350)
+        isCpsWarning -> Color(0xFFFFB300)
+        !cue.isDialogue -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.65f)
+        cue.isModified -> MaterialTheme.colorScheme.primary.copy(alpha = 0.75f)
+        else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+    }
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -132,20 +142,20 @@ internal fun SubtitleCueRow(
         shape = cardShape,
         colors = CardDefaults.cardColors(
             containerColor = when {
-                isSelected -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.22f)
-                isActive -> MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-                isCpsProblem -> Color(0xFFEF5350).copy(alpha = 0.14f)
-                isCpsWarning -> Color(0xFFFFB300).copy(alpha = 0.10f)
+                isSelected -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.18f)
+                isActive -> MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                isCpsProblem -> Color(0xFFEF5350).copy(alpha = 0.12f)
+                isCpsWarning -> Color(0xFFFFB300).copy(alpha = 0.08f)
                 useRealGlass -> Color.Transparent
                 cardStyle == CardStyleTheme.LIQUID_GLASS -> subliteCardContainerColor(forceFrostedFallback = true)
                 else -> MaterialTheme.colorScheme.surface
             }
         ),
         border = when {
-            isSelected -> BorderStroke(1.5.dp, MaterialTheme.colorScheme.secondary)
+            isSelected -> BorderStroke(1.25.dp, MaterialTheme.colorScheme.secondary)
             isActive -> BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
-            isCpsProblem -> BorderStroke(1.dp, Color(0xFFEF5350).copy(alpha = 0.7f))
-            isCpsWarning -> BorderStroke(1.dp, Color(0xFFFFB300).copy(alpha = 0.45f))
+            isCpsProblem -> BorderStroke(0.75.dp, Color(0xFFEF5350).copy(alpha = 0.6f))
+            isCpsWarning -> BorderStroke(0.75.dp, Color(0xFFFFB300).copy(alpha = 0.4f))
             useRealGlass -> null
             else -> subliteCardBorder()
         }
@@ -153,75 +163,108 @@ internal fun SubtitleCueRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .height(IntrinsicSize.Min)
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Box(
+                modifier = Modifier
+                    .width(3.5.dp)
+                    .fillMaxHeight()
+                    .background(railColor)
+            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 10.dp, end = 8.dp, top = 6.dp, bottom = 7.dp)
+            ) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "#$lineNumber",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    if (!cue.isDialogue) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Text(
-                            text = "[${cue.eventType}]",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.secondary
-                        )
-                    }
-                    if (cue.isModified) {
-                        Text(
-                            text = "●",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.secondary
-                        )
-                    }
-                    if (hasAssTags) {
-                        Text(
-                            text = "FX",
+                            text = "#$lineNumber",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier
-                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f), RoundedCornerShape(4.dp))
-                                .padding(horizontal = 4.dp, vertical = 1.dp)
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), RoundedCornerShape(4.dp))
+                                .padding(horizontal = 5.dp, vertical = 1.dp)
                         )
-                    }
-                    if (unsupportedTags.isNotEmpty()) {
+                        if (!cue.isDialogue) {
+                            Text(
+                                text = cue.eventType,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier
+                                    .background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.12f), RoundedCornerShape(4.dp))
+                                    .padding(horizontal = 4.dp, vertical = 1.dp)
+                            )
+                        }
+                        if (hasAssTags) {
+                            Text(
+                                text = "FX",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f), RoundedCornerShape(4.dp))
+                                    .padding(horizontal = 4.dp, vertical = 1.dp)
+                            )
+                        }
+                        if (unsupportedTags.isNotEmpty()) {
+                            Text(
+                                text = "ƒ",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFFFFB300),
+                                modifier = Modifier
+                                    .background(Color(0xFFFFB300).copy(alpha = 0.18f), RoundedCornerShape(4.dp))
+                                    .padding(horizontal = 4.dp, vertical = 1.dp)
+                            )
+                        }
+                        val timeAlpha = (0.72f * settings.subtitleTextContrast).coerceIn(0.45f, 1.0f)
                         Text(
-                            text = "ƒ",
+                            text = timeStr,
                             style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFFFFB300),
-                            modifier = Modifier
-                                .background(Color(0xFFFFB300).copy(alpha = 0.18f), RoundedCornerShape(4.dp))
-                                .padding(horizontal = 4.dp, vertical = 1.dp)
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = timeAlpha),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
+                        if (settings.cpsEnabled && cue.isDialogue) {
+                            Text(
+                                text = strings.cpsBadge(cps.formattedCps()),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (isCpsProblem || isCpsWarning) FontWeight.Bold else FontWeight.Medium,
+                                color = cpsColor,
+                                modifier = Modifier
+                                    .background(cpsColor.copy(alpha = 0.15f), RoundedCornerShape(4.dp))
+                                    .padding(horizontal = 4.dp, vertical = 1.dp)
+                            )
+                        }
                     }
-                    val timeAlpha = (0.78f * settings.subtitleTextContrast).coerceIn(0.45f, 1.0f)
-                    Text(
-                        text = timeStr,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = timeAlpha)
-                    )
-                    if (settings.cpsEnabled && cue.isDialogue) {
-                        Text(
-                            text = strings.cpsBadge(cps.formattedCps()),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = if (isCpsProblem || isCpsWarning) FontWeight.Bold else FontWeight.Medium,
-                            color = cpsColor,
+                    if (cue.isDialogue) {
+                        Box(
                             modifier = Modifier
-                                .background(cpsColor.copy(alpha = 0.16f), RoundedCornerShape(4.dp))
-                                .padding(horizontal = 4.dp, vertical = 1.dp)
-                        )
+                                .size(26.dp)
+                                .background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.12f), RoundedCornerShape(6.dp))
+                                .clickable(onClick = onJumpVideo),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.PlayArrow,
+                                contentDescription = strings.videoButton,
+                                tint = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
                     }
                 }
-                Spacer(Modifier.height(3.dp))
+                Spacer(Modifier.height(4.dp))
                 val customCueTextColor = com.sublite.app.ui.theme.parseHexColorOrNull(settings.subtitleTextColorHex)
                     ?: MaterialTheme.colorScheme.onSurface
                 val textAlpha = settings.subtitleTextContrast.coerceIn(0.45f, 1.0f)
@@ -235,15 +278,6 @@ internal fun SubtitleCueRow(
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis
                 )
-            }
-            if (cue.isDialogue) {
-                IconButton(onClick = onJumpVideo) {
-                    Icon(
-                        imageVector = Icons.Default.PlayArrow,
-                        contentDescription = strings.videoButton,
-                        tint = MaterialTheme.colorScheme.secondary
-                    )
-                }
             }
         }
     }

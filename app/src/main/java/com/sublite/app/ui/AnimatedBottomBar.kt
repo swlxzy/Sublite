@@ -1,6 +1,11 @@
 package com.sublite.app.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -205,18 +210,17 @@ fun AnimatedSubLiteBottomBar(
             .fillMaxWidth()
             .then(barBackgroundModifier)
             .then(if (cardStyle == CardStyleTheme.LIQUID_GLASS) Modifier else Modifier.navigationBarsPadding())
-            .height(66.dp)
-            .padding(horizontal = 8.dp, vertical = 6.dp)
+            .height(56.dp)
+            .padding(horizontal = 6.dp, vertical = 5.dp)
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxWidth().fillMaxHeight()) {
             val totalWidthPx = with(density) { maxWidth.toPx() }
-            val slotWidthPx = totalWidthPx / tabs.size.toFloat()
-            val slotWidthDp = with(density) { slotWidthPx.toDp() }
-            val pillHorizontalMarginDp = 6.dp
-            val pillWidthDp = (slotWidthDp - pillHorizontalMarginDp * 2).coerceAtLeast(36.dp)
-            val pillWidthPx = with(density) { pillWidthDp.toPx() }
-
-            val pillOffsetX = (indicatorPos.value * slotWidthPx) + ((slotWidthPx - pillWidthPx) / 2f)
+            val activeWeight = 1.65f
+            val totalWeight = (tabs.size - 1) + activeWeight
+            val unitWidthPx = totalWidthPx / totalWeight
+            val pillWidthPx = unitWidthPx * activeWeight - with(density) { 4.dp.toPx() }
+            val pillWidthDp = with(density) { pillWidthPx.toDp() }.coerceAtLeast(48.dp)
+            val pillOffsetX = (indicatorPos.value * unitWidthPx) + with(density) { 2.dp.toPx() }
             val pillShape = if (cardStyle == CardStyleTheme.LIQUID_GLASS) {
                 RoundedCornerShape(28.dp)
             } else {
@@ -278,42 +282,48 @@ fun AnimatedSubLiteBottomBar(
                     )
                     val interactionSource = remember { MutableInteractionSource() }
 
-                    Column(
+                    Row(
                         modifier = Modifier
-                            .weight(1f)
+                            .weight(if (isSelected) 1.65f else 1f)
                             .fillMaxHeight()
                             .clickable(
                                 interactionSource = interactionSource,
                                 indication = null
                             ) { onSelectTab(tab.id) },
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
                             imageVector = tab.icon,
                             contentDescription = tab.label,
                             tint = iconColor,
                             modifier = Modifier
-                                .size(22.dp)
+                                .size(if (isSelected) 20.dp else 21.dp)
                                 .graphicsLayer {
                                     scaleX = iconScale
                                     scaleY = iconScale
                                 }
                         )
-                        Text(
-                            text = tab.label,
-                            color = labelColor,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .padding(top = 2.dp)
-                                .graphicsLayer {
-                                    scaleX = labelScale
-                                    scaleY = labelScale
-                                }
-                        )
+                        AnimatedVisibility(
+                            visible = isSelected,
+                            enter = if (reducedMotion) fadeIn(tween(0)) else fadeIn(tween(150)) + expandHorizontally(tween(180)),
+                            exit = if (reducedMotion) fadeOut(tween(0)) else fadeOut(tween(100)) + shrinkHorizontally(tween(150))
+                        ) {
+                            Text(
+                                text = tab.label,
+                                color = labelColor,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .padding(start = 5.dp)
+                                    .graphicsLayer {
+                                        scaleX = labelScale
+                                        scaleY = labelScale
+                                    }
+                            )
+                        }
                     }
                 }
             }
