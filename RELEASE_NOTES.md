@@ -6,3 +6,4 @@
 - **Smoother Scrolling on Older Devices**: Added `LazyColumn` `contentType` recycling and removed redundant per-row stagger re-animations during fast scrolling. Off-screen rows are never processed in the background.
 - **CI Workflow Support**: Added `full-redesign` branch trigger to `.github/workflows/build-apk.yml`.
 - **Includes All v6.0.1 / v6.0.2 Fixes**: Settings Liquid Glass cards, removed interactive glow toggle, Ambient clean base background, ASS top alignment in live editor, shared `contentGlassBackdrop` crash fix, timestamp-first `originalCues` matching, custom theme JSON fixes, faster LibVLC resume, neutral FFmpeg studio wording, and `ImportExportTab.kt` build fix.
+
