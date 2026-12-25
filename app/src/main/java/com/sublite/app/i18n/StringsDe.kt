@@ -1,0 +1,48 @@
+package com.sublite.app.i18n
+
+internal val deStrings = enStrings.copy(
+    tabPreview = "Vorschau",
+    tabSubtitles = "Untertitel",
+    tabCompare = "Vergleich",
+    tabProjects = "Projekte",
+    tabSettings = "Einstellungen",
+    save = "Speichern",
+    cancel = "Abbrechen",
+    delete = "Löschen",
+    close = "Schließen",
+    reset = "Zurücksetzen",
+    apply = "Anwenden",
+    none = "Keine",
+    ready = "Bereit",
+    saving = "Speichern...",
+    settingsHeader = "Einstellungen",
+    languageSectionTitle = "App-Sprache",
+    languageSectionDesc = "Ändert die Sprache der Benutzeroberfläche sofort.",
+    exportFolderSectionTitle = "Standard-Exportordner",
+    cpsSectionTitle = "CPS-Berechnung",
+    aiSectionTitle = "KI-Übersetzung",
+    themeSectionTitle = "Design & Erscheinungsbild",
+    selectThemeLabel = "Design wählen",
+    addCustomTheme = "Design-JSON importieren",
+    exitTitle = "App beenden",
+    exitMessage = "Deine Arbeit ist lokal gespeichert, aber noch nicht exportiert. Wirklich beenden?",
+    exitButton = "Beenden",
+    stayButton = "Bleiben",
+    customization = enStrings.customization.copy(
+        customizationSectionTitle = "Anpassung & Layout",
+        customizationSectionDesc = "Passe Schriftgröße, Akzentfarben, Animationen und Tab-Reihenfolge an.",
+        cardStyleTitle = "Kartenstil",
+        cardStyleSoftRounded = "Weich gerundet",
+        cardStyleSquare = "Eckig",
+        cardStyleWavy = "Wellenbox",
+        cardStyleLiquidGlass = "Liquid Glass",
+        reducedMotionTitle = "Bewegung reduzieren",
+        reducedMotionDesc = "Deaktiviert Tab-Federung und Übergangsanimationen.",
+        timelineZoomLabel = "Zeitleiste",
+        timelineToggleTitle = "Untertitel-Zeitleiste",
+        themeCopiedToast = "Design-JSON kopiert",
+        editThemeTitle = "Design bearbeiten",
+        subtitleTextContrastLabel = "Untertitel-Textkontrast"
+    )
+)
+

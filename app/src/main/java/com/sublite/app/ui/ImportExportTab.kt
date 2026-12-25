@@ -1,5 +1,7 @@
 package com.sublite.app.ui
 
+import android.os.Build
+
 import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -20,6 +22,7 @@ import com.sublite.app.ui.theme.LocalCardShape
 import com.sublite.app.ui.theme.LocalCardStyle
 import com.sublite.app.ui.theme.subliteCardBorder
 import com.sublite.app.ui.theme.subliteCardContainerColor
+import com.sublite.app.ui.theme.LocalGlassCardBackdrop
 import com.sublite.app.ui.theme.subliteGlassSurface
 import com.sublite.app.ui.theme.subliteFilterChipBorder
 import com.sublite.app.ui.theme.subliteFilterChipColors
