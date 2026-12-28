@@ -1320,8 +1320,8 @@ class MainViewModel : ViewModel() {
                 0,
                 total,
                 if (isResuming) {
-                    if (s.languageCode == "en") "Resuming with last 20 translated dialogues as context..."
-                    else "Kaldığı yerden devam ediliyor (son 20 diyalog bağlam)..."
+                    if (s.languageCode == "en") "Resuming with last 50 translated dialogues as context..."
+                    else "Kaldığı yerden devam ediliyor (son 50 diyalog bağlam)..."
                 } else {
                     ""
                 }
@@ -1364,26 +1364,38 @@ class MainViewModel : ViewModel() {
 
                         val firstIdx = chunk.first()
                         val lastIdx = chunk.last()
-                        // On the very first resumed chunk, load up to 75 previously translated dialogues as context.
-                        // On every regular chunk, always check the previous 10 dialogue lines.
-                        val prevContextCount = if (isResuming && chunkIdx == 0) 20 else 10
+                        // Boosted background context: 50 dialogues on resume, 25 on regular chunks.
+                        // Pair original source -> translated text so addressee ("you" -> sen/siz) & tone stay consistent.
+                        val origSnapshot = _originalCues.value
+                        val prevContextCount = if (isResuming && chunkIdx == 0) 50 else 25
                         val prevContext = ArrayList<String>(prevContextCount)
                         var pIdx = firstIdx - 1
                         while (pIdx >= 0 && prevContext.size < prevContextCount) {
                             val item = working[pIdx]
                             if (item.isDialogue && item.text.isNotBlank()) {
-                                prevContext.add(item.text)
+                                val srcText = com.sublite.app.OriginalTextMatcher.findOriginalText(
+                                    cues = working,
+                                    targetIndex = pIdx,
+                                    originalCues = origSnapshot
+                                )?.trim()
+                                val entry = if (!srcText.isNullOrBlank() && srcText != item.text.trim()) {
+                                    "$srcText => ${item.text.trim()}"
+                                } else {
+                                    item.text.trim()
+                                }
+                                prevContext.add(entry)
                             }
                             pIdx--
                         }
                         prevContext.reverse()
 
-                        val nextContext = ArrayList<String>(3)
+                        val nextContextCount = 10
+                        val nextContext = ArrayList<String>(nextContextCount)
                         var nIdx = lastIdx + 1
-                        while (nIdx < working.size && nextContext.size < 3) {
+                        while (nIdx < working.size && nextContext.size < nextContextCount) {
                             val item = working[nIdx]
                             if (item.isDialogue && item.text.isNotBlank()) {
-                                nextContext.add(item.text)
+                                nextContext.add(item.text.trim())
                             }
                             nIdx++
                         }
@@ -1509,6 +1521,34 @@ class MainViewModel : ViewModel() {
             is UndoAction.BatchSnapshot -> {
                 redoStack.addLast(UndoAction.BatchSnapshot(action.label, current))
                 applyListUpdate(action.previousCues)
+                if (action.label == "AI Translate") {
+                    val prev = action.previousCues
+                    var firstChanged = -1
+                    val limit = minOf(current.size, prev.size)
+                    for (i in 0 until limit) {
+                        if (current[i].text != prev[i].text) {
+                            if (firstChanged < 0) firstChanged = i
+                            // Evict undone source text from cache so re-translating produces a fresh result
+                            aiTranslationCache.remove(prev[i].text.trim())
+                        }
+                    }
+                    if (firstChanged >= 0) {
+                        lastAiTranslatedIndex = (firstChanged - 1).coerceAtLeast(-1)
+                    } else {
+                        lastAiTranslatedIndex = -1
+                    }
+                    val repository = repo
+                    val projectId = _currentProject.value?.id
+                    if (repository != null && projectId != null) {
+                        val rolledBackState = AiTranslationState(
+                            lastTranslatedIndex = lastAiTranslatedIndex,
+                            translationCache = HashMap(aiTranslationCache)
+                        )
+                        viewModelScope.launch(Dispatchers.IO) {
+                            runCatching { repository.saveAiState(projectId, rolledBackState) }
+                        }
+                    }
+                }
             }
         }
         syncUndoRedoFlags()

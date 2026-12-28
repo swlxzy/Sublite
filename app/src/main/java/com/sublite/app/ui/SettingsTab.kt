@@ -290,6 +290,7 @@ fun SettingsTab(
         "theme" -> strings.themeSectionTitle
         "styles" -> strings.settingsCardStyles
         "glossary" -> strings.settingsCardGlossary
+        "experimental" -> strings.experimentalCategoryTitle
         else -> strings.customizationSectionTitle
     }
 
@@ -1563,6 +1564,7 @@ fun SettingsTab(
                                 "theme" -> strings.settingsCardTheme
                                 "styles" -> strings.settingsCardStyles
                                 "glossary" -> strings.settingsCardGlossary
+                                "experimental" -> strings.experimentalCategoryTitle
                                 else -> strings.settingsCardCustom
                             }
                             key to label

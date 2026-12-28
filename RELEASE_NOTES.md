@@ -1,3 +1,19 @@
+# SubLite v6.1.2
+
+### Türkçe
+- **Yapay Zeka Geri Al + Devam Et Düzeltmesi:** AI çevirisini geri aldığında (`UndoAction.BatchSnapshot`) artık `lastAiTranslatedIndex` geri alınan ilk satıra çekiliyor, geri alınan satırların eski önbellek (`aiTranslationCache`) kayıtları temizleniyor ve yeni durum diske kaydediliyor. Böylece devam ettiğinde eski çevirinin kaldığı yerden değil, **geri aldığın yerden** temizce yeniden çeviriyor.
+- **Güçlendirilmiş AI Bağlam Sınırları:**
+  - Normal paketlerde önceki bağlam: **10 → 25 diyalog**
+  - Duraklatıp devam ederken ilk pakette: **20 → 50 diyalog**
+  - İleriye bakış (`nextContext`): **3 → 10 diyalog**
+  - Bağlam satırları artık **`Orijinal => Çeviri`** çifti halinde gönderiliyor; İngilizce `"you"` tekil/çoğul ipucu ve `sen/siz` hitap tutarlılığı korunuyor.
+
+### English
+- **AI Translate Undo + Resume Fix:** Undoing an AI Translate batch now rolls back `lastAiTranslatedIndex` to the first undone cue, evicts undone entries from `aiTranslationCache`, and persists the updated checkpoint so resuming re-translates from the undone position.
+- **Expanded AI Context & Paired `SRC => TR` Memory:** Increased previous context from 10/20 to **25/50** lines, upcoming lookahead from 3 to **10** lines, and paired original source text with translated lines to preserve tone and pronoun consistency.
+
+---
+
 # SubLite v6.1.1
 
 ### Türkçe
