@@ -71,6 +71,7 @@ fun generalSettingsToJson(settings: AppSettings): String = JSONObject().apply {
     put("drawerHandleOpacity", settings.drawerHandleOpacity.toDouble())
     put("tabOrder", settings.tabOrder)
     put("settingsOrder", settings.settingsOrder)
+    put("lightweightAssPreview", settings.lightweightAssPreview)
     put("pinnedSettingsKeys", settings.pinnedSettingsKeys)
     put("bgMode", settings.bgMode)
     put("bgAmbientAnimated", settings.bgAmbientAnimated)
@@ -141,6 +142,7 @@ fun applyGeneralSettingsJson(settings: AppSettings, rawJson: String): Result<App
         drawerHandleOpacity = obj.optDouble("drawerHandleOpacity", settings.drawerHandleOpacity.toDouble()).toFloat().coerceIn(0.15f, 1f),
         tabOrder = obj.optString("tabOrder", settings.tabOrder),
         settingsOrder = obj.optString("settingsOrder", settings.settingsOrder),
+        lightweightAssPreview = obj.optBoolean("lightweightAssPreview", settings.lightweightAssPreview),
         pinnedSettingsKeys = obj.optString("pinnedSettingsKeys", settings.pinnedSettingsKeys),
         bgMode = obj.optString("bgMode", settings.bgMode),
         bgAmbientAnimated = obj.optBoolean("bgAmbientAnimated", settings.bgAmbientAnimated),

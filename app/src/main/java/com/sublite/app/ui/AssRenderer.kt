@@ -57,12 +57,39 @@ fun AssOverlayLayer(
     visualEditEnabled: Boolean = false,
     visualOverride: AssVisualOverride? = null,
     onVisualDragPlayRes: ((dxPlayRes: Float, dyPlayRes: Float) -> Unit)? = null,
+    lightweightPreview: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     if (activeCues.isEmpty()) return
 
-    val layeredCues = remember(activeCues) {
-        activeCues.sortedBy { it.layer.toIntOrNull() ?: 0 }
+    // Guard against 14,000-line anime typesetting episodes freezing the device during playback:
+    // keep normal dialogue cues intact while capping simultaneous heavy vector/clip layers.
+    val layeredCues = remember(activeCues, lightweightPreview, visualOverride?.cueId) {
+        val sorted = activeCues.sortedBy { it.layer.toIntOrNull() ?: 0 }
+        if (!lightweightPreview || sorted.size <= 16) {
+            sorted
+        } else {
+            val maxLayers = 24
+            val overrideId = visualOverride?.cueId
+            val dialoguePriority = ArrayList<SubtitleCue>()
+            val heavyEffects = ArrayList<SubtitleCue>()
+            for (cue in sorted) {
+                val isOverride = overrideId != null && cue.id == overrideId
+                val isHeavy = cue.text.length > 140 ||
+                    cue.text.contains("\\iclip", ignoreCase = true) ||
+                    cue.text.contains("\\p1")
+                if (isOverride || !isHeavy) {
+                    dialoguePriority.add(cue)
+                } else {
+                    heavyEffects.add(cue)
+                }
+            }
+            if (dialoguePriority.size >= maxLayers) {
+                dialoguePriority.take(maxLayers)
+            } else {
+                dialoguePriority + heavyEffects.take(maxLayers - dialoguePriority.size)
+            }
+        }
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {

@@ -829,3 +829,92 @@ internal fun evalAnimatedClip(
     return active
 }
 
+
+
+/**
+ * Result of stripping ASS override tags strictly for lightweight list/row preview.
+ * The original cue text is never modified (100% lossless).
+ */
+data class AssPreviewTextResult(
+    val cleanText: String,
+    val hasAssTags: Boolean,
+    val hasHeavyEffect: Boolean
+)
+
+/**
+ * Single-pass O(n) ASS override tag stripper (no regex backtracking) designed to stay fast
+ * even on 14,000-line anime typesetting files with huge \iclip(...) or vector drawing blocks.
+ */
+fun stripAssTagsForPreview(raw: String): AssPreviewTextResult {
+    if (raw.isEmpty()) {
+        return AssPreviewTextResult(cleanText = "", hasAssTags = false, hasHeavyEffect = false)
+    }
+    if (!raw.contains('{') && !raw.contains("\\N") && !raw.contains("\\n") && !raw.contains("\\h")) {
+        return AssPreviewTextResult(cleanText = raw, hasAssTags = false, hasHeavyEffect = false)
+    }
+
+    val sb = StringBuilder(raw.length.coerceAtMost(512))
+    var hasTags = false
+    var hasHeavy = false
+    var i = 0
+    val n = raw.length
+    var inDrawingMode = false
+
+    while (i < n) {
+        val ch = raw[i]
+        if (ch == '{') {
+            val close = raw.indexOf('}', i + 1)
+            if (close > i) {
+                hasTags = true
+                val blockLen = close - i - 1
+                if (blockLen > 80) hasHeavy = true
+                val block = raw.substring(i + 1, close)
+                if (!hasHeavy && (
+                        block.contains("\\iclip", ignoreCase = true) ||
+                            block.contains("\\clip", ignoreCase = true) ||
+                            block.contains("\\t(", ignoreCase = true) ||
+                            block.contains("\\blur", ignoreCase = true) ||
+                            block.contains("\\p1") ||
+                            block.contains("\\p2") ||
+                            block.contains("\\p4")
+                        )
+                ) {
+                    hasHeavy = true
+                }
+                if (block.contains("\\p0")) {
+                    inDrawingMode = false
+                } else if (block.contains("\\p1") || block.contains("\\p2") || block.contains("\\p3") || block.contains("\\p4")) {
+                    inDrawingMode = true
+                    hasHeavy = true
+                }
+                i = close + 1
+                continue
+            }
+        }
+        if (inDrawingMode) {
+            i++
+            continue
+        }
+        if (ch == '\\' && i + 1 < n) {
+            val next = raw[i + 1]
+            if (next == 'N' || next == 'n') {
+                sb.append(' ')
+                i += 2
+                continue
+            } else if (next == 'h') {
+                sb.append(' ')
+                i += 2
+                continue
+            }
+        }
+        sb.append(ch)
+        i++
+    }
+
+    val cleaned = sb.toString().replace(Regex("\\s{2,}"), " ").trim()
+    return AssPreviewTextResult(
+        cleanText = if (cleaned.isEmpty() && hasTags) "[FX]" else cleaned,
+        hasAssTags = hasTags,
+        hasHeavyEffect = hasHeavy
+    )
+}

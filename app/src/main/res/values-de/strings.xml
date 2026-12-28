@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SubLite</string>
+    <!-- German skeleton localization (falls back to default/values-en where missing) -->
+    <string name="tab_editor">Editor</string>
+    <string name="tab_compare">Vergleichen</string>
+    <string name="tab_video">Video</string>
+    <string name="tab_import_export">Import / Export</string>
+    <string name="tab_settings">Einstellungen</string>
+</resources>

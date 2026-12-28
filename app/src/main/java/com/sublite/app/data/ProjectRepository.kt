@@ -343,7 +343,8 @@ class ProjectRepository(context: Context) {
             subtitleTextColorHex = obj.optString("subtitleTextColorHex", ""),
             tabOrder = obj.optString("tabOrder", "0,1,2,3,4").ifBlank { "0,1,2,3,4" },
             aiProviderOrder = obj.optString("aiProviderOrder", "gemini,deepseek,zai,openai,openrouter,groq,custom").ifBlank { "gemini,deepseek,zai,openai,openrouter,groq,custom" },
-            settingsOrder = obj.optString("settingsOrder", "language,export,cps,ai,theme,styles,glossary,custom").ifBlank { "language,export,cps,ai,theme,styles,glossary,custom" },
+            settingsOrder = obj.optString("settingsOrder", "language,theme,cps,ai,styles,glossary,export,custom,experimental").ifBlank { "language,theme,cps,ai,styles,glossary,export,custom,experimental" },
+            lightweightAssPreview = obj.optBoolean("lightweightAssPreview", true),
             mediaSessionRpcEnabled = obj.optBoolean("mediaSessionRpcEnabled", false),
             videoSoftwareDecode = obj.optBoolean("videoSoftwareDecode", false),
             cardStyleId = obj.optString("cardStyleId", "soft_rounded").ifBlank { "soft_rounded" },
@@ -421,6 +422,7 @@ class ProjectRepository(context: Context) {
             put("tabOrder", settings.tabOrder)
             put("aiProviderOrder", settings.aiProviderOrder)
             put("settingsOrder", settings.settingsOrder)
+            put("lightweightAssPreview", settings.lightweightAssPreview)
             put("mediaSessionRpcEnabled", settings.mediaSessionRpcEnabled)
             put("videoSoftwareDecode", settings.videoSoftwareDecode)
             put("cardStyleId", settings.cardStyleId)

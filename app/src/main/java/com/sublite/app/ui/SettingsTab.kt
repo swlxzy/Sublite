@@ -104,7 +104,7 @@ fun SettingsTab(
     var timelinePlayheadHexDraft by remember(settings.timelinePlayheadColorHex) { mutableStateOf(settings.timelinePlayheadColorHex) }
 
     val defaultTabOrder = remember { listOf("0", "1", "2", "3", "4") }
-    val defaultSettingsOrder = remember { listOf("language", "export", "cps", "ai", "theme", "styles", "glossary", "custom") }
+    val defaultSettingsOrder = remember { listOf("language", "theme", "cps", "ai", "styles", "glossary", "export", "custom", "experimental") }
     val defaultProviderOrder = remember { AiProvider.entries.map { it.id } }
 
     val orderedTabIds = remember(settings.tabOrder) {
@@ -1137,33 +1137,7 @@ fun SettingsTab(
                             onUpdateSettings = onUpdateSettings
                         )
                     }
-                    if (settings.activeCardStyle() == CardStyleTheme.WAVY) {
-                        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                        val isEnWavy = settings.languageCode == "en"
-                        Text(
-                            text = if (isEnWavy) "Wavy Box Tuning" else "Dalgalı Kutu Ayarları",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = "${if (isEnWavy) "Wave height" else "Dalga sertliği / yüksekliği"}: ${String.format(java.util.Locale.US, "%.1f", settings.wavyAmplitudeDp)} dp",
-                            style = MaterialTheme.typography.labelSmall
-                        )
-                        Slider(
-                            value = settings.wavyAmplitudeDp,
-                            onValueChange = { v -> onUpdateSettings { it.copy(wavyAmplitudeDp = v.coerceIn(1f, 6f)) } },
-                            valueRange = 1f..6f
-                        )
-                        Text(
-                            text = "${if (isEnWavy) "Wave spacing" else "Dalga sıklığı"}: ${String.format(java.util.Locale.US, "%.1f", settings.wavyFrequency)}",
-                            style = MaterialTheme.typography.labelSmall
-                        )
-                        Slider(
-                            value = settings.wavyFrequency,
-                            onValueChange = { v -> onUpdateSettings { it.copy(wavyFrequency = v.coerceIn(2f, 8f)) } },
-                            valueRange = 2f..8f
-                        )
-                    }
+
                     HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1614,6 +1588,91 @@ fun SettingsTab(
                         onReorder = { newList -> onUpdateSettings { it.copy(aiProviderOrder = newList.joinToString(",")) } },
                         onReset = { onUpdateSettings { it.copy(aiProviderOrder = defaultProviderOrder.joinToString(",")) } }
                     )
+
+                    "experimental" -> {
+                        Text(
+                            text = strings.experimentalCategorySubtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = strings.assLightweightPreviewTitle,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = strings.assLightweightPreviewSubtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = settings.lightweightAssPreview,
+                                onCheckedChange = { checked ->
+                                    onUpdateSettings { it.copy(lightweightAssPreview = checked) }
+                                }
+                            )
+                        }
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                        val isEnExp = settings.languageCode == "en"
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = strings.cardStyleWavy,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = if (isEnExp) "Experimental wavy box border style & tuning" else "Deneysel dalgalı kutu stili ve ince ayarları",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = settings.activeCardStyle() == CardStyleTheme.WAVY,
+                                onCheckedChange = { enabled ->
+                                    onUpdateSettings {
+                                        it.copy(
+                                            cardStyleId = if (enabled) CardStyleTheme.WAVY.id else CardStyleTheme.ROUNDED.id
+                                        )
+                                    }
+                                }
+                            )
+                        }
+                        if (settings.activeCardStyle() == CardStyleTheme.WAVY) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = "${if (isEnExp) "Wave height" else "Dalga yüksekliği"}: ${String.format(java.util.Locale.US, "%.1f", settings.wavyAmplitudeDp)} dp",
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                            Slider(
+                                value = settings.wavyAmplitudeDp,
+                                onValueChange = { v -> onUpdateSettings { it.copy(wavyAmplitudeDp = v.coerceIn(1f, 6f)) } },
+                                valueRange = 1f..6f
+                            )
+                            Text(
+                                text = "${if (isEnExp) "Wave spacing" else "Dalga sıklığı"}: ${String.format(java.util.Locale.US, "%.1f", settings.wavyFrequency)}",
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                            Slider(
+                                value = settings.wavyFrequency,
+                                onValueChange = { v -> onUpdateSettings { it.copy(wavyFrequency = v.coerceIn(2f, 8f)) } },
+                                valueRange = 2f..8f
+                            )
+                        }
+                    }
+
                 }
             }
                     }
@@ -1884,81 +1943,3 @@ fun SettingsTab(
     }
 }
 
-@Composable
-private fun OrderEditorSection(
-    title: String,
-    items: List<Pair<String, String>>,
-    moveUpLabel: String,
-    moveDownLabel: String,
-    resetLabel: String,
-    onReorder: (List<String>) -> Unit,
-    onReset: () -> Unit
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold
-            )
-            TextButton(
-                onClick = onReset,
-                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                modifier = Modifier.height(26.dp)
-            ) {
-                Icon(Icons.Default.RestartAlt, contentDescription = null, modifier = Modifier.size(14.dp))
-                Spacer(Modifier.width(3.dp))
-                Text(resetLabel, style = MaterialTheme.typography.labelSmall)
-            }
-        }
-        items.forEachIndexed { idx, (_, label) ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "${idx + 1}. $label",
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.weight(1f)
-                )
-                Row {
-                    IconButton(
-                        enabled = idx > 0,
-                        onClick = {
-                            val next = items.map { it.first }.toMutableList()
-                            val tmp = next[idx - 1]
-                            next[idx - 1] = next[idx]
-                            next[idx] = tmp
-                            onReorder(next)
-                        },
-                        modifier = Modifier.size(28.dp)
-                    ) {
-                        Icon(Icons.Default.ArrowUpward, contentDescription = moveUpLabel, modifier = Modifier.size(16.dp))
-                    }
-                    IconButton(
-                        enabled = idx < items.lastIndex,
-                        onClick = {
-                            val next = items.map { it.first }.toMutableList()
-                            val tmp = next[idx + 1]
-                            next[idx + 1] = next[idx]
-                            next[idx] = tmp
-                            onReorder(next)
-                        },
-                        modifier = Modifier.size(28.dp)
-                    ) {
-                        Icon(Icons.Default.ArrowDownward, contentDescription = moveDownLabel, modifier = Modifier.size(16.dp))
-                    }
-                }
-            }
-        }
-    }
-}
