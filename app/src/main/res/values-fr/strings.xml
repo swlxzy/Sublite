@@ -1,10 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">SubLite</string>
-    <!-- French skeleton localization (falls back to default/values-en where missing) -->
-    <string name="tab_editor">Éditeur</string>
+    <string name="tab_preview">Aperçu</string>
+    <string name="tab_subtitles">Sous-titres</string>
     <string name="tab_compare">Comparer</string>
-    <string name="tab_video">Vidéo</string>
-    <string name="tab_import_export">Importer / Exporter</string>
+    <string name="tab_projects">Projets</string>
     <string name="tab_settings">Paramètres</string>
 </resources>
