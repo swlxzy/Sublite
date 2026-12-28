@@ -1589,6 +1589,8 @@ fun SettingsTab(
                         onReset = { onUpdateSettings { it.copy(aiProviderOrder = defaultProviderOrder.joinToString(",")) } }
                     )
                     }
+                    }
+                    }
 
                     "experimental" -> {
                         Text(
@@ -1672,8 +1674,6 @@ fun SettingsTab(
                                 valueRange = 2f..8f
                             )
                         }
-                    }
-            }
                     }
                 }
                 }
