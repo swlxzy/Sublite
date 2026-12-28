@@ -375,37 +375,96 @@ class MainViewModel : ViewModel() {
         }
     }
 
+
+    private fun listFilesInTreeUri(
+        context: Context,
+        treeUri: Uri,
+        allowedExtensions: Set<String>
+    ): List<String> {
+        val out = mutableListOf<Pair<String, String>>()
+        try {
+            val docId = DocumentsContract.getTreeDocumentId(treeUri)
+            val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, docId)
+            val projection = arrayOf(
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_MIME_TYPE
+            )
+            context.contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+                val idIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                val nameIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                val mimeIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                while (cursor.moveToNext()) {
+                    val childId = if (idIdx >= 0) cursor.getString(idIdx) ?: continue else continue
+                    val name = if (nameIdx >= 0) cursor.getString(nameIdx) ?: continue else continue
+                    val mime = if (mimeIdx >= 0) cursor.getString(mimeIdx) ?: "" else ""
+                    if (mime == DocumentsContract.Document.MIME_TYPE_DIR) continue
+                    val ext = name.substringAfterLast('.', "").lowercase()
+                    if (ext in allowedExtensions) {
+                        val fileUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, childId)
+                        out.add(name to fileUri.toString())
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            // Tree erişim hatası
+        }
+        return out.sortedBy { it.first.lowercase() }.map { it.second }
+    }
+
     fun setFolderVideoTree(context: Context, folderId: String, treeUri: Uri) {
         val repository = repo ?: return
         val name = resolveFolderDisplayName(context, treeUri)
-        val updated = _folders.value.map { f ->
-            if (f.id == folderId) f.copy(videoTreeUri = treeUri.toString(), videoTreeName = name) else f
-        }
-        _folders.value = updated
-        viewModelScope.launch(Dispatchers.IO) {
-            runCatching { repository.saveFolders(updated) }
-        }
-        _statusMessage.value = if (_settings.value.languageCode == "en") {
-            "Video folder linked: $name"
-        } else {
-            "Video klasörü bağlandı: $name"
+        viewModelScope.launch {
+            val found = withContext(Dispatchers.IO) {
+                listFilesInTreeUri(context, treeUri, setOf("mp4", "mkv", "webm", "avi", "mov", "m4v", "ts"))
+            }
+            val updated = _folders.value.map { f ->
+                if (f.id == folderId) {
+                    f.copy(
+                        videoTreeUri = treeUri.toString(),
+                        videoTreeName = name,
+                        videoUris = (f.videoUris + found).distinct()
+                    )
+                } else f
+            }
+            _folders.value = updated
+            withContext(Dispatchers.IO) {
+                runCatching { repository.saveFolders(updated) }
+            }
+            _statusMessage.value = if (_settings.value.languageCode == "en") {
+                "Video folder linked: $name (${found.size} video(s) listed)"
+            } else {
+                "Video klasörü bağlandı: $name (${found.size} video listelendi)"
+            }
         }
     }
 
     fun setFolderSubtitleTree(context: Context, folderId: String, treeUri: Uri) {
         val repository = repo ?: return
         val name = resolveFolderDisplayName(context, treeUri)
-        val updated = _folders.value.map { f ->
-            if (f.id == folderId) f.copy(subtitleTreeUri = treeUri.toString(), subtitleTreeName = name) else f
-        }
-        _folders.value = updated
-        viewModelScope.launch(Dispatchers.IO) {
-            runCatching { repository.saveFolders(updated) }
-        }
-        _statusMessage.value = if (_settings.value.languageCode == "en") {
-            "Subtitle folder linked: $name"
-        } else {
-            "Altyazı klasörü bağlandı: $name"
+        viewModelScope.launch {
+            val found = withContext(Dispatchers.IO) {
+                listFilesInTreeUri(context, treeUri, setOf("ass", "ssa", "srt", "vtt"))
+            }
+            val updated = _folders.value.map { f ->
+                if (f.id == folderId) {
+                    f.copy(
+                        subtitleTreeUri = treeUri.toString(),
+                        subtitleTreeName = name,
+                        subtitleUris = (f.subtitleUris + found).distinct()
+                    )
+                } else f
+            }
+            _folders.value = updated
+            withContext(Dispatchers.IO) {
+                runCatching { repository.saveFolders(updated) }
+            }
+            _statusMessage.value = if (_settings.value.languageCode == "en") {
+                "Subtitle folder linked: $name (${found.size} subtitle(s) listed)"
+            } else {
+                "Altyazı klasörü bağlandı: $name (${found.size} altyazı listelendi)"
+            }
         }
     }
 

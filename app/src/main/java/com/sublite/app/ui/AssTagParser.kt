@@ -665,7 +665,13 @@ fun parseAssCueForRender(
         color3Regex.findAll(tags).lastOrNull()?.let { outlineColor = SubtitleParser.parseAssColor(it.groupValues[1], outlineColor) }
         color4Regex.findAll(tags).lastOrNull()?.let { backColor = SubtitleParser.parseAssColor(it.groupValues[1], backColor) }
         alphaAllRegex.findAll(tags).lastOrNull()?.let { m ->
-            parseAssAlphaOpacity(m.groupValues[1])?.let { alphaMult = it }
+            parseAssAlphaOpacity(m.groupValues[1])?.let { op ->
+                // Distribute \alpha across channels so subsequent \t(\1a/\3a/\4a) transforms work
+                primaryAlpha = op
+                outlineAlpha = op
+                shadowAlpha = op
+                alphaMult = 1f
+            }
         }
         alpha1Regex.findAll(tags).lastOrNull()?.let { m ->
             parseAssAlphaOpacity(m.groupValues[1])?.let { primaryAlpha = it }

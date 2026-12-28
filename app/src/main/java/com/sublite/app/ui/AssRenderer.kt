@@ -58,18 +58,19 @@ fun AssOverlayLayer(
     visualOverride: AssVisualOverride? = null,
     onVisualDragPlayRes: ((dxPlayRes: Float, dyPlayRes: Float) -> Unit)? = null,
     lightweightPreview: Boolean = true,
+    maxAssPreviewLayers: Int = 24,
     modifier: Modifier = Modifier
 ) {
     if (activeCues.isEmpty()) return
 
     // Guard against 14,000-line anime typesetting episodes freezing the device during playback:
     // keep normal dialogue cues intact while capping simultaneous heavy vector/clip layers.
-    val layeredCues = remember(activeCues, lightweightPreview, visualOverride?.cueId) {
+    val layeredCues = remember(activeCues, lightweightPreview, maxAssPreviewLayers, visualOverride?.cueId) {
         val sorted = activeCues.sortedBy { it.layer.toIntOrNull() ?: 0 }
         if (!lightweightPreview || sorted.size <= 16) {
             sorted
         } else {
-            val maxLayers = 24
+            val maxLayers = maxAssPreviewLayers.coerceIn(8, 120)
             val overrideId = visualOverride?.cueId
             val dialoguePriority = ArrayList<SubtitleCue>()
             val heavyEffects = ArrayList<SubtitleCue>()

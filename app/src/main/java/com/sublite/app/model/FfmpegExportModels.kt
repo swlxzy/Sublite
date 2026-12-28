@@ -75,7 +75,7 @@ val BuiltInFfmpegPresets: List<FfmpegScriptPreset> = listOf(
         container = "mkv",
         videoCodec = FfmpegVideoCodec.H264,
         audioCodec = "copy",
-        commandTemplate = "ffmpeg -y -i \"{INPUT}\" -vf \"ass='{SUB}':fontsdir='{FONTS}'\" -c:v libx264 -preset veryfast -crf {CRF} -maxrate {VBITRATE} -bufsize {VBUFSIZE} -c:a {ACODEC} \"{OUTPUT}\""
+        commandTemplate = "ffmpeg -y -i \"{INPUT}\" -vf \"ass='{SUB}':fontsdir='{FONTS}'\" -c:v {VCODEC} -preset veryfast -crf {CRF} -maxrate {VBITRATE} -bufsize {VBUFSIZE} -c:a {ACODEC} \"{OUTPUT}\""
     )
 )
 

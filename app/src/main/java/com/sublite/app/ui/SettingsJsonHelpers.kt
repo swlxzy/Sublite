@@ -72,6 +72,8 @@ fun generalSettingsToJson(settings: AppSettings): String = JSONObject().apply {
     put("tabOrder", settings.tabOrder)
     put("settingsOrder", settings.settingsOrder)
     put("lightweightAssPreview", settings.lightweightAssPreview)
+    put("maxAssPreviewLayers", settings.maxAssPreviewLayers)
+    put("showExportSection", settings.showExportSection)
     put("pinnedSettingsKeys", settings.pinnedSettingsKeys)
     put("bgMode", settings.bgMode)
     put("bgAmbientAnimated", settings.bgAmbientAnimated)
@@ -143,6 +145,8 @@ fun applyGeneralSettingsJson(settings: AppSettings, rawJson: String): Result<App
         tabOrder = obj.optString("tabOrder", settings.tabOrder),
         settingsOrder = obj.optString("settingsOrder", settings.settingsOrder),
         lightweightAssPreview = obj.optBoolean("lightweightAssPreview", settings.lightweightAssPreview),
+        maxAssPreviewLayers = obj.optInt("maxAssPreviewLayers", settings.maxAssPreviewLayers).coerceIn(8, 120),
+        showExportSection = obj.optBoolean("showExportSection", settings.showExportSection),
         pinnedSettingsKeys = obj.optString("pinnedSettingsKeys", settings.pinnedSettingsKeys),
         bgMode = obj.optString("bgMode", settings.bgMode),
         bgAmbientAnimated = obj.optBoolean("bgAmbientAnimated", settings.bgAmbientAnimated),

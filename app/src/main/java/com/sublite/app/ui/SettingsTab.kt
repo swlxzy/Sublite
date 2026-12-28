@@ -22,7 +22,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.outlined.HelpOutline
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.filled.UnfoldMore
 import androidx.compose.ui.draw.clip
 import java.util.Locale
@@ -707,7 +707,7 @@ fun SettingsTab(
                                     modifier = Modifier.size(22.dp)
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Outlined.HelpOutline,
+                                        imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
                                         contentDescription = strings.aiChunkInfoTitle,
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(16.dp)
@@ -1620,6 +1620,45 @@ fun SettingsTab(
                                 checked = settings.lightweightAssPreview,
                                 onCheckedChange = { checked ->
                                     onUpdateSettings { it.copy(lightweightAssPreview = checked) }
+                                }
+                            )
+                        }
+                        val isEnExpCfg = settings.languageCode == "en"
+                        if (settings.lightweightAssPreview) {
+                            Text(
+                                text = "${if (isEnExpCfg) "Max simultaneous ASS layers" else "Maks. eşzamanlı ASS katmanı"}: ${settings.maxAssPreviewLayers}",
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                            Slider(
+                                value = settings.maxAssPreviewLayers.toFloat(),
+                                onValueChange = { v ->
+                                    onUpdateSettings { it.copy(maxAssPreviewLayers = v.toInt().coerceIn(8, 120)) }
+                                },
+                                valueRange = 8f..120f
+                            )
+                        }
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (isEnExpCfg) "Show Export Tool in Projects" else "Export Aracını Göster (Projeler)",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = if (isEnExpCfg) "Shows or hides the FFmpeg script generator in Projects tab" else "Projeler sekmesindeki FFmpeg export aracını açar/kapatır",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = settings.showExportSection,
+                                onCheckedChange = { checked ->
+                                    onUpdateSettings { it.copy(showExportSection = checked) }
                                 }
                             )
                         }

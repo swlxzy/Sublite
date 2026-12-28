@@ -550,7 +550,7 @@ fun ImportExportTab(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    if (settings.defaultExportTreeUri.isNotBlank()) {
+                    if (settings.showExportSection) {
                         OutlinedButton(
                         onClick = { showFfmpegStudio = true },
                         modifier = Modifier.fillMaxWidth()
@@ -786,7 +786,7 @@ fun ImportExportTab(
         )
     }
 
-    if (showFfmpegStudio) {
+    if (settings.showExportSection && showFfmpegStudio) {
         FfmpegExportDialog(
             videoUri = videoUri,
             projectName = currentProject?.name ?: "sublite_project",

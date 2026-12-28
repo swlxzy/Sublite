@@ -230,6 +230,8 @@ data class AppSettings(
     val aiProviderOrder: String = "gemini,deepseek,zai,openai,openrouter,groq,custom",
     val settingsOrder: String = "language,theme,cps,ai,styles,glossary,export,custom,experimental",
     val lightweightAssPreview: Boolean = true,
+    val maxAssPreviewLayers: Int = 24,
+    val showExportSection: Boolean = false,
     val mediaSessionRpcEnabled: Boolean = false,
     val videoSoftwareDecode: Boolean = false,
     val cardStyleId: String = "soft_rounded",

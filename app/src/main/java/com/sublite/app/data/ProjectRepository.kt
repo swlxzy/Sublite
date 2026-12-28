@@ -345,6 +345,8 @@ class ProjectRepository(context: Context) {
             aiProviderOrder = obj.optString("aiProviderOrder", "gemini,deepseek,zai,openai,openrouter,groq,custom").ifBlank { "gemini,deepseek,zai,openai,openrouter,groq,custom" },
             settingsOrder = obj.optString("settingsOrder", "language,theme,cps,ai,styles,glossary,export,custom,experimental").ifBlank { "language,theme,cps,ai,styles,glossary,export,custom,experimental" },
             lightweightAssPreview = obj.optBoolean("lightweightAssPreview", true),
+            maxAssPreviewLayers = obj.optInt("maxAssPreviewLayers", 24).coerceIn(8, 120),
+            showExportSection = obj.optBoolean("showExportSection", false),
             mediaSessionRpcEnabled = obj.optBoolean("mediaSessionRpcEnabled", false),
             videoSoftwareDecode = obj.optBoolean("videoSoftwareDecode", false),
             cardStyleId = obj.optString("cardStyleId", "soft_rounded").ifBlank { "soft_rounded" },
@@ -423,6 +425,8 @@ class ProjectRepository(context: Context) {
             put("aiProviderOrder", settings.aiProviderOrder)
             put("settingsOrder", settings.settingsOrder)
             put("lightweightAssPreview", settings.lightweightAssPreview)
+            put("maxAssPreviewLayers", settings.maxAssPreviewLayers)
+            put("showExportSection", settings.showExportSection)
             put("mediaSessionRpcEnabled", settings.mediaSessionRpcEnabled)
             put("videoSoftwareDecode", settings.videoSoftwareDecode)
             put("cardStyleId", settings.cardStyleId)

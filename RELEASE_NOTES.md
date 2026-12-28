@@ -1,3 +1,21 @@
+# SubLite v6.1.1
+
+### Türkçe
+- **Bağlı Klasör Otomatik Listeleme:** Video veya altyazı klasörü bağlandığında (`setFolderVideoTree` / `setFolderSubtitleTree`) klasör içindeki videolar (`.mp4/.mkv/.webm/.avi/.mov/.m4v/.ts`) ve altyazılar (`.ass/.ssa/.srt/.vtt`) artık otomatik taranıp listeleniyor; elle tek tek dosya seçme zorunluluğu kalktı.
+- **ASS `\alpha` + `\t(\1a/\3a/\4a)` Düzeltmesi:** Kara Effector ve benzeri efekt satırlarında `\alpha&HFF&` değerinin genel çarpanı sıfırda kilitlemesi düzeltildi; artık kanal bazlı animasyonlar (`\1a`, `\3a`, `\4a`) düzgün çalışıyor.
+- **Ayarlanabilir ASS Katman Sınırı (Deneysel):** Sabit 24 katman sınırı yerine **Deneysel** kartından 8–120 arası ayarlanabilir **Maks. Eşzamanlı ASS Katmanı** kaydırıcısı eklendi.
+- **Export Aracını Göster/Gizle (Deneysel):** Projeler sekmesindeki FFmpeg export aracı varsayılan olarak gizlendi; isteyenler **Deneysel** sekmesinden açıp kapatabiliyor. Ayrıca CRF şablonu seçilen codec'e (`{VCODEC}`) göre dinamik hale getirildi.
+- **Temizlik:** `SettingsTab.kt` içindeki deprecated `HelpOutline` ikonu `Icons.AutoMirrored.Outlined.HelpOutline` ile güncellendi.
+
+### English
+- **Auto-List Linked Folders:** Linking a video or subtitle folder now automatically scans and lists supported media/subtitle files inside it via `DocumentsContract`.
+- **ASS `\alpha` + Transform Fix:** Distributed `\alpha` across primary/outline/shadow channels so `\t(\1a/\3a/\4a)` animations render properly instead of staying locked at 0 opacity.
+- **Configurable ASS Layer Limit:** Added a 8–120 layer cap slider inside **Experimental** settings.
+- **Export Toggle & Dynamic Codec:** Added `showExportSection` toggle (default off) in **Experimental** and made the CRF preset use `{VCODEC}` dynamically.
+- **Cleanup:** Replaced deprecated `Icons.Outlined.HelpOutline` with `Icons.AutoMirrored.Outlined.HelpOutline`.
+
+---
+
 # SubLite v6.1.0
 
 ### Türkçe
@@ -37,9 +55,5 @@
 - **Removed Unnecessary Interactive Glow Toggle**: Always keeps interactive touch feedback enabled on the Liquid Glass floating bottom bar and cleaned up the Settings toggle list.
 - **Includes All v6.0.1 Fixes**: Ambient clean base background, ASS top-alignment preservation in live editor, shared `contentGlassBackdrop` crash fix outside `AnimatedContent`, timestamp-first `originalCues` matching, custom theme JSON improvements, faster local LibVLC resume, neutral FFmpeg studio warning text, and `ImportExportTab.kt` build fix.
 
-
-""
-
-""
 
 ""

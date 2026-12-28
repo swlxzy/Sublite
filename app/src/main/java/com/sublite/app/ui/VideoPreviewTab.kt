@@ -355,6 +355,7 @@ fun VideoPreviewTab(
 
                     AssOverlayLayer(
                         lightweightPreview = settings.lightweightAssPreview,
+                        maxAssPreviewLayers = settings.maxAssPreviewLayers,
                         activeCues = activeCues,
                         styles = metadata.styles,
                         scriptInfo = metadata.scriptInfo,
