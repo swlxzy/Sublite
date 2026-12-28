@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -32,18 +33,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.sublite.app.i18n.LocalStrings
 import com.sublite.app.i18n.LocalizedStrings
 import com.sublite.app.model.AppSettings
 import com.sublite.app.model.CardStyleTheme
 import com.sublite.app.model.SubtitleCue
 import com.sublite.app.model.SubtitleFormat
+import com.sublite.app.parser.SubtitleParser
 import com.sublite.app.ui.theme.LocalCardShape
 import com.sublite.app.ui.theme.LocalCardStyle
 import com.sublite.app.ui.theme.subliteCardBorder
 import com.sublite.app.ui.theme.subliteCardContainerColor
 import com.sublite.app.util.CpsCalculator
 import com.sublite.app.util.CpsLevel
-import com.sublite.app.util.SubtitleTime
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable

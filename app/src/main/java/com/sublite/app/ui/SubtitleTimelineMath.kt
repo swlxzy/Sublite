@@ -1,6 +1,7 @@
 package com.sublite.app.ui
 
 import com.sublite.app.model.SubtitleCue
+import kotlin.math.max
 
 /**
  * Pure lane-packing and ruler-step math helpers extracted from SubtitleTimeline.kt.

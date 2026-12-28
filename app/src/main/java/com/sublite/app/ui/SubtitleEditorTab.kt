@@ -701,5 +701,3 @@ fun SubtitleEditorTab(
         )
     }
 }
-
-@OptIn(ExperimentalFoundationApi::class)

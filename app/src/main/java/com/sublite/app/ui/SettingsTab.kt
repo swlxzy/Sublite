@@ -1588,6 +1588,7 @@ fun SettingsTab(
                         onReorder = { newList -> onUpdateSettings { it.copy(aiProviderOrder = newList.joinToString(",")) } },
                         onReset = { onUpdateSettings { it.copy(aiProviderOrder = defaultProviderOrder.joinToString(",")) } }
                     )
+                    }
 
                     "experimental" -> {
                         Text(
@@ -1644,7 +1645,7 @@ fun SettingsTab(
                                 onCheckedChange = { enabled ->
                                     onUpdateSettings {
                                         it.copy(
-                                            cardStyleId = if (enabled) CardStyleTheme.WAVY.id else CardStyleTheme.ROUNDED.id
+                                            cardStyleId = if (enabled) CardStyleTheme.WAVY.id else CardStyleTheme.SOFT_ROUNDED.id
                                         )
                                     }
                                 }
@@ -1672,8 +1673,6 @@ fun SettingsTab(
                             )
                         }
                     }
-
-                }
             }
                     }
                 }
