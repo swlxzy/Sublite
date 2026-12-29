@@ -1,3 +1,17 @@
+# SubLite v6.1.3
+
+### Türkçe
+- **Timeline Kesin Sarma (`setTime(safe, false)`):** Video zaman çizelgesinde `4:07`'ye sarıp başlatınca LibVLC'nin önceki keyframe'e (`4:02` / `3:57`) geri atlama sorunu düzeltildi; oynat tuşuna basınca artık tam sardığın yerden devam ediyor.
+- **Timeline Zoom İyileştirmesi:** Minimum zoom `0.8 → 4 dp/sn` seviyesine çekilerek aşırı sıkışma ve yüzde sıçramaları engellendi; zoom artık oynatma imlecini (`playhead`) merkez alarak akıcı büyüyor/küçülüyor.
+- **Deneysel Sekmesi Toparlandı:** `MediaSession RPC Yayını` ve `Yazılım Kod Çözücü (10-bit Düzeltme)` ayarları `Sözlük & Editör` kartından **Deneysel** kartına taşındı.
+
+### English
+- **Accurate Timeline Seek:** Switched LibVLC `setTime` to accurate mode (`fast=false`) and extended seek guard window to `2s`, preventing jumps back to prior keyframes on seek/play.
+- **Smooth Timeline Zoom:** Raised minimum `dpPerSecond` from `0.8` to `4.0` and anchored zoom on the playhead when following playback.
+- **Experimental Settings Cleanup:** Moved `MediaSession RPC` and `Software Video Decode` toggles into the **Experimental** section.
+
+---
+
 # SubLite v6.1.2
 
 ### Türkçe

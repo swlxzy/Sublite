@@ -288,10 +288,10 @@ internal fun SubLiteApp(
         val safe = if (durationMs > 0L) targetMs.coerceIn(0L, durationMs) else targetMs.coerceAtLeast(0L)
         hasEnded = false
         pendingSeekTargetMs = safe
-        pendingSeekDeadlineMs = System.currentTimeMillis() + 1_200L
+        pendingSeekDeadlineMs = System.currentTimeMillis() + 2_000L
         runCatching {
-            // Fast seek keeps UI & video responsive without multi-second frame decode stalls.
-            mediaPlayer.setTime(safe, true)
+            // Accurate seek (fast=false) prevents LibVLC from snapping 4:07 back to the previous 4:02/3:57 keyframe
+            mediaPlayer.setTime(safe, false)
         }.onFailure {
             runCatching { mediaPlayer.time = safe }
         }
@@ -693,6 +693,9 @@ internal fun SubLiteApp(
                                 runCatching {
                                     if (mediaPlayer.volume < 100) mediaPlayer.volume = 100
                                     if (audioDelayMs != 0L) mediaPlayer.audioDelay = audioDelayMs * 1000L
+                                    pendingSeekTargetMs?.let { target ->
+                                        mediaPlayer.setTime(target, false)
+                                    }
                                 }
                                 mediaPlayer.play()
                             }

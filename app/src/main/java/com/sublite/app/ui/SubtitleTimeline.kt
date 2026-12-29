@@ -109,7 +109,7 @@ fun SubtitleTimeline(
     val onSurface = MaterialTheme.colorScheme.onSurface
     val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
 
-    val minDpPerSec = 0.8f
+    val minDpPerSec = 4f
     val maxDpPerSec = 240f
     val logMin = remember { ln(minDpPerSec.toDouble()).toFloat() }
     val logMax = remember { ln(maxDpPerSec.toDouble()).toFloat() }
@@ -179,14 +179,17 @@ fun SubtitleTimeline(
 
         fun applyZoom(newDpPerSec: Float) {
             val clamped = newDpPerSec.coerceIn(minDpPerSec, maxDpPerSec)
-            val oldCenterMs = viewStartMs + lastVisibleDurationMs / 2f
-            val newPxPerMs = (with(density) { clamped.dp.toPx() } / 1000f).coerceAtLeast(0.0005f)
-            val oldPxPerMs = pxPerMs
-            val approxViewportPx = lastVisibleDurationMs * oldPxPerMs
-            val newVisibleDurationMs = if (approxViewportPx > 1f) approxViewportPx / newPxPerMs else lastVisibleDurationMs
+            val anchorMs = if (followPlayhead) {
+                currentPositionMs.toFloat()
+            } else {
+                viewStartMs + lastVisibleDurationMs / 2f
+            }
+            val newPxPerMs = (with(density) { clamped.dp.toPx() } / 1000f).coerceAtLeast(0.002f)
+            val approxViewportPx = (lastVisibleDurationMs * pxPerMs).coerceAtLeast(100f)
+            val newVisibleDurationMs = (approxViewportPx / newPxPerMs).coerceAtLeast(500f)
             val maxStart = (totalTimelineMs.toFloat() - newVisibleDurationMs).coerceAtLeast(0f)
             dpPerSecond = clamped
-            viewStartMs = (oldCenterMs - newVisibleDurationMs / 2f).coerceIn(0f, maxStart)
+            viewStartMs = (anchorMs - newVisibleDurationMs * (if (followPlayhead) 0.35f else 0.5f)).coerceIn(0f, maxStart)
         }
 
         // Compact header with zoom controls and live drag feedback

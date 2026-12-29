@@ -1458,48 +1458,6 @@ fun SettingsTab(
                             }
                         )
                     }
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(strings.mediaSessionRpcTitle, style = MaterialTheme.typography.titleSmall)
-                            Text(
-                                text = strings.mediaSessionRpcDesc,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Switch(
-                            checked = settings.mediaSessionRpcEnabled,
-                            onCheckedChange = { enabled ->
-                                onUpdateSettings { it.copy(mediaSessionRpcEnabled = enabled) }
-                            }
-                        )
-                    }
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(strings.videoSoftwareDecodeTitle, style = MaterialTheme.typography.titleSmall)
-                            Text(
-                                text = strings.videoSoftwareDecodeDesc,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Switch(
-                            checked = settings.videoSoftwareDecode,
-                            onCheckedChange = { enabled ->
-                                onUpdateSettings { it.copy(videoSoftwareDecode = enabled) }
-                            }
-                        )
-                    }
                 }
             }
                     }
@@ -1664,6 +1622,50 @@ fun SettingsTab(
                                 }
                             )
                         }
+
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(strings.mediaSessionRpcTitle, style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                text = strings.mediaSessionRpcDesc,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = settings.mediaSessionRpcEnabled,
+                            onCheckedChange = { enabled ->
+                                onUpdateSettings { it.copy(mediaSessionRpcEnabled = enabled) }
+                            }
+                        )
+                    }
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(strings.videoSoftwareDecodeTitle, style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                text = strings.videoSoftwareDecodeDesc,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = settings.videoSoftwareDecode,
+                            onCheckedChange = { enabled ->
+                                onUpdateSettings { it.copy(videoSoftwareDecode = enabled) }
+                            }
+                        )
+                    }
+
                         HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                         val isEnExp = settings.languageCode == "en"
                         Row(
