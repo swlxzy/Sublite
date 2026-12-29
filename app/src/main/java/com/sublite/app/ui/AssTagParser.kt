@@ -924,3 +924,134 @@ fun stripAssTagsForPreview(raw: String): AssPreviewTextResult {
         hasHeavyEffect = hasHeavy
     )
 }
+
+/**
+ * Replaces visible text in an ASS/SRT line while preserving every {...} override tag block
+ * losslessly. Treats \N, \n, \h and consecutive whitespace as a single space when matching
+ * visible text (e.g. searching "Mikoto Elementary School" matches
+ * "{\pos(...)}Mikoto Elementary \NSchool").
+ *
+ * If [find] contains '{', '}', or '\', falls back to raw literal regex replace so users can
+ * still edit ASS tags directly when desired.
+ *
+ * Returns the updated raw text, or null if no match occurred.
+ */
+fun replaceVisibleAssText(
+    raw: String,
+    find: String,
+    replace: String,
+    caseSensitive: Boolean,
+    wholeWord: Boolean
+): String? {
+    if (find.isEmpty() || raw.isEmpty()) return null
+    val opts = if (caseSensitive) emptySet() else setOf(RegexOption.IGNORE_CASE)
+
+    // Raw mode when user explicitly searches for ASS syntax
+    if (find.contains('{') || find.contains('}') || find.contains('\\')) {
+        val rawPattern = if (wholeWord) "\\b${Regex.escape(find)}\\b" else Regex.escape(find)
+        val rawRegex = Regex(rawPattern, opts)
+        return if (rawRegex.containsMatchIn(raw)) rawRegex.replace(raw, Regex.escapeReplacement(replace)) else null
+    }
+
+    // Fast path: plain line without ASS tags or line-break escapes
+    if (!raw.contains('{') && !raw.contains("\\N") && !raw.contains("\\n") && !raw.contains("\\h")) {
+        val pattern = if (wholeWord) "\\b${Regex.escape(find)}\\b" else Regex.escape(find)
+        val regex = Regex(pattern, opts)
+        return if (regex.containsMatchIn(raw)) regex.replace(raw, Regex.escapeReplacement(replace)) else null
+    }
+
+    // Build visible text string with parallel rawStart/rawEnd mapping per visible character.
+    val visible = StringBuilder(raw.length.coerceAtMost(512))
+    val visRawStart = IntArray(raw.length)
+    val visRawEnd = IntArray(raw.length)
+    var visLen = 0
+    var inDrawingMode = false
+    var i = 0
+    val n = raw.length
+
+    fun emitChar(ch: Char, rStart: Int, rEnd: Int) {
+        if (ch == ' ' && visLen > 0 && visible[visLen - 1] == ' ') {
+            // Collapse adjacent whitespace / \N into a single virtual space spanning raw range
+            visRawEnd[visLen - 1] = rEnd
+            return
+        }
+        visible.append(ch)
+        visRawStart[visLen] = rStart
+        visRawEnd[visLen] = rEnd
+        visLen++
+    }
+
+    while (i < n) {
+        val ch = raw[i]
+        if (ch == '{') {
+            val close = raw.indexOf('}', i + 1)
+            if (close > i) {
+                val block = raw.substring(i + 1, close)
+                if (block.contains("\\p0")) {
+                    inDrawingMode = false
+                } else if (
+                    block.contains("\\p1") || block.contains("\\p2") ||
+                    block.contains("\\p3") || block.contains("\\p4")
+                ) {
+                    inDrawingMode = true
+                }
+                i = close + 1
+                continue
+            }
+        }
+        if (inDrawingMode) {
+            i++
+            continue
+        }
+        if (ch == '\\' && i + 1 < n) {
+            val next = raw[i + 1]
+            if (next == 'N' || next == 'n' || next == 'h') {
+                emitChar(' ', i, i + 2)
+                i += 2
+                continue
+            }
+        }
+        if (ch == ' ' || ch == '\t') {
+            emitChar(' ', i, i + 1)
+            i++
+            continue
+        }
+        emitChar(ch, i, i + 1)
+        i++
+    }
+
+    if (visLen == 0) return null
+
+    val normalizedFind = find.trim().replace(Regex("\\s+"), " ")
+    if (normalizedFind.isEmpty()) return null
+    val pattern = if (wholeWord) "\\b${Regex.escape(normalizedFind)}\\b" else Regex.escape(normalizedFind)
+    val regex = Regex(pattern, opts)
+    val visibleStr = visible.toString()
+    val matches = regex.findAll(visibleStr).toList()
+    if (matches.isEmpty()) return null
+
+    // Apply matches from right to left so raw indices remain valid
+    val out = StringBuilder(raw)
+    for (m in matches.asReversed()) {
+        val rStart = visRawStart[m.range.first]
+        val rEnd = visRawEnd[m.range.last]
+        // Preserve any inline {...} override tag blocks that appeared inside the matched span
+        val preservedTags = StringBuilder()
+        var scan = rStart
+        while (scan < rEnd) {
+            if (raw[scan] == '{') {
+                val close = raw.indexOf('}', scan + 1)
+                if (close in (scan + 1) until rEnd) {
+                    preservedTags.append(raw, scan, close + 1)
+                    scan = close + 1
+                    continue
+                }
+            }
+            scan++
+        }
+        out.replace(rStart, rEnd, preservedTags.toString() + replace)
+    }
+
+    val updated = out.toString()
+    return if (updated != raw) updated else null
+}

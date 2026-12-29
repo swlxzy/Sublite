@@ -22,6 +22,8 @@ import com.sublite.app.model.SubtitleCue
 import com.sublite.app.model.SubtitleDocumentMetadata
 import com.sublite.app.model.SubtitleFormat
 import com.sublite.app.parser.SubtitleParser
+import com.sublite.app.ui.replaceVisibleAssText
+import com.sublite.app.ui.stripAssTagsForPreview
 import com.sublite.app.util.CpsCalculator
 import com.sublite.app.util.CpsLevel
 import com.sublite.app.util.MediaSessionPublisher
@@ -782,10 +784,14 @@ class MainViewModel : ViewModel() {
 
                     val passQuery = if (query.isBlank()) {
                         true
-                    } else if (wordRegex != null) {
-                        wordRegex.containsMatchIn(c.text)
                     } else {
-                        c.text.contains(query, ignoreCase = !caseSens)
+                        val hasAssSyntax = c.text.contains('{') || c.text.contains("\\N") || c.text.contains("\\n") || c.text.contains("\\h")
+                        val visibleText = if (hasAssSyntax) stripAssTagsForPreview(c.text).cleanText else c.text
+                        if (wordRegex != null) {
+                            wordRegex.containsMatchIn(c.text) || (visibleText !== c.text && wordRegex.containsMatchIn(visibleText))
+                        } else {
+                            c.text.contains(query, ignoreCase = !caseSens) || (visibleText !== c.text && visibleText.contains(query, ignoreCase = !caseSens))
+                        }
                     }
                     if (passQuery) res.add(i)
                 }
@@ -955,18 +961,17 @@ class MainViewModel : ViewModel() {
         if (find.isEmpty()) return
         val current = _cues.value
         var replacedCount = 0
-        val regex = if (wholeWord) {
-            val opts = if (caseSensitive) emptySet() else setOf(RegexOption.IGNORE_CASE)
-            Regex("\\b${Regex.escape(find)}\\b", opts)
-        } else {
-            val opts = if (caseSensitive) emptySet() else setOf(RegexOption.IGNORE_CASE)
-            Regex(Regex.escape(find), opts)
-        }
-
         val updated = current.map { cue ->
-            if (regex.containsMatchIn(cue.text)) {
+            val newText = replaceVisibleAssText(
+                raw = cue.text,
+                find = find,
+                replace = replace,
+                caseSensitive = caseSensitive,
+                wholeWord = wholeWord
+            )
+            if (newText != null) {
                 replacedCount++
-                cue.copy(text = regex.replace(cue.text, replace), isModified = true)
+                cue.copy(text = newText, isModified = true)
             } else cue
         }
         if (replacedCount == 0) {
@@ -1529,7 +1534,7 @@ class MainViewModel : ViewModel() {
                         if (current[i].text != prev[i].text) {
                             if (firstChanged < 0) firstChanged = i
                             // Evict undone source text from cache so re-translating produces a fresh result
-                            aiTranslationCache.remove(prev[i].text.trim())
+                            aiTranslationCache.remove(normalizeAiCacheKey(prev[i].text))
                         }
                     }
                     if (firstChanged >= 0) {

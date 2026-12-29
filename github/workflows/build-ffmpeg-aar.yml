@@ -1,0 +1,69 @@
+name: Build FFmpegKitNext AAR (arm64-v8a)
+
+on:
+  workflow_dispatch:
+    inputs:
+      include_gpl_codecs:
+        description: "Include libx264 & libx265 (GPL)"
+        required: false
+        default: "true"
+      include_libass:
+        description: "Include libass + freetype + harfbuzz (ASS hardsub)"
+        required: false
+        default: "true"
+
+permissions:
+  contents: read
+
+jobs:
+  build-aar:
+    name: Build FFmpegKitNext Android AAR
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            autoconf automake libtool pkg-config \
+            curl git doxygen nasm cmake ninja-build \
+            python3 texinfo yasm gperf meson
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Android SDK & NDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install NDK r26d
+        run: |
+          yes | sdkmanager "ndk;26.3.11579264" || true
+          echo "ANDROID_NDK_ROOT=$ANDROID_SDK_ROOT/ndk/26.3.11579264" >> "$GITHUB_ENV"
+
+      - name: Clone FFmpegKitNext
+        run: |
+          git clone --depth 1 https://github.com/arthenica/ffmpeg-kit-next.git ffmpeg-kit-next
+
+      - name: Build arm64-v8a AAR
+        working-directory: ffmpeg-kit-next
+        run: |
+          FLAGS="--disable-arm-v7a --disable-arm-v7a-neon --disable-x86 --disable-x86-64 --enable-android-media-codec --enable-android-zlib --api-level=26"
+          if [ "${{ github.event.inputs.include_libass }}" = "true" ]; then
+            FLAGS="$FLAGS --enable-libass"
+          fi
+          if [ "${{ github.event.inputs.include_gpl_codecs }}" = "true" ]; then
+            FLAGS="$FLAGS --enable-gpl --enable-x264 --enable-x265"
+          fi
+          echo "Running: ./android.sh $FLAGS"
+          ./android.sh $FLAGS
+
+      - name: Upload AAR artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ffmpeg-kit-next-arm64-v8a-aar
+          path: ffmpeg-kit-next/prebuilt/bundle-android-aar/**/*.aar
+          retention-days: 30

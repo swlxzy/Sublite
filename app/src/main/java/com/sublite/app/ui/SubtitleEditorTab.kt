@@ -121,6 +121,7 @@ fun SubtitleEditorTab(
     var showShiftDialog by remember { mutableStateOf(false) }
     var showAddDialog by remember { mutableStateOf(false) }
     var showTimingDialog by remember { mutableStateOf(false) }
+    var showRangeAiDialog by remember { mutableStateOf(false) }
     var timingSkipSigns by remember { mutableStateOf(true) }
     var timingReport by remember { mutableStateOf<TimingAnalysisReport?>(null) }
     var selectedIndices by remember { mutableStateOf<Set<Int>>(emptySet()) }
@@ -243,6 +244,12 @@ fun SubtitleEditorTab(
                 enabled = cues.isNotEmpty() && aiProgress == null,
                 label = { Text(if (selectedIndices.isNotEmpty()) strings.aiTranslateSelected else strings.aiTranslateAll) },
                 leadingIcon = { Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp)) }
+            )
+            AssistChip(
+                onClick = { showRangeAiDialog = true },
+                enabled = cues.isNotEmpty() && aiProgress == null,
+                label = { Text(if (settings.languageCode == "en") "Range AI" else "Aralıklı Çevir") },
+                leadingIcon = { Icon(Icons.Default.FormatListNumbered, contentDescription = null, modifier = Modifier.size(16.dp)) }
             )
         }
 
@@ -633,6 +640,15 @@ fun SubtitleEditorTab(
                         label = { Text(strings.replaceLabel) },
                         singleLine = true
                     )
+                    Text(
+                        text = if (settings.languageCode == "en") {
+                            "ASS {...} effect tags are preserved automatically on matching lines."
+                        } else {
+                            "Eşleşen satırlardaki ASS {...} efekt etiketleri otomatik korunur."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             },
             confirmButton = {
@@ -642,6 +658,89 @@ fun SubtitleEditorTab(
                 }) { Text(strings.replaceAll) }
             },
             dismissButton = { TextButton(onClick = { showReplaceDialog = false }) { Text(strings.cancel) } }
+        )
+    }
+
+
+    if (showRangeAiDialog) {
+        val defaultStart = (activeCueIndices.firstOrNull()?.plus(1) ?: 1).coerceIn(1, cues.size.coerceAtLeast(1))
+        val defaultEnd = (defaultStart + 49).coerceIn(defaultStart, cues.size.coerceAtLeast(1))
+        var startInput by remember { mutableStateOf(defaultStart.toString()) }
+        var endInput by remember { mutableStateOf(defaultEnd.toString()) }
+        val parsedStart = startInput.trim().toIntOrNull()
+        val parsedEnd = endInput.trim().toIntOrNull()
+        val validRange = if (parsedStart != null && parsedEnd != null && cues.isNotEmpty()) {
+            val s = minOf(parsedStart, parsedEnd).coerceIn(1, cues.size)
+            val e = maxOf(parsedStart, parsedEnd).coerceIn(1, cues.size)
+            s..e
+        } else null
+        val dialogueCount = validRange?.let { r ->
+            ((r.first - 1)..(r.last - 1)).count { cues[it].isDialogue && cues[it].text.isNotBlank() }
+        } ?: 0
+
+        AlertDialog(
+            onDismissRequest = { showRangeAiDialog = false },
+            title = {
+                Text(if (settings.languageCode == "en") "Range AI Translate" else "Aralıklı AI Çeviri")
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = if (settings.languageCode == "en") {
+                            "Enter 1-based line numbers (1–${cues.size}). Uses surrounding dialogue as context and supports Undo."
+                        } else {
+                            "1'den başlayan satır numaralarını girin (1–${cues.size}). Çevre diyalogları bağlam olarak kullanır ve Geri Al destekler."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = startInput,
+                            onValueChange = { startInput = it.filter(Char::isDigit) },
+                            label = { Text(if (settings.languageCode == "en") "Start #" else "Başlangıç #") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = endInput,
+                            onValueChange = { endInput = it.filter(Char::isDigit) },
+                            label = { Text(if (settings.languageCode == "en") "End #" else "Bitiş #") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    if (validRange != null) {
+                        Text(
+                            text = if (settings.languageCode == "en") {
+                                "Will translate $dialogueCount dialogue lines (#${validRange.first}–#${validRange.last})"
+                            } else {
+                                "$dialogueCount diyalog satırı çevrilecek (#${validRange.first}–#${validRange.last})"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = validRange != null && dialogueCount > 0,
+                    onClick = {
+                        validRange?.let { r ->
+                            onAiTranslateBatch(((r.first - 1)..(r.last - 1)).toSet())
+                        }
+                        showRangeAiDialog = false
+                    }
+                ) {
+                    Text(if (settings.languageCode == "en") "Translate" else "Çevir")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRangeAiDialog = false }) { Text(strings.cancel) }
+            }
         )
     }
 
