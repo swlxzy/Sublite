@@ -1,0 +1,48 @@
+package com.sublite.app.i18n
+
+internal val frStrings = enStrings.copy(
+    tabPreview = "Aperçu",
+    tabSubtitles = "Sous-titres",
+    tabCompare = "Comparer",
+    tabProjects = "Projets",
+    tabSettings = "Paramètres",
+    save = "Enregistrer",
+    cancel = "Annuler",
+    delete = "Supprimer",
+    close = "Fermer",
+    reset = "Réinitialiser",
+    apply = "Appliquer",
+    none = "Aucun",
+    ready = "Prêt",
+    saving = "Enregistrement...",
+    settingsHeader = "Paramètres",
+    languageSectionTitle = "Langue de l'application",
+    languageSectionDesc = "Change instantanément la langue de l'interface.",
+    exportFolderSectionTitle = "Dossier d'export par défaut",
+    cpsSectionTitle = "Calcul du CPS",
+    aiSectionTitle = "Traduction IA",
+    themeSectionTitle = "Thème & Apparence",
+    selectThemeLabel = "Choisir un thème",
+    addCustomTheme = "Importer un thème JSON",
+    exitTitle = "Quitter l'application",
+    exitMessage = "Votre travail est enregistré localement mais pas encore exporté. Voulez-vous quitter ?",
+    exitButton = "Quitter",
+    stayButton = "Rester",
+    customization = enStrings.customization.copy(
+        customizationSectionTitle = "Personnalisation & Disposition",
+        customizationSectionDesc = "Personnalisez l'échelle de texte, les couleurs, les animations et l'ordre des onglets.",
+        cardStyleTitle = "Style des cartes",
+        cardStyleSoftRounded = "Arrondi doux",
+        cardStyleSquare = "Carré",
+        cardStyleWavy = "Boîte ondulée",
+        cardStyleLiquidGlass = "Liquid Glass",
+        reducedMotionTitle = "Réduire les animations",
+        reducedMotionDesc = "Désactive le rebond des onglets et les animations de transition.",
+        timelineZoomLabel = "Chronologie",
+        timelineToggleTitle = "Chronologie des sous-titres",
+        themeCopiedToast = "JSON du thème copié",
+        editThemeTitle = "Modifier le thème",
+        subtitleTextContrastLabel = "Contraste du texte des sous-titres"
+    )
+)
+

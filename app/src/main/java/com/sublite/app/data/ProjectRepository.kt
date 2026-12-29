@@ -343,9 +343,48 @@ class ProjectRepository(context: Context) {
             subtitleTextColorHex = obj.optString("subtitleTextColorHex", ""),
             tabOrder = obj.optString("tabOrder", "0,1,2,3,4").ifBlank { "0,1,2,3,4" },
             aiProviderOrder = obj.optString("aiProviderOrder", "gemini,deepseek,zai,openai,openrouter,groq,custom").ifBlank { "gemini,deepseek,zai,openai,openrouter,groq,custom" },
-            settingsOrder = obj.optString("settingsOrder", "language,export,cps,ai,theme,styles,glossary,custom").ifBlank { "language,export,cps,ai,theme,styles,glossary,custom" },
+            settingsOrder = obj.optString("settingsOrder", "language,theme,cps,ai,styles,glossary,export,custom,experimental").ifBlank { "language,theme,cps,ai,styles,glossary,export,custom,experimental" },
+            lightweightAssPreview = obj.optBoolean("lightweightAssPreview", true),
+            maxAssPreviewLayers = obj.optInt("maxAssPreviewLayers", 24).coerceIn(8, 120),
+            showExportSection = obj.optBoolean("showExportSection", false),
             mediaSessionRpcEnabled = obj.optBoolean("mediaSessionRpcEnabled", false),
-            videoSoftwareDecode = obj.optBoolean("videoSoftwareDecode", false)
+            videoSoftwareDecode = obj.optBoolean("videoSoftwareDecode", false),
+            cardStyleId = obj.optString("cardStyleId", "soft_rounded").ifBlank { "soft_rounded" },
+            reducedMotion = obj.optBoolean("reducedMotion", false),
+            showTimelineInPreview = obj.optBoolean("showTimelineInPreview", true),
+            tabIndicatorColorHex = obj.optString("tabIndicatorColorHex", ""),
+            timelineBlockColorHex = obj.optString("timelineBlockColorHex", ""),
+            timelinePlayheadColorHex = obj.optString("timelinePlayheadColorHex", ""),
+            subtitleTextContrast = (obj.optDouble("subtitleTextContrast", 1.0).takeIf { it.isFinite() } ?: 1.0).toFloat().coerceIn(0.45f, 1.4f),
+            glassVariant = obj.optString("glassVariant", "regular").ifBlank { "regular" },
+            glassTintAlpha = (obj.optDouble("glassTintAlpha", 0.0).takeIf { it.isFinite() } ?: 0.0).toFloat().coerceIn(0f, 0.65f),
+            glassInteractive = obj.optBoolean("glassInteractive", true),
+            glassCustomParams = obj.optBoolean("glassCustomParams", false),
+            glassBlurDp = (obj.optDouble("glassBlurDp", 2.5).takeIf { it.isFinite() } ?: 2.5).toFloat().coerceIn(0f, 40f),
+            glassRefractionHeightDp = (obj.optDouble("glassRefractionHeightDp", 12.0).takeIf { it.isFinite() } ?: 12.0).toFloat().coerceIn(0f, 40f),
+            glassRefractionAmountDp = (obj.optDouble("glassRefractionAmountDp", 26.0).takeIf { it.isFinite() } ?: 26.0).toFloat().coerceIn(0f, 60f),
+            glassDispersion = (obj.optDouble("glassDispersion", 0.0).takeIf { it.isFinite() } ?: 0.0).toFloat().coerceIn(0f, 2.0f),
+            glassDimming = (obj.optDouble("glassDimming", 0.0).takeIf { it.isFinite() } ?: 0.0).toFloat().coerceIn(0f, 1.0f),
+            glassMagnification = (obj.optDouble("glassMagnification", 1.0).takeIf { it.isFinite() } ?: 1.0).toFloat().coerceIn(0.8f, 1.5f),
+            glassSaturation = (obj.optDouble("glassSaturation", 1.1).takeIf { it.isFinite() } ?: 1.1).toFloat().coerceIn(0.4f, 2.0f),
+            glassBrightness = (obj.optDouble("glassBrightness", 0.5).takeIf { it.isFinite() } ?: 0.5).toFloat().coerceIn(0f, 1.0f),
+            glassLightAngle = (obj.optDouble("glassLightAngle", -45.0).takeIf { it.isFinite() } ?: -45.0).toFloat().coerceIn(-180f, 180f),
+            glassHighlightIntensity = (obj.optDouble("glassHighlightIntensity", 1.0).takeIf { it.isFinite() } ?: 1.0).toFloat().coerceIn(0f, 2.0f),
+            glassShadowRadiusDp = (obj.optDouble("glassShadowRadiusDp", 30.0).takeIf { it.isFinite() } ?: 30.0).toFloat().coerceIn(0f, 60f),
+            glassShadowOffsetDp = (obj.optDouble("glassShadowOffsetDp", 8.0).takeIf { it.isFinite() } ?: 8.0).toFloat().coerceIn(0f, 24f),
+            glassShadowOpacity = (obj.optDouble("glassShadowOpacity", 0.16).takeIf { it.isFinite() } ?: 0.16).toFloat().coerceIn(0f, 0.6f),
+            glassEnabledTabs = obj.optString("glassEnabledTabs", "0,1,2,3,4"),
+            cardBorderAlpha = obj.optDouble("cardBorderAlpha", 1.0).toFloat().coerceIn(0.05f, 1.0f),
+            tabIndicatorAlpha = obj.optDouble("tabIndicatorAlpha", 0.24).toFloat().coerceIn(0.05f, 0.75f),
+            wavyAmplitudeDp = obj.optDouble("wavyAmplitudeDp", 3.0).toFloat().coerceIn(1.0f, 6.0f),
+            wavyFrequency = obj.optDouble("wavyFrequency", 5.0).toFloat().coerceIn(2.0f, 8.0f),
+            pinnedSettingsKeys = obj.optString("pinnedSettingsKeys", ""),
+            bgMode = obj.optString("bgMode", "solid"),
+            bgAmbientAnimated = obj.optBoolean("bgAmbientAnimated", true),
+            bgSolidColorHex = obj.optString("bgSolidColorHex", ""),
+            bgPhotoUri = obj.optString("bgPhotoUri", ""),
+            bgDimAlpha = obj.optDouble("bgDimAlpha", 0.28).toFloat().coerceIn(0f, 0.85f),
+            bgAmbientSpeed = obj.optString("bgAmbientSpeed", "normal")
         )
     }
 
@@ -385,8 +424,47 @@ class ProjectRepository(context: Context) {
             put("tabOrder", settings.tabOrder)
             put("aiProviderOrder", settings.aiProviderOrder)
             put("settingsOrder", settings.settingsOrder)
+            put("lightweightAssPreview", settings.lightweightAssPreview)
+            put("maxAssPreviewLayers", settings.maxAssPreviewLayers)
+            put("showExportSection", settings.showExportSection)
             put("mediaSessionRpcEnabled", settings.mediaSessionRpcEnabled)
             put("videoSoftwareDecode", settings.videoSoftwareDecode)
+            put("cardStyleId", settings.cardStyleId)
+            put("reducedMotion", settings.reducedMotion)
+            put("showTimelineInPreview", settings.showTimelineInPreview)
+            put("tabIndicatorColorHex", settings.tabIndicatorColorHex)
+            put("timelineBlockColorHex", settings.timelineBlockColorHex)
+            put("timelinePlayheadColorHex", settings.timelinePlayheadColorHex)
+            put("subtitleTextContrast", settings.subtitleTextContrast.toDouble())
+            put("glassVariant", settings.glassVariant)
+            put("glassTintAlpha", settings.glassTintAlpha.toDouble())
+            put("glassInteractive", settings.glassInteractive)
+            put("glassCustomParams", settings.glassCustomParams)
+            put("glassBlurDp", settings.glassBlurDp.toDouble())
+            put("glassRefractionHeightDp", settings.glassRefractionHeightDp.toDouble())
+            put("glassRefractionAmountDp", settings.glassRefractionAmountDp.toDouble())
+            put("glassDispersion", settings.glassDispersion.toDouble())
+            put("glassDimming", settings.glassDimming.toDouble())
+            put("glassMagnification", settings.glassMagnification.toDouble())
+            put("glassSaturation", settings.glassSaturation.toDouble())
+            put("glassBrightness", settings.glassBrightness.toDouble())
+            put("glassLightAngle", settings.glassLightAngle.toDouble())
+            put("glassHighlightIntensity", settings.glassHighlightIntensity.toDouble())
+            put("glassShadowRadiusDp", settings.glassShadowRadiusDp.toDouble())
+            put("glassShadowOffsetDp", settings.glassShadowOffsetDp.toDouble())
+            put("glassShadowOpacity", settings.glassShadowOpacity.toDouble())
+            put("glassEnabledTabs", settings.glassEnabledTabs)
+            put("cardBorderAlpha", settings.cardBorderAlpha.toDouble())
+            put("tabIndicatorAlpha", settings.tabIndicatorAlpha.toDouble())
+            put("wavyAmplitudeDp", settings.wavyAmplitudeDp.toDouble())
+            put("wavyFrequency", settings.wavyFrequency.toDouble())
+            put("pinnedSettingsKeys", settings.pinnedSettingsKeys)
+            put("bgMode", settings.bgMode)
+            put("bgAmbientAnimated", settings.bgAmbientAnimated)
+            put("bgSolidColorHex", settings.bgSolidColorHex)
+            put("bgPhotoUri", settings.bgPhotoUri)
+            put("bgDimAlpha", settings.bgDimAlpha.toDouble())
+            put("bgAmbientSpeed", settings.bgAmbientSpeed)
         }
         atomicWriteText(prefsFile, obj.toString())
     }
@@ -591,5 +669,149 @@ class ProjectRepository(context: Context) {
                 target.writeText(content, Charsets.UTF_8)
             }
         }
+    }
+
+    /**
+     * Full app backup JSON including all AppSettings (theme, Liquid Glass, blur, ambient,
+     * export folder URIs), all ProjectFolder records (IDs + linked video/subtitle tree URIs),
+     * all ProjectInfo records (IDs + videoUri + folderId), and glossary.
+     */
+    fun exportFullAppBackupJson(activeProjectId: String? = null): String {
+        val root = JSONObject()
+        root.put("type", "sublite_full_backup")
+        root.put("version", 1)
+        root.put("exportedAt", System.currentTimeMillis())
+
+        val s = loadSettings()
+        val prefsJson = synchronized(prefsLock) { readPrefsObject().toString() }
+        root.put("settingsJson", prefsJson)
+        root.put("languageCode", s.languageCode)
+
+        val foldersArr = JSONArray()
+        loadFolders().forEach { f ->
+            foldersArr.put(JSONObject().apply {
+                put("id", f.id)
+                put("name", f.name)
+                put("videoTreeUri", f.videoTreeUri)
+                put("videoTreeName", f.videoTreeName)
+                put("subtitleTreeUri", f.subtitleTreeUri)
+                put("subtitleTreeName", f.subtitleTreeName)
+                put("videoUris", JSONArray(f.videoUris))
+                put("subtitleUris", JSONArray(f.subtitleUris))
+                put("createdAt", f.createdAt)
+            })
+        }
+        root.put("folders", foldersArr)
+
+        val projectsArr = JSONArray()
+        loadProjectsIndex().forEach { p ->
+            projectsArr.put(JSONObject().apply {
+                put("id", p.id)
+                put("name", p.name)
+                put("sourceFileName", p.sourceFileName)
+                put("format", p.format.name)
+                put("cueCount", p.cueCount)
+                put("videoUri", p.videoUri)
+                put("folderId", p.folderId)
+                put("lastPositionMs", p.lastPositionMs)
+                put("createdAt", p.createdAt)
+                put("updatedAt", p.updatedAt)
+                put("lastSavedAt", p.lastSavedAt)
+                put("hasUnexportedChanges", p.hasUnexportedChanges)
+            })
+        }
+        root.put("projects", projectsArr)
+
+        if (!activeProjectId.isNullOrBlank()) {
+            root.put("activeProjectId", activeProjectId)
+            root.put("glossary", loadGlossary(activeProjectId))
+        }
+        return root.toString(2)
+    }
+
+    /**
+     * Restores settings, folder IDs/URIs, project index IDs/video links, and optional glossary
+     * from a full backup JSON. Returns count of restored folders + projects.
+     */
+    fun importFullAppBackupJson(rawJson: String): Int {
+        val root = JSONObject(rawJson.trim())
+        val rawSettings = root.optString("settingsJson", "")
+        if (rawSettings.isNotBlank()) {
+            runCatching {
+                val parsed = JSONObject(rawSettings)
+                synchronized(prefsLock) {
+                    val current = readPrefsObject()
+                    val keys = parsed.keys()
+                    while (keys.hasNext()) {
+                        val k = keys.next()
+                        current.put(k, parsed.get(k))
+                    }
+                    atomicWriteText(prefsFile, current.toString())
+                }
+            }
+        }
+        var count = 0
+        root.optJSONArray("folders")?.let { arr ->
+            val restored = mutableListOf<ProjectFolder>()
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val vUris = mutableListOf<String>()
+                o.optJSONArray("videoUris")?.let { va ->
+                    for (j in 0 until va.length()) vUris.add(va.optString(j))
+                }
+                val sUris = mutableListOf<String>()
+                o.optJSONArray("subtitleUris")?.let { sa ->
+                    for (j in 0 until sa.length()) sUris.add(sa.optString(j))
+                }
+                restored.add(
+                    ProjectFolder(
+                        id = o.optString("id"),
+                        name = o.optString("name"),
+                        videoTreeUri = o.optString("videoTreeUri", ""),
+                        videoTreeName = o.optString("videoTreeName", ""),
+                        subtitleTreeUri = o.optString("subtitleTreeUri", ""),
+                        subtitleTreeName = o.optString("subtitleTreeName", ""),
+                        videoUris = vUris,
+                        subtitleUris = sUris,
+                        createdAt = o.optLong("createdAt", System.currentTimeMillis())
+                    )
+                )
+            }
+            if (restored.isNotEmpty()) {
+                val existing = loadFolders().associateBy { it.id }.toMutableMap()
+                restored.forEach { existing[it.id] = it }
+                saveFolders(existing.values.toList())
+                count += restored.size
+            }
+        }
+        root.optJSONArray("projects")?.let { arr ->
+            val existing = loadProjectsIndex().associateBy { it.id }.toMutableMap()
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val pid = o.optString("id").ifBlank { continue }
+                val prev = existing[pid]
+                existing[pid] = ProjectInfo(
+                    id = pid,
+                    name = o.optString("name", prev?.name ?: "Project"),
+                    sourceFileName = o.optString("sourceFileName", prev?.sourceFileName ?: ""),
+                    format = runCatching { SubtitleFormat.valueOf(o.optString("format", "SRT")) }.getOrDefault(prev?.format ?: SubtitleFormat.SRT),
+                    cueCount = o.optInt("cueCount", prev?.cueCount ?: 0),
+                    videoUri = o.optString("videoUri", prev?.videoUri ?: ""),
+                    folderId = o.optString("folderId", prev?.folderId ?: ""),
+                    lastPositionMs = o.optLong("lastPositionMs", prev?.lastPositionMs ?: 0L),
+                    createdAt = o.optLong("createdAt", prev?.createdAt ?: System.currentTimeMillis()),
+                    updatedAt = o.optLong("updatedAt", System.currentTimeMillis()),
+                    lastSavedAt = o.optLong("lastSavedAt", prev?.lastSavedAt ?: 0L),
+                    hasUnexportedChanges = o.optBoolean("hasUnexportedChanges", prev?.hasUnexportedChanges ?: false)
+                )
+                count++
+            }
+            saveProjectsIndex(existing.values.toList())
+        }
+        val activeId = root.optString("activeProjectId", "")
+        if (activeId.isNotBlank() && root.has("glossary")) {
+            saveGlossary(activeId, root.optString("glossary", ""))
+        }
+        return count
     }
 }

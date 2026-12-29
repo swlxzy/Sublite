@@ -1,7 +1,13 @@
 package com.sublite.app.ui
 
 import android.content.Intent
+import android.graphics.SurfaceTexture
 import android.net.Uri
+import android.view.TextureView
+import android.view.View
+import android.view.ViewGroup
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.activity.compose.rememberLauncherForActivityResult
 import com.sublite.app.util.OpenDocumentArgs
 import com.sublite.app.util.OpenDocumentWithInitialUri
@@ -9,6 +15,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -89,7 +96,11 @@ fun VideoPreviewTab(
     onJumpToSubtitleLine: (Int) -> Unit = {},
     onRetryPlayback: () -> Unit,
     onEditCue: (Int) -> Unit,
-    onSaveCueText: (Int, String) -> Unit = { _, _ -> }
+    onSaveCueText: (Int, String) -> Unit = { _, _ -> },
+    onUpdateCueTiming: (Int, Long, Long) -> Unit = { _, _, _ -> },
+    floatingBottomBar: Boolean = false,
+    hasFirstFrame: Boolean = true,
+    onFirstFrameRendered: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val strings = LocalStrings.current
@@ -134,10 +145,25 @@ fun VideoPreviewTab(
         } else if (visualOverride?.cueId != primaryActiveCue.id) {
             val baseStyle = metadata.styles[primaryActiveCue.style] ?: metadata.styles["Default"] ?: com.sublite.app.model.AssStyle()
             val parsed = parseAssCueForRender(primaryActiveCue.text, baseStyle, 1f, 1f)
+            val resW = metadata.scriptInfo.playResX.coerceAtLeast(1f)
+            val resH = metadata.scriptInfo.playResY.coerceAtLeast(1f)
+            val marginV = (primaryActiveCue.marginV.toIntOrNull()?.takeIf { it > 0 } ?: baseStyle.marginV).toFloat().coerceIn(0f, resH * 0.45f)
+            val marginL = (primaryActiveCue.marginL.toIntOrNull()?.takeIf { it > 0 } ?: baseStyle.marginL).toFloat().coerceIn(0f, resW * 0.45f)
+            val marginR = (primaryActiveCue.marginR.toIntOrNull()?.takeIf { it > 0 } ?: baseStyle.marginR).toFloat().coerceIn(0f, resW * 0.45f)
+            val defaultX = when (parsed.alignment) {
+                1, 4, 7 -> marginL
+                3, 6, 9 -> resW - marginR
+                else -> resW / 2f
+            }
+            val defaultY = when (parsed.alignment) {
+                7, 8, 9 -> marginV.coerceAtLeast(resH * 0.06f)
+                4, 5, 6 -> resH / 2f
+                else -> (resH - marginV).coerceAtMost(resH * 0.94f)
+            }
             visualOverride = AssVisualOverride(
                 cueId = primaryActiveCue.id,
-                posX = parsed.posX ?: (metadata.scriptInfo.playResX / 2f),
-                posY = parsed.posY ?: (metadata.scriptInfo.playResY * 0.85f),
+                posX = parsed.posX ?: defaultX,
+                posY = parsed.posY ?: defaultY,
                 fontSize = parsed.rawFontSize,
                 rotZ = -parsed.rotZ,
                 rotX = parsed.rotX,
@@ -262,12 +288,45 @@ fun VideoPreviewTab(
                             }
                         }
                 ) {
+                    val currentOnFirstFrame by rememberUpdatedState(onFirstFrameRendered)
                     AndroidView(
                         modifier = Modifier.fillMaxSize(),
                         factory = { ctx ->
                             VLCVideoLayout(ctx).apply {
                                 keepScreenOn = true
+                                setBackgroundColor(android.graphics.Color.BLACK)
                                 mediaPlayer.attachViews(this, null, false, true)
+                                // Hook into the child TextureView created by LibVLC without replacing its listener,
+                                // so we can drop the black curtain the exact instant a real video frame is painted.
+                                post {
+                                    findFirstTextureView(this)?.let { tv ->
+                                        tv.isOpaque = false
+                                        val existing = tv.surfaceTextureListener
+                                        var notified = false
+                                        if (tv.isAvailable && (tv.surfaceTexture?.timestamp ?: 0L) > 0L) {
+                                            notified = true
+                                            currentOnFirstFrame()
+                                        }
+                                        tv.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                                            override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) {
+                                                existing?.onSurfaceTextureAvailable(st, w, h)
+                                            }
+                                            override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) {
+                                                existing?.onSurfaceTextureSizeChanged(st, w, h)
+                                            }
+                                            override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
+                                                return existing?.onSurfaceTextureDestroyed(st) ?: true
+                                            }
+                                            override fun onSurfaceTextureUpdated(st: SurfaceTexture) {
+                                                existing?.onSurfaceTextureUpdated(st)
+                                                if (!notified && st.timestamp > 0L) {
+                                                    notified = true
+                                                    currentOnFirstFrame()
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         },
                         update = {
@@ -279,7 +338,24 @@ fun VideoPreviewTab(
                         }
                     )
 
+                    // Pure black curtain over TextureView until LibVLC draws the first real frame
+                    // (prevents Android's opaque white initial TextureView buffer flash on load/start).
+                    val curtainAlpha by animateFloatAsState(
+                        targetValue = if (hasFirstFrame) 0f else 1f,
+                        animationSpec = tween(durationMillis = if (hasFirstFrame) 200 else 0),
+                        label = "videoFirstFrameCurtain"
+                    )
+                    if (curtainAlpha > 0.01f) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color.Black.copy(alpha = curtainAlpha))
+                        )
+                    }
+
                     AssOverlayLayer(
+                        lightweightPreview = settings.lightweightAssPreview,
+                        maxAssPreviewLayers = settings.maxAssPreviewLayers,
                         activeCues = activeCues,
                         styles = metadata.styles,
                         scriptInfo = metadata.scriptInfo,
@@ -750,6 +826,24 @@ fun VideoPreviewTab(
             }
         }
 
+        // Interactive horizontal subtitle timeline below the video preview
+        if (settings.showTimelineInPreview) {
+            SubtitleTimeline(
+                cues = cues,
+                activeCueIndices = activeCueIndices,
+                currentPositionMs = if (isScrubbing) scrubPosMs else currentPositionMs,
+                durationMs = durationMs,
+                isPlaying = isPlaying,
+                zoomLabel = strings.timelineZoomLabel,
+                hintText = strings.timelineHint,
+                longPressHint = strings.timelineLongPressHint,
+                customBlockColorHex = settings.timelineBlockColorHex,
+                customPlayheadColorHex = settings.timelinePlayheadColorHex,
+                onSeekTo = { ms -> onSeekTo(ms) },
+                onUpdateCueTiming = onUpdateCueTiming
+            )
+        }
+
         // Compact fixed transport controls bar below the stage
         Surface(
             modifier = Modifier.fillMaxWidth(),
@@ -757,7 +851,17 @@ fun VideoPreviewTab(
             tonalElevation = 0.dp
         ) {
             Column(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                    .then(
+                        if (floatingBottomBar) {
+                            Modifier
+                                .navigationBarsPadding()
+                                .padding(bottom = 86.dp)
+                        } else {
+                            Modifier
+                        }
+                    ),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 if (videoUri != null && durationMs > 0L) {
@@ -1056,4 +1160,15 @@ private fun SyncOffsetControl(
             }
         }
     }
+}
+
+private fun findFirstTextureView(view: View): TextureView? {
+    if (view is TextureView) return view
+    if (view is ViewGroup) {
+        for (i in 0 until view.childCount) {
+            val found = findFirstTextureView(view.getChildAt(i))
+            if (found != null) return found
+        }
+    }
+    return null
 }

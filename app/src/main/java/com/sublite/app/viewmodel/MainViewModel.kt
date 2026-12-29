@@ -375,37 +375,96 @@ class MainViewModel : ViewModel() {
         }
     }
 
+
+    private fun listFilesInTreeUri(
+        context: Context,
+        treeUri: Uri,
+        allowedExtensions: Set<String>
+    ): List<String> {
+        val out = mutableListOf<Pair<String, String>>()
+        try {
+            val docId = DocumentsContract.getTreeDocumentId(treeUri)
+            val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, docId)
+            val projection = arrayOf(
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_MIME_TYPE
+            )
+            context.contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+                val idIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                val nameIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                val mimeIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                while (cursor.moveToNext()) {
+                    val childId = if (idIdx >= 0) cursor.getString(idIdx) ?: continue else continue
+                    val name = if (nameIdx >= 0) cursor.getString(nameIdx) ?: continue else continue
+                    val mime = if (mimeIdx >= 0) cursor.getString(mimeIdx) ?: "" else ""
+                    if (mime == DocumentsContract.Document.MIME_TYPE_DIR) continue
+                    val ext = name.substringAfterLast('.', "").lowercase()
+                    if (ext in allowedExtensions) {
+                        val fileUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, childId)
+                        out.add(name to fileUri.toString())
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            // Tree erişim hatası
+        }
+        return out.sortedBy { it.first.lowercase() }.map { it.second }
+    }
+
     fun setFolderVideoTree(context: Context, folderId: String, treeUri: Uri) {
         val repository = repo ?: return
         val name = resolveFolderDisplayName(context, treeUri)
-        val updated = _folders.value.map { f ->
-            if (f.id == folderId) f.copy(videoTreeUri = treeUri.toString(), videoTreeName = name) else f
-        }
-        _folders.value = updated
-        viewModelScope.launch(Dispatchers.IO) {
-            runCatching { repository.saveFolders(updated) }
-        }
-        _statusMessage.value = if (_settings.value.languageCode == "en") {
-            "Video folder linked: $name"
-        } else {
-            "Video klasörü bağlandı: $name"
+        viewModelScope.launch {
+            val found = withContext(Dispatchers.IO) {
+                listFilesInTreeUri(context, treeUri, setOf("mp4", "mkv", "webm", "avi", "mov", "m4v", "ts"))
+            }
+            val updated = _folders.value.map { f ->
+                if (f.id == folderId) {
+                    f.copy(
+                        videoTreeUri = treeUri.toString(),
+                        videoTreeName = name,
+                        videoUris = (f.videoUris + found).distinct()
+                    )
+                } else f
+            }
+            _folders.value = updated
+            withContext(Dispatchers.IO) {
+                runCatching { repository.saveFolders(updated) }
+            }
+            _statusMessage.value = if (_settings.value.languageCode == "en") {
+                "Video folder linked: $name (${found.size} video(s) listed)"
+            } else {
+                "Video klasörü bağlandı: $name (${found.size} video listelendi)"
+            }
         }
     }
 
     fun setFolderSubtitleTree(context: Context, folderId: String, treeUri: Uri) {
         val repository = repo ?: return
         val name = resolveFolderDisplayName(context, treeUri)
-        val updated = _folders.value.map { f ->
-            if (f.id == folderId) f.copy(subtitleTreeUri = treeUri.toString(), subtitleTreeName = name) else f
-        }
-        _folders.value = updated
-        viewModelScope.launch(Dispatchers.IO) {
-            runCatching { repository.saveFolders(updated) }
-        }
-        _statusMessage.value = if (_settings.value.languageCode == "en") {
-            "Subtitle folder linked: $name"
-        } else {
-            "Altyazı klasörü bağlandı: $name"
+        viewModelScope.launch {
+            val found = withContext(Dispatchers.IO) {
+                listFilesInTreeUri(context, treeUri, setOf("ass", "ssa", "srt", "vtt"))
+            }
+            val updated = _folders.value.map { f ->
+                if (f.id == folderId) {
+                    f.copy(
+                        subtitleTreeUri = treeUri.toString(),
+                        subtitleTreeName = name,
+                        subtitleUris = (f.subtitleUris + found).distinct()
+                    )
+                } else f
+            }
+            _folders.value = updated
+            withContext(Dispatchers.IO) {
+                runCatching { repository.saveFolders(updated) }
+            }
+            _statusMessage.value = if (_settings.value.languageCode == "en") {
+                "Subtitle folder linked: $name (${found.size} subtitle(s) listed)"
+            } else {
+                "Altyazı klasörü bağlandı: $name (${found.size} altyazı listelendi)"
+            }
         }
     }
 
@@ -803,6 +862,22 @@ class MainViewModel : ViewModel() {
         } else {
             "Satır #${index + 1} güncellendi"
         }
+    }
+
+    fun updateCueTiming(index: Int, newStartMs: Long, newEndMs: Long) {
+        val current = _cues.value
+        if (index !in current.indices) return
+        val before = current[index]
+        val safeStart = newStartMs.coerceAtLeast(0L)
+        val safeEnd = newEndMs.coerceAtLeast(safeStart + 100L)
+        if (before.startMs == safeStart && before.endMs == safeEnd) return
+        val after = before.copy(
+            startMs = safeStart,
+            endMs = safeEnd,
+            isModified = true
+        )
+        pushUndo(UndoAction.EditCue(index, before, after))
+        applyListUpdate(current.toMutableList().apply { set(index, after) })
     }
 
     fun addCueAfter(afterIndex: Int, startMs: Long, endMs: Long, text: String) {
@@ -1245,8 +1320,8 @@ class MainViewModel : ViewModel() {
                 0,
                 total,
                 if (isResuming) {
-                    if (s.languageCode == "en") "Resuming with last 20 translated dialogues as context..."
-                    else "Kaldığı yerden devam ediliyor (son 20 diyalog bağlam)..."
+                    if (s.languageCode == "en") "Resuming with last 50 translated dialogues as context..."
+                    else "Kaldığı yerden devam ediliyor (son 50 diyalog bağlam)..."
                 } else {
                     ""
                 }
@@ -1289,26 +1364,38 @@ class MainViewModel : ViewModel() {
 
                         val firstIdx = chunk.first()
                         val lastIdx = chunk.last()
-                        // On the very first resumed chunk, load up to 75 previously translated dialogues as context.
-                        // On every regular chunk, always check the previous 10 dialogue lines.
-                        val prevContextCount = if (isResuming && chunkIdx == 0) 20 else 10
+                        // Boosted background context: 50 dialogues on resume, 25 on regular chunks.
+                        // Pair original source -> translated text so addressee ("you" -> sen/siz) & tone stay consistent.
+                        val origSnapshot = _originalCues.value
+                        val prevContextCount = if (isResuming && chunkIdx == 0) 50 else 25
                         val prevContext = ArrayList<String>(prevContextCount)
                         var pIdx = firstIdx - 1
                         while (pIdx >= 0 && prevContext.size < prevContextCount) {
                             val item = working[pIdx]
                             if (item.isDialogue && item.text.isNotBlank()) {
-                                prevContext.add(item.text)
+                                val srcText = com.sublite.app.OriginalTextMatcher.findOriginalText(
+                                    cues = working,
+                                    targetIndex = pIdx,
+                                    originalCues = origSnapshot
+                                )?.trim()
+                                val entry = if (!srcText.isNullOrBlank() && srcText != item.text.trim()) {
+                                    "$srcText => ${item.text.trim()}"
+                                } else {
+                                    item.text.trim()
+                                }
+                                prevContext.add(entry)
                             }
                             pIdx--
                         }
                         prevContext.reverse()
 
-                        val nextContext = ArrayList<String>(3)
+                        val nextContextCount = 10
+                        val nextContext = ArrayList<String>(nextContextCount)
                         var nIdx = lastIdx + 1
-                        while (nIdx < working.size && nextContext.size < 3) {
+                        while (nIdx < working.size && nextContext.size < nextContextCount) {
                             val item = working[nIdx]
                             if (item.isDialogue && item.text.isNotBlank()) {
-                                nextContext.add(item.text)
+                                nextContext.add(item.text.trim())
                             }
                             nIdx++
                         }
@@ -1434,6 +1521,34 @@ class MainViewModel : ViewModel() {
             is UndoAction.BatchSnapshot -> {
                 redoStack.addLast(UndoAction.BatchSnapshot(action.label, current))
                 applyListUpdate(action.previousCues)
+                if (action.label == "AI Translate") {
+                    val prev = action.previousCues
+                    var firstChanged = -1
+                    val limit = minOf(current.size, prev.size)
+                    for (i in 0 until limit) {
+                        if (current[i].text != prev[i].text) {
+                            if (firstChanged < 0) firstChanged = i
+                            // Evict undone source text from cache so re-translating produces a fresh result
+                            aiTranslationCache.remove(prev[i].text.trim())
+                        }
+                    }
+                    if (firstChanged >= 0) {
+                        lastAiTranslatedIndex = (firstChanged - 1).coerceAtLeast(-1)
+                    } else {
+                        lastAiTranslatedIndex = -1
+                    }
+                    val repository = repo
+                    val projectId = _currentProject.value?.id
+                    if (repository != null && projectId != null) {
+                        val rolledBackState = AiTranslationState(
+                            lastTranslatedIndex = lastAiTranslatedIndex,
+                            translationCache = HashMap(aiTranslationCache)
+                        )
+                        viewModelScope.launch(Dispatchers.IO) {
+                            runCatching { repository.saveAiState(projectId, rolledBackState) }
+                        }
+                    }
+                }
             }
         }
         syncUndoRedoFlags()
@@ -1861,5 +1976,21 @@ class MainViewModel : ViewModel() {
             }
         }
         return uri.lastPathSegment?.substringAfterLast('/')
+    }
+
+    fun exportFullBackupJson(): String {
+        return repo?.exportFullAppBackupJson(_currentProject.value?.id).orEmpty()
+    }
+
+    fun importFullBackupJson(rawJson: String): Result<Int> = runCatching {
+        val r = repo ?: return@runCatching 0
+        val count = r.importFullAppBackupJson(rawJson)
+        _settings.value = r.loadSettings()
+        _folders.value = r.loadFolders()
+        _projects.value = r.loadProjectsIndex()
+        _currentProject.value?.id?.let { id ->
+            _glossary.value = r.loadGlossary(id)
+        }
+        count
     }
 }

@@ -14,7 +14,15 @@ import androidx.compose.material.icons.filled.VideoFile
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import com.sublite.app.model.ProjectFolder
+import com.sublite.app.model.CardStyleTheme
 import com.sublite.app.ui.theme.LocalCardBorder
+import com.sublite.app.ui.theme.LocalCardShape
+import com.sublite.app.ui.theme.LocalCardStyle
+import com.sublite.app.ui.theme.subliteCardBorder
+import com.sublite.app.ui.theme.subliteCardContainerColor
+import com.sublite.app.ui.theme.subliteGlassSurface
+import com.sublite.app.ui.theme.subliteFilterChipBorder
+import com.sublite.app.ui.theme.subliteFilterChipColors
 import com.sublite.app.util.CreateDocumentArgs
 import com.sublite.app.util.CreateDocumentWithInitialUri
 import com.sublite.app.util.OpenDocumentArgs
@@ -34,6 +42,7 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -77,15 +86,20 @@ fun ImportExportTab(
     onExportUri: (android.net.Uri, SubtitleFormat) -> Unit,
     onExportBackupUri: (android.net.Uri) -> Unit,
     onImportBackupUri: (android.net.Uri) -> Unit,
-    onAutoExportSuffixChange: (String) -> Unit = {}
+    onAutoExportSuffixChange: (String) -> Unit = {},
+    videoUri: Uri? = null
 ) {
     val context = LocalContext.current
     val strings = LocalStrings.current
     val cardBorder = LocalCardBorder.current
+    val cardShape = LocalCardShape.current
+    val cardStyle = LocalCardStyle.current
+    val cardContainerColor = subliteCardContainerColor()
 
     var activeFolderId by remember { mutableStateOf<String?>(null) }
     var showCreateFolderDialog by remember { mutableStateOf(false) }
     var deleteFolderTarget by remember { mutableStateOf<ProjectFolder?>(null) }
+    var showFfmpegStudio by remember { mutableStateOf(false) }
 
     val activeFolder = remember(folders, activeFolderId) {
         folders.firstOrNull { it.id == activeFolderId }
@@ -206,9 +220,12 @@ fun ImportExportTab(
         // Active Project & Save Status Card
         item {
             Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = cardBorder
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .subliteGlassSurface(shape = cardShape),
+                shape = cardShape,
+                colors = CardDefaults.cardColors(containerColor = cardContainerColor),
+                border = subliteCardBorder()
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
@@ -249,9 +266,12 @@ fun ImportExportTab(
         // Project Folders Section (Multi-Video & Multi-Subtitle scoped folders)
         item {
             Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = cardBorder
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .subliteGlassSurface(shape = cardShape),
+                shape = cardShape,
+                colors = CardDefaults.cardColors(containerColor = cardContainerColor),
+                border = subliteCardBorder()
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
@@ -289,13 +309,17 @@ fun ImportExportTab(
                         ) {
                             FilterChip(
                                 selected = activeFolderId == null,
+                                colors = subliteFilterChipColors(),
+                                border = subliteFilterChipBorder(activeFolderId == null),
                                 onClick = { activeFolderId = null },
                                 label = { Text(strings.allProjectsFilter) }
                             )
                             folders.forEach { folder ->
                                 FilterChip(
-                                    selected = activeFolderId == folder.id,
-                                    onClick = { activeFolderId = folder.id },
+                                selected = activeFolderId == folder.id,
+                                colors = subliteFilterChipColors(),
+                                border = subliteFilterChipBorder(activeFolderId == folder.id),
+                                onClick = { activeFolderId = folder.id },
                                     label = { Text(folder.name) }
                                 )
                             }
@@ -447,9 +471,12 @@ fun ImportExportTab(
         // Import & Create Actions
         item {
             Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = cardBorder
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .subliteGlassSurface(shape = cardShape),
+                shape = cardShape,
+                colors = CardDefaults.cardColors(containerColor = cardContainerColor),
+                border = subliteCardBorder()
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
@@ -488,9 +515,12 @@ fun ImportExportTab(
         // Export & Backup Actions
         item {
             Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = cardBorder
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .subliteGlassSurface(shape = cardShape),
+                shape = cardShape,
+                colors = CardDefaults.cardColors(containerColor = cardContainerColor),
+                border = subliteCardBorder()
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
@@ -520,8 +550,19 @@ fun ImportExportTab(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    if (settings.defaultExportTreeUri.isNotBlank()) {
-                        Button(
+                    if (settings.showExportSection) {
+                        OutlinedButton(
+                        onClick = { showFfmpegStudio = true },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.Terminal, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            if (settings.languageCode == "en") "FFmpeg Video Export Studio (v6)"
+                            else "FFmpeg Video Export Studio (v6)"
+                        )
+                    }
+                    Button(
                             onClick = onQuickExportDefaultFolder,
                             enabled = !isBusy && cueCount > 0,
                             modifier = Modifier.fillMaxWidth()
@@ -624,11 +665,13 @@ fun ImportExportTab(
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .subliteGlassSurface(shape = cardShape)
                     .clickable(enabled = !isCurrent && !isBusy) { onSwitchProject(proj) },
-                border = if (isCurrent) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else cardBorder,
+                shape = cardShape,
+                border = if (isCurrent) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else subliteCardBorder(),
                 colors = CardDefaults.cardColors(
                     containerColor = if (isCurrent) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-                    else MaterialTheme.colorScheme.surface
+                    else cardContainerColor
                 )
             ) {
                 Row(
@@ -677,13 +720,17 @@ fun ImportExportTab(
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(
-                            selected = selectedFmt == SubtitleFormat.ASS,
-                            onClick = { selectedFmt = SubtitleFormat.ASS },
+                                selected = selectedFmt == SubtitleFormat.ASS,
+                                colors = subliteFilterChipColors(),
+                                border = subliteFilterChipBorder(selectedFmt == SubtitleFormat.ASS),
+                                onClick = { selectedFmt = SubtitleFormat.ASS },
                             label = { Text("ASS") }
                         )
                         FilterChip(
-                            selected = selectedFmt == SubtitleFormat.SRT,
-                            onClick = { selectedFmt = SubtitleFormat.SRT },
+                                selected = selectedFmt == SubtitleFormat.SRT,
+                                colors = subliteFilterChipColors(),
+                                border = subliteFilterChipBorder(selectedFmt == SubtitleFormat.SRT),
+                                onClick = { selectedFmt = SubtitleFormat.SRT },
                             label = { Text("SRT") }
                         )
                     }
@@ -736,6 +783,16 @@ fun ImportExportTab(
                 }) { Text(strings.delete) }
             },
             dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text(strings.cancel) } }
+        )
+    }
+
+    if (settings.showExportSection && showFfmpegStudio) {
+        FfmpegExportDialog(
+            videoUri = videoUri,
+            projectName = currentProject?.name ?: "sublite_project",
+            subtitleExtension = metadata.format.name.lowercase(),
+            isEn = settings.languageCode == "en",
+            onDismiss = { showFfmpegStudio = false }
         )
     }
 

@@ -7,6 +7,18 @@ enum class SubtitleFormat {
     SRT, ASS, SSA
 }
 
+enum class CardStyleTheme(val id: String) {
+    SOFT_ROUNDED("soft_rounded"),
+    SQUARE("square"),
+    WAVY("wavy"),
+    LIQUID_GLASS("liquid_glass");
+
+    companion object {
+        fun fromId(id: String): CardStyleTheme =
+            entries.firstOrNull { it.id.equals(id, ignoreCase = true) } ?: SOFT_ROUNDED
+    }
+}
+
 data class AssStyle(
     val name: String = "Default",
     val fontName: String = "Arial",
@@ -216,10 +228,57 @@ data class AppSettings(
     val subtitleTextColorHex: String = "",
     val tabOrder: String = "0,1,2,3,4",
     val aiProviderOrder: String = "gemini,deepseek,zai,openai,openrouter,groq,custom",
-    val settingsOrder: String = "language,export,cps,ai,theme,styles,glossary,custom",
+    val settingsOrder: String = "language,theme,cps,ai,styles,glossary,export,custom,experimental",
+    val lightweightAssPreview: Boolean = true,
+    val maxAssPreviewLayers: Int = 24,
+    val showExportSection: Boolean = false,
     val mediaSessionRpcEnabled: Boolean = false,
-    val videoSoftwareDecode: Boolean = false
+    val videoSoftwareDecode: Boolean = false,
+    val cardStyleId: String = "soft_rounded",
+    val reducedMotion: Boolean = false,
+    val showTimelineInPreview: Boolean = true,
+    val tabIndicatorColorHex: String = "",
+    val timelineBlockColorHex: String = "",
+    val timelinePlayheadColorHex: String = "",
+    val subtitleTextContrast: Float = 1.0f,
+    val glassVariant: String = "regular", // "regular", "clear", "clear_dimmed"
+    val glassTintAlpha: Float = 0.0f,
+    val glassInteractive: Boolean = true,
+    val glassCustomParams: Boolean = false,
+    val glassBlurDp: Float = 2.5f,
+    val glassRefractionHeightDp: Float = 12.0f,
+    val glassRefractionAmountDp: Float = 26.0f,
+    val glassDispersion: Float = 0.0f,
+    val glassDimming: Float = 0.0f,
+    val glassMagnification: Float = 1.0f,
+    val glassSaturation: Float = 1.1f,
+    val glassBrightness: Float = 0.5f,
+    val glassLightAngle: Float = -45f,
+    val glassHighlightIntensity: Float = 1.0f,
+    val glassShadowRadiusDp: Float = 30f,
+    val glassShadowOffsetDp: Float = 8f,
+    val glassShadowOpacity: Float = 0.16f,
+    val glassEnabledTabs: String = "0,1,2,3,4",
+    val cardBorderAlpha: Float = 1.0f,
+    val tabIndicatorAlpha: Float = 0.24f,
+    val wavyAmplitudeDp: Float = 3.0f,
+    val wavyFrequency: Float = 5.0f,
+    val pinnedSettingsKeys: String = "",
+    val bgMode: String = "solid", // "solid", "ambient", "photo"
+    val bgAmbientAnimated: Boolean = true,
+    val bgSolidColorHex: String = "",
+    val bgPhotoUri: String = "",
+    val bgDimAlpha: Float = 0.28f,
+    val bgAmbientSpeed: String = "normal" // "slow", "normal", "fast"
 ) {
+    fun activeCardStyle(): CardStyleTheme = CardStyleTheme.fromId(cardStyleId)
+
+    fun isGlassEnabledForTab(tabId: Int): Boolean {
+        if (activeCardStyle() != CardStyleTheme.LIQUID_GLASS) return false
+        if (glassEnabledTabs.isBlank()) return false
+        return glassEnabledTabs.split(",").any { it.trim().toIntOrNull() == tabId }
+    }
+
     fun activeAiProvider(): AiProvider = AiProvider.fromId(aiProviderId)
 
     fun apiKeyFor(provider: AiProvider): String {

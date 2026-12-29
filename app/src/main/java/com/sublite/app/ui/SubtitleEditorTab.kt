@@ -53,6 +53,15 @@ import com.sublite.app.parser.SubtitleParser
 import com.sublite.app.util.CpsCalculator
 import com.sublite.app.util.CpsLevel
 import com.sublite.app.ui.theme.LocalCardBorder
+import com.sublite.app.ui.theme.LocalCardShape
+import com.sublite.app.ui.theme.LocalCardStyle
+import com.sublite.app.ui.theme.subliteCardBorder
+import com.sublite.app.ui.theme.subliteCardContainerColor
+import com.sublite.app.ui.theme.subliteGlassSurface
+import com.sublite.app.ui.theme.subliteFilterChipBorder
+import com.sublite.app.ui.theme.subliteFilterChipColors
+import com.sublite.app.ui.theme.LocalReducedMotion
+import com.sublite.app.model.CardStyleTheme
 import com.sublite.app.util.TimingAnalysisReport
 import kotlinx.coroutines.launch
 
@@ -177,13 +186,17 @@ fun SubtitleEditorTab(
                 Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = strings.redo)
             }
             FilterChip(
-                selected = caseSensitive,
-                onClick = onToggleCaseSensitive,
+                        selected = caseSensitive,
+                        colors = subliteFilterChipColors(),
+                        border = subliteFilterChipBorder(caseSensitive),
+                        onClick = onToggleCaseSensitive,
                 label = { Text("Aa") }
             )
             FilterChip(
-                selected = wholeWord,
-                onClick = onToggleWholeWord,
+                        selected = wholeWord,
+                        colors = subliteFilterChipColors(),
+                        border = subliteFilterChipBorder(wholeWord),
+                        onClick = onToggleWholeWord,
                 label = { Text(strings.wholeWord) }
             )
             AssistChip(
@@ -209,8 +222,10 @@ fun SubtitleEditorTab(
                 leadingIcon = { Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = null, modifier = Modifier.size(16.dp)) }
             )
             FilterChip(
-                selected = settings.cpsEnabled,
-                onClick = onToggleCpsEnabled,
+                        selected = settings.cpsEnabled,
+                        colors = subliteFilterChipColors(),
+                        border = subliteFilterChipBorder(settings.cpsEnabled),
+                        onClick = onToggleCpsEnabled,
                 label = { Text("CPS") },
                 leadingIcon = { Icon(Icons.Default.Speed, contentDescription = null, modifier = Modifier.size(16.dp)) }
             )
@@ -248,8 +263,10 @@ fun SubtitleEditorTab(
             )
             for ((f, label) in filters) {
                 FilterChip(
-                    selected = diagnosticFilter == f,
-                    onClick = { onSetDiagnosticFilter(f) },
+                        selected = diagnosticFilter == f,
+                        colors = subliteFilterChipColors(),
+                        border = subliteFilterChipBorder(diagnosticFilter == f),
+                        onClick = { onSetDiagnosticFilter(f) },
                     label = { Text(label) }
                 )
             }
@@ -257,10 +274,20 @@ fun SubtitleEditorTab(
 
         // Multi-Select Action Bar OR Count Row
         if (selectedIndices.isNotEmpty()) {
+            val barCardShape = LocalCardShape.current
             Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                border = LocalCardBorder.current,
-                modifier = Modifier.fillMaxWidth()
+                shape = barCardShape,
+                colors = CardDefaults.cardColors(
+                    containerColor = if (LocalCardStyle.current == CardStyleTheme.LIQUID_GLASS) {
+                        subliteCardContainerColor(MaterialTheme.colorScheme.surfaceVariant)
+                    } else {
+                        MaterialTheme.colorScheme.surfaceVariant
+                    }
+                ),
+                border = subliteCardBorder(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .subliteGlassSurface(shape = barCardShape)
             ) {
                 Row(
                     modifier = Modifier
@@ -331,8 +358,10 @@ fun SubtitleEditorTab(
                     ) {
                         activeCueIndices.take(6).forEach { actIdx ->
                             FilterChip(
-                                selected = true,
-                                onClick = { scope.launch { listState.scrollToItem(actIdx) } },
+                        selected = true,
+                        colors = subliteFilterChipColors(),
+                        border = subliteFilterChipBorder(true),
+                        onClick = { scope.launch { listState.scrollToItem(actIdx) } },
                                 label = { Text("#${actIdx + 1}", style = MaterialTheme.typography.labelSmall) },
                                 modifier = Modifier.height(26.dp)
                             )
@@ -365,7 +394,7 @@ fun SubtitleEditorTab(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 if (!isFiltering) {
-                    items(count = cues.size, key = { idx -> cues[idx].id }) { idx ->
+                    items(count = cues.size, key = { idx -> cues[idx].id }, contentType = { "subtitle_cue" }) { idx ->
                         SubtitleCueRow(
                             lineNumber = idx + 1,
                             cue = cues[idx],
@@ -387,7 +416,7 @@ fun SubtitleEditorTab(
                         )
                     }
                 } else {
-                    items(items = filteredIndices, key = { idx -> cues[idx].id }) { idx ->
+                    items(items = filteredIndices, key = { idx -> cues[idx].id }, contentType = { "subtitle_cue" }) { idx ->
                         SubtitleCueRow(
                             lineNumber = idx + 1,
                             cue = cues[idx],
@@ -671,534 +700,4 @@ fun SubtitleEditorTab(
             dismissButton = { TextButton(onClick = { showAddDialog = false }) { Text(strings.cancel) } }
         )
     }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun SubtitleCueRow(
-    lineNumber: Int,
-    cue: SubtitleCue,
-    format: SubtitleFormat,
-    settings: AppSettings,
-    isActive: Boolean,
-    isSelected: Boolean,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit,
-    onJumpVideo: () -> Unit
-) {
-    val strings = LocalStrings.current
-    val timeStr = if (format == SubtitleFormat.SRT) {
-        "${SubtitleParser.formatSrtTime(cue.startMs)} --> ${SubtitleParser.formatSrtTime(cue.endMs)}"
-    } else {
-        "${SubtitleParser.formatAssTime(cue.startMs)} -> ${SubtitleParser.formatAssTime(cue.endMs)}"
-    }
-
-    val cps = remember(cue.text, cue.startMs, cue.endMs, settings.cpsWarningThreshold, settings.cpsCriticalThreshold) {
-        CpsCalculator.calculate(
-            cue.text,
-            cue.startMs,
-            cue.endMs,
-            settings.cpsWarningThreshold,
-            settings.cpsCriticalThreshold
-        )
-    }
-    val cpsColor = when (cps.level) {
-        CpsLevel.NORMAL -> Color(0xFF4CAF50)
-        CpsLevel.WARNING -> Color(0xFFFFB300)
-        CpsLevel.CRITICAL, CpsLevel.INVALID -> Color(0xFFEF5350)
-    }
-    val isCpsProblem = settings.cpsEnabled && cue.isDialogue && (cps.level == CpsLevel.CRITICAL || cps.level == CpsLevel.INVALID)
-    val isCpsWarning = settings.cpsEnabled && cue.isDialogue && cps.level == CpsLevel.WARNING
-    val unsupportedTags = remember(cue.text) { CpsCalculator.findUnsupportedAssTags(cue.text) }
-
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
-        colors = CardDefaults.cardColors(
-            containerColor = when {
-                isSelected -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.22f)
-                isActive -> MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-                isCpsProblem -> Color(0xFFEF5350).copy(alpha = 0.11f)
-                isCpsWarning -> Color(0xFFFFB300).copy(alpha = 0.08f)
-                else -> MaterialTheme.colorScheme.surface
-            }
-        ),
-        border = when {
-            isSelected -> BorderStroke(1.5.dp, MaterialTheme.colorScheme.secondary)
-            isActive -> BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
-            isCpsProblem -> BorderStroke(1.dp, Color(0xFFEF5350).copy(alpha = 0.7f))
-            isCpsWarning -> BorderStroke(1.dp, Color(0xFFFFB300).copy(alpha = 0.45f))
-            else -> LocalCardBorder.current
-        }
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "#$lineNumber",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    if (!cue.isDialogue) {
-                        Text(
-                            text = "[${cue.eventType}]",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.secondary
-                        )
-                    }
-                    if (cue.isModified) {
-                        Text(
-                            text = "●",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.secondary
-                        )
-                    }
-                    if (unsupportedTags.isNotEmpty()) {
-                        Text(
-                            text = "ƒ",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFFFFB300),
-                            modifier = Modifier
-                                .background(Color(0xFFFFB300).copy(alpha = 0.18f), RoundedCornerShape(4.dp))
-                                .padding(horizontal = 4.dp, vertical = 1.dp)
-                        )
-                    }
-                    Text(
-                        text = timeStr,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    if (settings.cpsEnabled && cue.isDialogue) {
-                        Text(
-                            text = strings.cpsBadge(cps.formattedCps()),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = if (isCpsProblem || isCpsWarning) FontWeight.Bold else FontWeight.Medium,
-                            color = cpsColor,
-                            modifier = Modifier
-                                .background(cpsColor.copy(alpha = 0.16f), RoundedCornerShape(4.dp))
-                                .padding(horizontal = 4.dp, vertical = 1.dp)
-                        )
-                    }
-                }
-                Spacer(Modifier.height(3.dp))
-                val customCueTextColor = com.sublite.app.ui.theme.parseHexColorOrNull(settings.subtitleTextColorHex)
-                    ?: MaterialTheme.colorScheme.onSurface
-                Text(
-                    text = cue.text,
-                    color = customCueTextColor,
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontSize = settings.subtitleListFontSizeSp.coerceIn(10f, 22f).sp,
-                        lineHeight = (settings.subtitleListFontSizeSp.coerceIn(10f, 22f) + 4f).sp
-                    ),
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            if (cue.isDialogue) {
-                IconButton(onClick = onJumpVideo) {
-                    Icon(
-                        imageVector = Icons.Default.PlayArrow,
-                        contentDescription = strings.videoButton,
-                        tint = MaterialTheme.colorScheme.secondary
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun EditCueDialog(
-    lineNumber: Int,
-    totalCount: Int,
-    cue: SubtitleCue,
-    originalText: String? = null,
-    format: SubtitleFormat,
-    settings: AppSettings,
-    onDismiss: () -> Unit,
-    onSave: (Long, Long, String) -> Unit,
-    onDelete: () -> Unit,
-    onNavigateNeighbor: (Int) -> Unit,
-    onAiTranslateSingle: (String, (String) -> Unit, (String) -> Unit) -> Unit,
-    onCopyLine: () -> Unit = {},
-    onMoveToLine: (Int) -> Unit = {},
-    onJumpToVideo: (Long) -> Unit
-) {
-    val strings = LocalStrings.current
-    val initialStart = remember(cue.id) {
-        if (format == SubtitleFormat.SRT) SubtitleParser.formatSrtTime(cue.startMs)
-        else SubtitleParser.formatAssTime(cue.startMs)
-    }
-    val initialEnd = remember(cue.id) {
-        if (format == SubtitleFormat.SRT) SubtitleParser.formatSrtTime(cue.endMs)
-        else SubtitleParser.formatAssTime(cue.endMs)
-    }
-
-    var startText by remember(cue.id) { mutableStateOf(initialStart) }
-    var endText by remember(cue.id) { mutableStateOf(initialEnd) }
-    // Strictly lossless separation: only split leading {tag} blocks when remaining dialogue has no '{' or '}'
-    val splitResult = remember(cue.id) {
-        val m = Regex("^((?:\\{[^}]*\\})+)(.*)$", RegexOption.DOT_MATCHES_ALL).matchEntire(cue.text)
-        if (m != null) {
-            val lead = m.groupValues[1]
-            val rest = m.groupValues[2]
-            if (!rest.contains('{') && !rest.contains('}')) lead to rest else null
-        } else {
-            null
-        }
-    }
-    val initialEffectTags = splitResult?.first
-    var editableEffectTags by remember(cue.id) { mutableStateOf(initialEffectTags.orEmpty()) }
-    var showEffectDetails by remember(cue.id) { mutableStateOf(false) }
-    var bodyText by remember(cue.id) { mutableStateOf(splitResult?.second ?: cue.text) }
-    val fullTextToSave = if (initialEffectTags != null) editableEffectTags + bodyText else bodyText
-    var timeError by remember(cue.id) { mutableStateOf(false) }
-    var aiError by remember(cue.id) { mutableStateOf<String?>(null) }
-    var aiLoading by remember(cue.id) { mutableStateOf(false) }
-    var moveTargetText by remember(cue.id) { mutableStateOf(lineNumber.toString()) }
-
-    val parsedStart = SubtitleParser.parseFlexibleTime(startText) ?: cue.startMs
-    val parsedEnd = SubtitleParser.parseFlexibleTime(endText) ?: cue.endMs
-    val liveCps = CpsCalculator.calculate(
-        bodyText,
-        parsedStart,
-        parsedEnd,
-        settings.cpsWarningThreshold,
-        settings.cpsCriticalThreshold
-    )
-    val cpsColor = when (liveCps.level) {
-        CpsLevel.NORMAL -> Color(0xFF4CAF50)
-        CpsLevel.WARNING -> Color(0xFFFFB300)
-        CpsLevel.CRITICAL, CpsLevel.INVALID -> Color(0xFFEF5350)
-    }
-
-    val origTagCount = remember(cue.id) { CpsCalculator.countAssTagBlocks(cue.text) }
-    val curTagCount = CpsCalculator.countAssTagBlocks(fullTextToSave)
-    val unsupportedTags = remember(fullTextToSave) { CpsCalculator.findUnsupportedAssTags(fullTextToSave) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("#$lineNumber")
-                Row {
-                    TextButton(
-                        onClick = { onNavigateNeighbor(-1) },
-                        enabled = lineNumber > 1
-                    ) { Text(strings.prev) }
-                    TextButton(
-                        onClick = { onNavigateNeighbor(1) },
-                        enabled = lineNumber < totalCount
-                    ) { Text(strings.next) }
-                }
-            }
-        },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedTextField(
-                        value = startText,
-                        onValueChange = { startText = it; timeError = false },
-                        label = { Text(strings.startLabel) },
-                        singleLine = true,
-                        isError = timeError,
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = endText,
-                        onValueChange = { endText = it; timeError = false },
-                        label = { Text(strings.endLabel) },
-                        singleLine = true,
-                        isError = timeError,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                var origExpanded by remember(cue.id) { mutableStateOf(false) }
-                val showOrigRef = !originalText.isNullOrBlank() && originalText != fullTextToSave && originalText != bodyText
-                val origRefBlock: @Composable () -> Unit = {
-                    if (showOrigRef) {
-                        val origFull = originalText.orEmpty()
-                        val isOrigLong = origFull.length > 80
-                        val origDisplay = if (isOrigLong && !origExpanded) origFull.take(80) + "…" else origFull
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(
-                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                                    RoundedCornerShape(8.dp)
-                                )
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = if (isOrigLong) "${strings.originalTextLabel} (${origFull.length} ch)" else strings.originalTextLabel,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                if (isOrigLong) {
-                                    TextButton(
-                                        onClick = { origExpanded = !origExpanded },
-                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                                        modifier = Modifier.height(22.dp)
-                                    ) {
-                                        Text(
-                                            text = if (origExpanded) strings.showLessText else strings.showAllText,
-                                            style = MaterialTheme.typography.labelSmall
-                                        )
-                                    }
-                                }
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(max = 160.dp)
-                                    .verticalScroll(rememberScrollState())
-                            ) {
-                                SelectionContainer {
-                                    Text(
-                                        text = origDisplay,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-                if (settings.originalTextAbove) origRefBlock()
-                if (initialEffectTags != null) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(
-                                MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
-                                RoundedCornerShape(8.dp)
-                            )
-                            .clickable { showEffectDetails = !showEffectDetails }
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "${strings.effectTagsLabel} (${editableEffectTags.length} ch)",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer
-                            )
-                            TextButton(
-                                onClick = { showEffectDetails = !showEffectDetails },
-                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                                modifier = Modifier.height(24.dp)
-                            ) {
-                                Text(
-                                    text = if (showEffectDetails) strings.effectTagsToggleHide else strings.effectTagsToggleShow,
-                                    style = MaterialTheme.typography.labelSmall
-                                )
-                            }
-                        }
-                        Text(
-                            text = strings.effectTagsHint,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.78f)
-                        )
-                        if (showEffectDetails) {
-                            OutlinedTextField(
-                                value = editableEffectTags,
-                                onValueChange = { editableEffectTags = it },
-                                label = { Text(strings.effectTagsEditHint, style = MaterialTheme.typography.labelSmall) },
-                                minLines = 2,
-                                maxLines = 8,
-                                modifier = Modifier.fillMaxWidth(),
-                                textStyle = MaterialTheme.typography.bodySmall
-                            )
-                            if (editableEffectTags != initialEffectTags) {
-                                TextButton(
-                                    onClick = { editableEffectTags = initialEffectTags },
-                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                                    modifier = Modifier.height(24.dp)
-                                ) {
-                                    Text(strings.effectTagsReset, style = MaterialTheme.typography.labelSmall)
-                                }
-                            }
-                        }
-                    }
-                }
-                OutlinedTextField(
-                    value = bodyText,
-                    onValueChange = { bodyText = it },
-                    label = { Text(strings.assTextLabel) },
-                    minLines = 3,
-                    maxLines = 6,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                if (!settings.originalTextAbove) origRefBlock()
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "${strings.cpsBadge(liveCps.formattedCps())} (${liveCps.charCount} ch)",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = cpsColor,
-                        modifier = Modifier
-                            .background(cpsColor.copy(alpha = 0.16f), RoundedCornerShape(4.dp))
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
-                    FilledTonalButton(
-                        enabled = !aiLoading,
-                        onClick = {
-                            aiError = null
-                            aiLoading = true
-                            onAiTranslateSingle(
-                                bodyText,
-                                { translated ->
-                                    aiLoading = false
-                                    bodyText = translated
-                                },
-                                { err ->
-                                    aiLoading = false
-                                    aiError = err
-                                }
-                            )
-                        },
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                        modifier = Modifier.height(32.dp)
-                    ) {
-                        if (aiLoading) {
-                            CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
-                        } else {
-                            Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(15.dp))
-                        }
-                        Spacer(Modifier.width(4.dp))
-                        Text(strings.aiTranslateLine, style = MaterialTheme.typography.labelSmall)
-                    }
-                }
-                if (aiError != null) {
-                    Text(
-                        text = aiError.orEmpty(),
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.labelSmall,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(MaterialTheme.colorScheme.error.copy(alpha = 0.14f), RoundedCornerShape(6.dp))
-                            .padding(horizontal = 8.dp, vertical = 6.dp)
-                    )
-                }
-                if (unsupportedTags.isNotEmpty()) {
-                    Text(
-                        text = strings.approxPreviewNotice(unsupportedTags.joinToString(", ")),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFFFFB300)
-                    )
-                }
-                if (origTagCount > 0 && curTagCount != origTagCount) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Warning,
-                            contentDescription = null,
-                            tint = Color(0xFFFFB300),
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = strings.assTagsWarning,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFFFFB300)
-                        )
-                    }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    OutlinedTextField(
-                        value = moveTargetText,
-                        onValueChange = { moveTargetText = it.filter { ch -> ch.isDigit() } },
-                        label = { Text(strings.moveToLineLabel) },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    FilledTonalButton(
-                        onClick = {
-                            val target = moveTargetText.toIntOrNull()
-                            if (target != null && target >= 1) onMoveToLine(target)
-                        },
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                        modifier = Modifier.height(36.dp)
-                    ) {
-                        Text(strings.moveButton, style = MaterialTheme.typography.labelSmall)
-                    }
-                    IconButton(onClick = onCopyLine) {
-                        Icon(Icons.Default.ContentCopy, contentDescription = strings.copyLines, modifier = Modifier.size(18.dp))
-                    }
-                }
-                if (timeError) {
-                    Text(
-                        text = strings.invalidTimeError,
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.labelSmall
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    val s = SubtitleParser.parseFlexibleTime(startText)
-                    val e = SubtitleParser.parseFlexibleTime(endText)
-                    if (s == null || e == null) {
-                        timeError = true
-                    } else {
-                        onSave(s, e, fullTextToSave)
-                    }
-                }
-            ) { Text(strings.save) }
-        },
-        dismissButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                TextButton(onClick = onDelete) { Text(strings.delete, color = MaterialTheme.colorScheme.error) }
-                TextButton(onClick = {
-                    val s = SubtitleParser.parseFlexibleTime(startText) ?: cue.startMs
-                    onJumpToVideo(s)
-                    onDismiss()
-                }) { Text(strings.videoButton) }
-                TextButton(onClick = onDismiss) { Text(strings.close) }
-            }
-        }
-    )
 }

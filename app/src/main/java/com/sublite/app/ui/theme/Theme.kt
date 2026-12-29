@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import android.app.Activity
+import com.sublite.app.model.CardStyleTheme
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -152,8 +153,13 @@ fun parseHexColorOrNull(raw: String): Color? {
 
 fun parseCustomThemeJson(rawJson: String): Result<SubliteThemeDef> = runCatching {
     val trimmed = rawJson.trim()
-    if (trimmed.isEmpty()) throw IllegalArgumentException("JSON is empty")
-    val obj = JSONObject(trimmed)
+    if (trimmed.isEmpty()) throw IllegalArgumentException("JSON boş olamaz")
+    val obj = if (trimmed.startsWith("[")) {
+        val arr = JSONArray(trimmed)
+        arr.optJSONObject(0) ?: throw IllegalArgumentException("JSON dizisi içinde tema nesnesi bulunamadı")
+    } else {
+        JSONObject(trimmed)
+    }
     val name = obj.optString("name").trim().ifEmpty {
         throw IllegalArgumentException("Missing 'name' field")
     }
@@ -245,9 +251,21 @@ fun SubLiteTheme(
     borderWidthDp: Float = 1f,
     borderColorHex: String = "",
     accentColorHex: String = "",
+    cardStyle: CardStyleTheme = CardStyleTheme.SOFT_ROUNDED,
+    reducedMotion: Boolean = false,
+    tabIndicatorColorHex: String = "",
+    cardBorderAlpha: Float = 1.0f,
+    tabIndicatorAlpha: Float = 0.24f,
+    wavyAmplitudeDp: Float = 3.0f,
+    wavyFrequency: Float = 5.0f,
     content: @Composable () -> Unit
 ) {
-    val resolvedBorderColor = parseHexColorOrNull(borderColorHex) ?: themeDef.defaultBorderColor
+    val clampedBorderAlpha = cardBorderAlpha.coerceIn(0.05f, 1.0f)
+    val clampedIndicatorAlpha = tabIndicatorAlpha.coerceIn(0.05f, 0.75f)
+    val clampedWaveAmp = wavyAmplitudeDp.coerceIn(1.0f, 6.0f)
+    val clampedWaveFreq = wavyFrequency.coerceIn(2.0f, 8.0f)
+    val baseBorderColor = parseHexColorOrNull(borderColorHex) ?: themeDef.defaultBorderColor
+    val resolvedBorderColor = baseBorderColor.copy(alpha = clampedBorderAlpha)
     val customAccent = parseHexColorOrNull(accentColorHex)
     val resolvedPrimary = customAccent ?: themeDef.primary
     val resolvedOnPrimary = if (customAccent != null) {
@@ -317,12 +335,25 @@ fun SubLiteTheme(
         }
     }
 
+    val cardShape = shapeForCardStyle(cardStyle, compact = false, wavyAmplitudeDp = clampedWaveAmp, wavyFrequency = clampedWaveFreq)
+    val themeShapes = shapesForCardStyle(cardStyle)
+    val tabIndicatorColor = parseHexColorOrNull(tabIndicatorColorHex) ?: computeTabIndicatorColor(resolvedPrimary, themeDef.secondary, themeDef.isDark)
+
     CompositionLocalProvider(
         LocalSubliteTheme provides themeDef,
-        LocalCardBorder provides cardBorder
+        LocalCardBorder provides cardBorder,
+        LocalCardStyle provides cardStyle,
+        LocalCardShape provides cardShape,
+        LocalReducedMotion provides reducedMotion,
+        LocalTabIndicatorColor provides tabIndicatorColor,
+        LocalTabIndicatorAlpha provides clampedIndicatorAlpha,
+        LocalCardBorderAlpha provides clampedBorderAlpha,
+        LocalWavyAmplitude provides clampedWaveAmp,
+        LocalWavyFrequency provides clampedWaveFreq
     ) {
         MaterialTheme(
             colorScheme = scheme,
+            shapes = themeShapes,
             content = content
         )
     }

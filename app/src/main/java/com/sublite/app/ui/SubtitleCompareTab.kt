@@ -17,7 +17,18 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import com.sublite.app.model.CardStyleTheme
+import com.sublite.app.ui.theme.LocalCardBorder
+import com.sublite.app.ui.theme.LocalCardShape
+import com.sublite.app.ui.theme.LocalCardStyle
+import com.sublite.app.ui.theme.subliteCardBorder
+import com.sublite.app.ui.theme.subliteCardContainerColor
+import com.sublite.app.ui.theme.subliteGlassSurface
+import com.sublite.app.ui.theme.subliteFilterChipBorder
+import com.sublite.app.ui.theme.subliteFilterChipColors
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CompareArrows
 import androidx.compose.material.icons.filled.Description
@@ -44,7 +55,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private data class ComparePaneData(
+internal data class ComparePaneData(
     val title: String,
     val format: SubtitleFormat,
     val cues: List<SubtitleCue>
@@ -166,6 +177,8 @@ fun SubtitleCompareTab(
             }
             FilterChip(
                 selected = syncEnabled,
+                colors = subliteFilterChipColors(),
+                border = subliteFilterChipBorder(syncEnabled),
                 onClick = { syncEnabled = !syncEnabled },
                 leadingIcon = {
                     Icon(
@@ -351,252 +364,3 @@ fun SubtitleCompareTab(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun ComparePane(
-    modifier: Modifier,
-    label: String,
-    data: ComparePaneData?,
-    otherCues: List<SubtitleCue>,
-    selectedIndex: Int?,
-    listState: androidx.compose.foundation.lazy.LazyListState,
-    listFontSizeSp: Float,
-    subtitleTextColorHex: String = "",
-    hasActiveProject: Boolean,
-    onPickFile: () -> Unit,
-    onUseActive: () -> Unit,
-    onCueClick: (Int, SubtitleCue) -> Unit
-) {
-    val context = LocalContext.current
-    val strings = LocalStrings.current
-    var inspectingCue by remember { mutableStateOf<Pair<Int, SubtitleCue>?>(null) }
-
-    Column(
-        modifier = modifier.background(MaterialTheme.colorScheme.surface.copy(alpha = 0.45f))
-    ) {
-        // Pane toolbar
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(
-                modifier = Modifier.weight(1f),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier
-                        .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(4.dp))
-                        .padding(horizontal = 5.dp, vertical = 1.dp)
-                )
-                Text(
-                    text = data?.let { "${it.title} (${it.cues.size})" } ?: strings.comparePickPrompt,
-                    style = MaterialTheme.typography.labelMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (hasActiveProject) {
-                    TextButton(
-                        onClick = onUseActive,
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                        modifier = Modifier.height(28.dp)
-                    ) {
-                        Text(strings.compareUseActive, style = MaterialTheme.typography.labelSmall)
-                    }
-                }
-                FilledTonalButton(
-                    onClick = onPickFile,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                    modifier = Modifier.height(28.dp)
-                ) {
-                    Text(strings.compareSelectFile, style = MaterialTheme.typography.labelSmall)
-                }
-            }
-        }
-
-        if (data == null || data.cues.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(16.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Description,
-                        contentDescription = null,
-                        modifier = Modifier.size(32.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = strings.comparePickPrompt,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = onPickFile) {
-                            Text(strings.compareSelectFile)
-                        }
-                        if (hasActiveProject) {
-                            OutlinedButton(onClick = onUseActive) {
-                                Text(strings.compareUseActive)
-                            }
-                        }
-                    }
-                }
-            }
-        } else {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                itemsIndexed(data.cues, key = { idx, cue -> "${label}_${cue.id}_$idx" }) { idx, cue ->
-                    val isSelected = selectedIndex == idx
-                    val plainText = CpsCalculator.stripTagsForCounting(cue.text).ifBlank { cue.text }
-                    val counterpart = otherCues.getOrNull(idx)
-                    val timeDiff = counterpart != null && kotlin.math.abs(counterpart.startMs - cue.startMs) > 250L
-                    val hasEffects = remember(cue.text) { cue.text.contains('{') && cue.text.contains('}') }
-                    var showMenu by remember { mutableStateOf(false) }
-                    val bgColor = when {
-                        isSelected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
-                        timeDiff -> Color(0xFFFFB300).copy(alpha = 0.12f)
-                        else -> MaterialTheme.colorScheme.surface
-                    }
-
-                    Box(modifier = Modifier.fillMaxWidth()) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(bgColor, RoundedCornerShape(6.dp))
-                                .combinedClickable(
-                                    onClick = { onCueClick(idx, cue) },
-                                    onLongClick = { showMenu = true }
-                                )
-                                .padding(horizontal = 8.dp, vertical = 6.dp)
-                        ) {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "#${idx + 1}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Text(
-                                    text = "${SubtitleParser.formatAssTime(cue.startMs)} -> ${SubtitleParser.formatAssTime(cue.endMs)}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (timeDiff) Color(0xFFFFB300) else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                if (hasEffects) {
-                                    Text(
-                                        text = "FX",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.secondary,
-                                        modifier = Modifier
-                                            .background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.16f), RoundedCornerShape(4.dp))
-                                            .padding(horizontal = 4.dp, vertical = 1.dp)
-                                    )
-                                }
-                            }
-                            val customCompareColor = com.sublite.app.ui.theme.parseHexColorOrNull(subtitleTextColorHex)
-                                ?: MaterialTheme.colorScheme.onSurface
-                            Text(
-                                text = plainText,
-                                color = customCompareColor,
-                                style = MaterialTheme.typography.bodySmall.copy(
-                                    fontSize = listFontSizeSp.coerceIn(10f, 22f).sp,
-                                    lineHeight = (listFontSizeSp.coerceIn(10f, 22f) + 4f).sp
-                                ),
-                                maxLines = 3,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        DropdownMenu(
-                            expanded = showMenu,
-                            onDismissRequest = { showMenu = false }
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text(strings.compareCopyPlain) },
-                                onClick = {
-                                    showMenu = false
-                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                    cm.setPrimaryClip(ClipData.newPlainText("SubLite", plainText))
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(strings.compareCopyRaw) },
-                                onClick = {
-                                    showMenu = false
-                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                    cm.setPrimaryClip(ClipData.newPlainText("SubLite Raw", cue.text))
-                                }
-                            )
-                            if (hasEffects) {
-                                DropdownMenuItem(
-                                    text = { Text(strings.compareInspectTags) },
-                                    onClick = {
-                                        showMenu = false
-                                        inspectingCue = (idx + 1) to cue
-                                    }
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    val inspect = inspectingCue
-    if (inspect != null) {
-        AlertDialog(
-            onDismissRequest = { inspectingCue = null },
-            title = { Text("${strings.compareTagsTitle} (#${inspect.first})") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = strings.compareEffectsEnabled,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.secondary
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 360.dp)
-                            .verticalScroll(rememberScrollState())
-                    ) {
-                        SelectionContainer {
-                            Text(
-                                text = inspect.second.text,
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { inspectingCue = null }) { Text(strings.close) }
-            }
-        )
-    }
-}
