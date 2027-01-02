@@ -1,3 +1,12 @@
+# SubLite v6.1.4
+
+- **ASS-Tag-Preserving Bulk Find & Replace:** Searching and replacing now matches visible subtitle text (ignoring `{...}` override blocks and collapsing `\N`/`\n`/`\h` line breaks to spaces), so frame-by-frame signs with different per-frame tags (such as `\pos`, `\fscx`, `\blur`) can all be replaced in one pass while keeping every line's original ASS tags intact. Searching directly for `{`, `}`, or `\` still uses raw mode.
+- **Range AI Translate:** Added a **Range AI** button next to the AI Translate button in the subtitle editor. Enter 1-based start and end line numbers to translate only that slice while keeping full surrounding dialogue context (`prevContext`/`nextContext`) and Undo/Resume rollback support.
+- **Undo Cache Eviction Fix:** Normalized whitespace in AI cache keys during undo rollback so multi-space lines are evicted cleanly and re-translated fresh.
+- **Video Engine:** Left completely untouched to preserve current smooth playback and seeking.
+
+---
+
 # SubLite v6.1.3
 
 ### Türkçe
