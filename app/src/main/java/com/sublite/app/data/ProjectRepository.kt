@@ -40,6 +40,19 @@ class ProjectRepository(context: Context) {
     private fun glossaryFile(projectId: String): File =
         File(projectDir(projectId), "glossary.txt")
 
+    private fun globalGlossaryFile(): File =
+        File(rootDir, "global_glossary.txt")
+
+    fun loadGlobalGlossary(): String {
+        val f = globalGlossaryFile()
+        if (!f.exists()) return ""
+        return runCatching { f.readText(Charsets.UTF_8) }.getOrDefault("")
+    }
+
+    fun saveGlobalGlossary(text: String) {
+        atomicWriteText(globalGlossaryFile(), text)
+    }
+
     private fun undoSnapshotFile(projectId: String): File =
         File(projectDir(projectId), "undo_snapshot.sub")
 
@@ -347,6 +360,9 @@ class ProjectRepository(context: Context) {
             lightweightAssPreview = obj.optBoolean("lightweightAssPreview", true),
             maxAssPreviewLayers = obj.optInt("maxAssPreviewLayers", 24).coerceIn(8, 120),
             showExportSection = obj.optBoolean("showExportSection", false),
+            defaultExtractTreeUri = obj.optString("defaultExtractTreeUri", ""),
+            defaultExtractFolderName = obj.optString("defaultExtractFolderName", ""),
+            preventDuplicateSubtitles = obj.optBoolean("preventDuplicateSubtitles", true),
             mediaSessionRpcEnabled = obj.optBoolean("mediaSessionRpcEnabled", false),
             videoSoftwareDecode = obj.optBoolean("videoSoftwareDecode", false),
             cardStyleId = obj.optString("cardStyleId", "soft_rounded").ifBlank { "soft_rounded" },
@@ -427,6 +443,9 @@ class ProjectRepository(context: Context) {
             put("lightweightAssPreview", settings.lightweightAssPreview)
             put("maxAssPreviewLayers", settings.maxAssPreviewLayers)
             put("showExportSection", settings.showExportSection)
+            put("defaultExtractTreeUri", settings.defaultExtractTreeUri)
+            put("defaultExtractFolderName", settings.defaultExtractFolderName)
+            put("preventDuplicateSubtitles", settings.preventDuplicateSubtitles)
             put("mediaSessionRpcEnabled", settings.mediaSessionRpcEnabled)
             put("videoSoftwareDecode", settings.videoSoftwareDecode)
             put("cardStyleId", settings.cardStyleId)
@@ -616,7 +635,7 @@ class ProjectRepository(context: Context) {
             out.toString(Charsets.UTF_8.name())
         }
         return JSONObject().apply {
-            put("app", "SubLite")
+            put("app", "Orisub")
             put("version", 2)
             put("name", project.name)
             put("sourceFileName", project.sourceFileName)

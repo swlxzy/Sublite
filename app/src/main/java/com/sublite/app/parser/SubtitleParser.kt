@@ -543,7 +543,7 @@ object SubtitleParser {
     }
 
     private const val DEFAULT_ASS_HEADER = """[Script Info]
-Title: SubLite Export
+Title: Orisub Export
 ScriptType: v4.00+
 WrapStyle: 0
 ScaledBorderAndShadow: yes

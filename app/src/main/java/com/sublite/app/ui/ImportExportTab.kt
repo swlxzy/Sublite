@@ -76,8 +76,12 @@ fun ImportExportTab(
     onDeleteProject: (String) -> Unit,
     onCreateFolder: (String) -> Unit = {},
     onDeleteFolder: (String) -> Unit = {},
+    activeFolderId: String? = null,
+    onActiveFolderChange: (String?) -> Unit = {},
     onAddVideosToFolder: (String, List<Uri>) -> Unit = { _, _ -> },
     onAddSubtitlesToFolder: (String, List<Uri>) -> Unit = { _, _ -> },
+    onRemoveVideoFromFolder: (String, String) -> Unit = { _, _ -> },
+    onRemoveSubtitleFromFolder: (String, String) -> Unit = { _, _ -> },
     onLinkFolderVideoTree: (String, Uri) -> Unit = { _, _ -> },
     onLinkFolderSubtitleTree: (String, Uri) -> Unit = { _, _ -> },
     onOpenVideoFromFolder: (Uri) -> Unit = {},
@@ -96,7 +100,6 @@ fun ImportExportTab(
     val cardStyle = LocalCardStyle.current
     val cardContainerColor = subliteCardContainerColor()
 
-    var activeFolderId by remember { mutableStateOf<String?>(null) }
     var showCreateFolderDialog by remember { mutableStateOf(false) }
     var deleteFolderTarget by remember { mutableStateOf<ProjectFolder?>(null) }
     var showFfmpegStudio by remember { mutableStateOf(false) }
@@ -141,7 +144,7 @@ fun ImportExportTab(
             runCatching {
                 context.contentResolver.takePersistableUriPermission(
                     treeUri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
                 )
             }
             onLinkFolderVideoTree(fId, treeUri)
@@ -156,7 +159,7 @@ fun ImportExportTab(
             runCatching {
                 context.contentResolver.takePersistableUriPermission(
                     treeUri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
                 )
             }
             onLinkFolderSubtitleTree(fId, treeUri)
@@ -311,7 +314,7 @@ fun ImportExportTab(
                                 selected = activeFolderId == null,
                                 colors = subliteFilterChipColors(),
                                 border = subliteFilterChipBorder(activeFolderId == null),
-                                onClick = { activeFolderId = null },
+                                onClick = { onActiveFolderChange(null) },
                                 label = { Text(strings.allProjectsFilter) }
                             )
                             folders.forEach { folder ->
@@ -319,7 +322,7 @@ fun ImportExportTab(
                                 selected = activeFolderId == folder.id,
                                 colors = subliteFilterChipColors(),
                                 border = subliteFilterChipBorder(activeFolderId == folder.id),
-                                onClick = { activeFolderId = folder.id },
+                                onClick = { onActiveFolderChange(folder.id) },
                                     label = { Text(folder.name) }
                                 )
                             }
@@ -428,6 +431,12 @@ fun ImportExportTab(
                                     ) {
                                         Icon(Icons.Default.VideoFile, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
                                         Text(displayName, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                        IconButton(
+                                            onClick = { onRemoveVideoFromFolder(activeFolder.id, uriStr) },
+                                            modifier = Modifier.size(28.dp)
+                                        ) {
+                                            Icon(Icons.Default.Delete, contentDescription = strings.delete, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp))
+                                        }
                                     }
                                 }
                             }
@@ -459,6 +468,12 @@ fun ImportExportTab(
                                     ) {
                                         Icon(Icons.Default.Subtitles, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.secondary)
                                         Text(displayName, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                        IconButton(
+                                            onClick = { onRemoveSubtitleFromFolder(activeFolder.id, uriStr) },
+                                            modifier = Modifier.size(28.dp)
+                                        ) {
+                                            Icon(Icons.Default.Delete, contentDescription = strings.delete, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp))
+                                        }
                                     }
                                 }
                             }
@@ -832,7 +847,7 @@ fun ImportExportTab(
             confirmButton = {
                 Button(onClick = {
                     onDeleteFolder(dfTarget.id)
-                    if (activeFolderId == dfTarget.id) activeFolderId = null
+                    if (activeFolderId == dfTarget.id) onActiveFolderChange(null)
                     deleteFolderTarget = null
                 }) { Text(strings.delete) }
             },

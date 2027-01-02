@@ -1,5 +1,7 @@
 package com.sublite.app.ui
 
+import kotlinx.coroutines.launch
+
 import android.content.Intent
 import android.graphics.SurfaceTexture
 import android.net.Uri
@@ -10,6 +12,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.activity.compose.rememberLauncherForActivityResult
 import com.sublite.app.util.OpenDocumentArgs
+import com.sublite.app.util.EmbeddedSubtitleTrack
+import com.sublite.app.util.MkvSubtitleExtractor
 import com.sublite.app.util.OpenDocumentWithInitialUri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -100,7 +104,8 @@ fun VideoPreviewTab(
     onUpdateCueTiming: (Int, Long, Long) -> Unit = { _, _, _ -> },
     floatingBottomBar: Boolean = false,
     hasFirstFrame: Boolean = true,
-    onFirstFrameRendered: () -> Unit = {}
+    onFirstFrameRendered: () -> Unit = {},
+    onExtractEmbeddedSubtitle: (EmbeddedSubtitleTrack, (Result<String>) -> Unit) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
     val strings = LocalStrings.current
@@ -995,6 +1000,9 @@ fun VideoPreviewTab(
             onSelectSpuTrack = onSelectSpuTrack,
             onChangeAudioDelay = onChangeAudioDelay,
             onChangeSubtitleDelay = onChangeSubtitleDelay,
+            videoUri = videoUri,
+            isEn = settings.languageCode == "en",
+            onExtractEmbeddedSubtitle = onExtractEmbeddedSubtitle,
             onDismiss = { showTracksDialog = false }
         )
     }
@@ -1012,9 +1020,18 @@ private fun TracksAndSyncDialog(
     onSelectSpuTrack: (Int) -> Unit,
     onChangeAudioDelay: (Long) -> Unit,
     onChangeSubtitleDelay: (Long) -> Unit,
+    videoUri: Uri? = null,
+    isEn: Boolean = false,
+    onExtractEmbeddedSubtitle: (EmbeddedSubtitleTrack, (Result<String>) -> Unit) -> Unit = { _, _ -> },
     onDismiss: () -> Unit
 ) {
     val strings = LocalStrings.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var embeddedTracks by remember(videoUri) { mutableStateOf<List<EmbeddedSubtitleTrack>?>(null) }
+    var isScanningTracks by remember(videoUri) { mutableStateOf(false) }
+    var extractingTrackNum by remember(videoUri) { mutableStateOf<Long?>(null) }
+    var extractStatusText by remember(videoUri) { mutableStateOf<String?>(null) }
 
     val formatTrackLabel: (TrackOption) -> String = { track ->
         if (track.id == -1 || track.name.equals("Disable", ignoreCase = true) || track.name.equals("Disabled", ignoreCase = true)) {
@@ -1089,6 +1106,90 @@ private fun TracksAndSyncDialog(
                             onClick = { onSelectSpuTrack(track.id) }
                         )
                     }
+                }
+            }
+
+            if (videoUri != null) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                Text(
+                    text = if (isEn) "Extract Embedded Subtitles" else "Gömülü Altyazıları Ayıkla",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                OutlinedButton(
+                    onClick = {
+                        isScanningTracks = true
+                        extractStatusText = null
+                        scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                            val res = MkvSubtitleExtractor.listTracks(context, videoUri)
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                isScanningTracks = false
+                                res.onSuccess { list ->
+                                    embeddedTracks = list
+                                    if (list.isEmpty()) {
+                                        extractStatusText = if (isEn) "No extractable text subtitle tracks found" else "Ayıklanabilir metin altyazı izi bulunamadı"
+                                    }
+                                }.onFailure { err ->
+                                    embeddedTracks = emptyList()
+                                    extractStatusText = err.localizedMessage ?: (if (isEn) "Scan failed" else "Tarama başarısız")
+                                }
+                            }
+                        }
+                    },
+                    enabled = !isScanningTracks && extractingTrackNum == null,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    if (isScanningTracks) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text(if (isEn) "List Subtitles (MKV)" else "Altyazıları Listele (MKV)")
+                }
+                val foundList = embeddedTracks
+                if (!foundList.isNullOrEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        for (emb in foundList) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = emb.displayLabel,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 2,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                FilledTonalButton(
+                                    onClick = {
+                                        extractingTrackNum = emb.trackNumber
+                                        extractStatusText = null
+                                        onExtractEmbeddedSubtitle(emb) { res ->
+                                            extractingTrackNum = null
+                                            extractStatusText = res.getOrElse { it.localizedMessage ?: "Hata" }
+                                        }
+                                    },
+                                    enabled = extractingTrackNum == null,
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                    modifier = Modifier.height(32.dp)
+                                ) {
+                                    if (extractingTrackNum == emb.trackNumber) {
+                                        CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                                    } else {
+                                        Text(if (isEn) "Extract" else "Ayıkla", style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if (!extractStatusText.isNullOrBlank()) {
+                    Text(
+                        text = extractStatusText.orEmpty(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
                 }
             }
 

@@ -356,7 +356,7 @@ object GeminiTranslator {
                 }
                 if (provider == AiProvider.OPENROUTER) {
                     setRequestProperty("HTTP-Referer", "https://github.com/swlxzy/Sublite")
-                    setRequestProperty("X-Title", "SubLite")
+                    setRequestProperty("X-Title", "Orisub")
                 }
             }
 

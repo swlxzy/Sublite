@@ -29,7 +29,7 @@ object MediaSessionPublisher {
         isPlaying: Boolean = true
     ) {
         runCatching {
-            val activeSession = session ?: MediaSession(context.applicationContext, "SubLite").also {
+            val activeSession = session ?: MediaSession(context.applicationContext, "Orisub").also {
                 session = it
                 lastTitle = null
                 lastStatus = null
@@ -37,7 +37,7 @@ object MediaSessionPublisher {
                 lastDurationMs = -1L
             }
 
-            val safeTitle = projectTitle.ifBlank { "SubLite" }
+            val safeTitle = projectTitle.ifBlank { "Orisub" }
             if (safeTitle != lastTitle || subtitleStatus != lastStatus ||
                 formatLabel != lastFormat || durationMs != lastDurationMs
             ) {

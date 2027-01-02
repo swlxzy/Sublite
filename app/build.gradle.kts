@@ -21,8 +21,8 @@ android {
         applicationId = "com.sublite.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 44
-        versionName = "6.1.4"
+        versionCode = 45
+        versionName = "6.1.5"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")

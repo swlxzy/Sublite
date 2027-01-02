@@ -83,6 +83,7 @@ fun SettingsTab(
     onSaveGlossary: (String) -> Unit = {},
     onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit,
     onSelectDefaultExportFolder: (Uri?) -> Unit,
+    onSelectDefaultExtractFolder: (Uri?) -> Unit = {},
     onTestAiConnection: () -> Unit,
     onExportFullBackup: () -> String = { "{}" },
     onImportFullBackup: (String) -> Result<Int> = { Result.success(0) }
@@ -130,6 +131,20 @@ fun SettingsTab(
             } catch (_: Exception) {
             }
             onSelectDefaultExportFolder(treeUri)
+        }
+    }
+
+    val extractFolderLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree()
+    ) { treeUri ->
+        if (treeUri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    treeUri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                )
+            }
+            onSelectDefaultExtractFolder(treeUri)
         }
     }
 
@@ -1622,6 +1637,71 @@ fun SettingsTab(
                                 }
                             )
                         }
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (isEnExpCfg) "Prevent Duplicate Subtitles" else "Kopya Altyazıları Engelle",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = if (isEnExpCfg) "Avoids adding the same subtitle repeatedly to projects or folders" else "Aynı altyazının projelere veya klasörlere art arda eklenmesini engeller",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = settings.preventDuplicateSubtitles,
+                                onCheckedChange = { checked ->
+                                    onUpdateSettings { it.copy(preventDuplicateSubtitles = checked) }
+                                }
+                            )
+                        }
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = if (isEnExpCfg) "Extracted Subtitle Folder" else "Ayıklanan Altyazı Klasörü",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = if (settings.defaultExtractFolderName.isNotBlank()) {
+                                    "${if (isEnExpCfg) "Selected" else "Seçili"}: ${settings.defaultExtractFolderName}"
+                                } else {
+                                    if (isEnExpCfg) "Default: Same folder as the video" else "Varsayılan: Videonun bulunduğu klasör"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (settings.defaultExtractTreeUri.isNotBlank()) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                FilledTonalButton(
+                                    onClick = { extractFolderLauncher.launch(null) },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(if (isEnExpCfg) "Choose Folder" else "Klasör Seç")
+                                }
+                                if (settings.defaultExtractTreeUri.isNotBlank()) {
+                                    OutlinedButton(onClick = { onSelectDefaultExtractFolder(null) }) {
+                                        Text(if (isEnExpCfg) "Reset" else "Sıfırla")
+                                    }
+                                }
+                            }
+                        }
 
                     HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                     Row(
@@ -1739,7 +1819,7 @@ fun SettingsTab(
                 ) {
                     Text(strings.aboutSectionTitle, style = MaterialTheme.typography.titleMedium)
                     Text(
-                        text = "SubLite — ${strings.versionLabel} ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                        text = "Orisub — ${strings.versionLabel} ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

@@ -118,7 +118,7 @@ fun resolveFfmpegTemplate(
 fun buildShellScript(resolvedCommand: String, presetName: String): String {
     return buildString {
         appendLine("#!/data/data/com.termux/files/usr/bin/bash")
-        appendLine("# SubLite v6.0.0 — FFmpeg Export Script")
+        appendLine("# Orisub v6.0.0 — FFmpeg Export Script")
         appendLine("# Preset: $presetName")
         appendLine("set -e")
         appendLine()

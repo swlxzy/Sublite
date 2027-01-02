@@ -28,6 +28,8 @@ import com.sublite.app.util.CpsCalculator
 import com.sublite.app.util.CpsLevel
 import com.sublite.app.util.MediaSessionPublisher
 import com.sublite.app.util.TimingAnalysisReport
+import com.sublite.app.util.EmbeddedSubtitleTrack
+import com.sublite.app.util.MkvSubtitleExtractor
 import com.sublite.app.util.TimingAnalyzer
 import com.sublite.app.util.TimingOptimizerConfig
 import com.sublite.app.util.applyExportSuffix
@@ -62,6 +64,13 @@ class MainViewModel : ViewModel() {
 
     private val _folders = MutableStateFlow<List<ProjectFolder>>(emptyList())
     val folders: StateFlow<List<ProjectFolder>> = _folders.asStateFlow()
+
+    private val _activeFolderId = MutableStateFlow<String?>(null)
+    val activeFolderId: StateFlow<String?> = _activeFolderId.asStateFlow()
+
+    fun setActiveFolderId(folderId: String?) {
+        _activeFolderId.value = folderId
+    }
 
     private val _currentProject = MutableStateFlow<ProjectInfo?>(null)
     val currentProject: StateFlow<ProjectInfo?> = _currentProject.asStateFlow()
@@ -162,6 +171,10 @@ class MainViewModel : ViewModel() {
 
                 val loadedFolders = withContext(Dispatchers.IO) { repository.loadFolders() }
                 _folders.value = loadedFolders
+                val initGlobalGlossary = withContext(Dispatchers.IO) { repository.loadGlobalGlossary() }
+                if (initGlobalGlossary.isNotBlank() && _glossary.value.isBlank()) {
+                    _glossary.value = initGlobalGlossary
+                }
                 val list = withContext(Dispatchers.IO) { repository.loadProjectsIndex() }
                 _projects.value = list
                 val lastId = withContext(Dispatchers.IO) { repository.getLastActiveProjectId() }
@@ -217,9 +230,9 @@ class MainViewModel : ViewModel() {
         val list = _cues.value
         val modified = list.count { it.isModified }
         val status = if (s.languageCode == "en") {
-            if (modified > 0) "SubLite • $modified/${list.size} edited" else "SubLite • ${list.size} lines"
+            if (modified > 0) "Orisub • $modified/${list.size} edited" else "Orisub • ${list.size} lines"
         } else {
-            if (modified > 0) "SubLite • $modified/${list.size} düzenlendi" else "SubLite • ${list.size} satır"
+            if (modified > 0) "Orisub • $modified/${list.size} düzenlendi" else "Orisub • ${list.size} satır"
         }
         MediaSessionPublisher.update(
             context = ctx,
@@ -302,6 +315,35 @@ class MainViewModel : ViewModel() {
     }
 
     // -------------------------------------------------------------------------
+    fun setDefaultExtractFolder(context: Context, treeUri: Uri?) {
+        if (treeUri == null) {
+            updateSettings {
+                it.copy(
+                    defaultExtractTreeUri = "",
+                    defaultExtractFolderName = ""
+                )
+            }
+            _statusMessage.value = if (_settings.value.languageCode == "en") {
+                "Extract folder reset to video's folder"
+            } else {
+                "Ayıklanan altyazı klasörü varsayılana (videonun klasörü) sıfırlandı"
+            }
+            return
+        }
+        val displayName = resolveFolderDisplayName(context, treeUri)
+        updateSettings {
+            it.copy(
+                defaultExtractTreeUri = treeUri.toString(),
+                defaultExtractFolderName = displayName
+            )
+        }
+        _statusMessage.value = if (_settings.value.languageCode == "en") {
+            "Extract folder set: $displayName"
+        } else {
+            "Ayıklanan altyazı klasörü seçildi: $displayName"
+        }
+    }
+
     // Project Folders (Multi-Video & Multi-Subtitle Scoped Projects)
     // -------------------------------------------------------------------------
     fun createFolder(name: String) {
@@ -329,6 +371,9 @@ class MainViewModel : ViewModel() {
         val repository = repo ?: return
         val updatedFolders = _folders.value.filterNot { it.id == folderId }
         _folders.value = updatedFolders
+        if (_activeFolderId.value == folderId) {
+            _activeFolderId.value = null
+        }
         val updatedProjects = _projects.value.map {
             if (it.folderId == folderId) it.copy(folderId = "") else it
         }
@@ -359,21 +404,179 @@ class MainViewModel : ViewModel() {
         }
     }
 
-    fun addSubtitlesToFolder(folderId: String, uris: List<Uri>) {
+    fun addSubtitlesToFolder(context: Context, folderId: String, uris: List<Uri>) {
         val repository = repo ?: return
         if (uris.isEmpty()) return
-        val newStrings = uris.map { it.toString() }
+        val targetFolder = _folders.value.firstOrNull { it.id == folderId } ?: return
+        val existingUriSet = targetFolder.subtitleUris.toSet()
+        val existingNames = targetFolder.subtitleUris.mapNotNull { uStr ->
+            runCatching { queryFileName(context, Uri.parse(uStr))?.lowercase() }.getOrNull()
+        }.toMutableSet()
+
+        val preventDuplicates = _settings.value.preventDuplicateSubtitles
+        val addedUris = mutableListOf<String>()
+        var skippedCount = 0
+        for (uri in uris) {
+            val uStr = uri.toString()
+            val nameKey = runCatching { queryFileName(context, uri)?.lowercase() }.getOrNull()
+            val isDuplicate = uStr in existingUriSet || (nameKey != null && nameKey in existingNames)
+            if (preventDuplicates && isDuplicate) {
+                skippedCount++
+            } else {
+                addedUris.add(uStr)
+                if (nameKey != null) existingNames.add(nameKey)
+            }
+        }
+
+        if (addedUris.isEmpty()) {
+            _statusMessage.value = if (_settings.value.languageCode == "en") {
+                "Selected subtitle(s) are already in this folder"
+            } else {
+                "Seçilen altyazı(lar) bu klasörde zaten mevcut"
+            }
+            return
+        }
+
         val updated = _folders.value.map { f ->
-            if (f.id == folderId) f.copy(subtitleUris = (f.subtitleUris + newStrings).distinct()) else f
+            if (f.id == folderId) f.copy(subtitleUris = (f.subtitleUris + addedUris).distinct()) else f
         }
         _folders.value = updated
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { repository.saveFolders(updated) }
         }
         _statusMessage.value = if (_settings.value.languageCode == "en") {
-            "${uris.size} subtitle(s) added to folder"
+            if (skippedCount > 0) "${addedUris.size} subtitle(s) added ($skippedCount duplicate skipped)"
+            else "${addedUris.size} subtitle(s) added to folder"
         } else {
-            "Klasöre ${uris.size} altyazı eklendi"
+            if (skippedCount > 0) "${addedUris.size} altyazı eklendi ($skippedCount kopya atlandı)"
+            else "Klasöre ${addedUris.size} altyazı eklendi"
+        }
+    }
+
+    fun removeVideoFromFolder(folderId: String, uriStr: String) {
+        val repository = repo ?: return
+        val updated = _folders.value.map { f ->
+            if (f.id == folderId) f.copy(videoUris = f.videoUris.filterNot { it == uriStr }) else f
+        }
+        _folders.value = updated
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { repository.saveFolders(updated) }
+        }
+        _statusMessage.value = if (_settings.value.languageCode == "en") {
+            "Video removed from folder"
+        } else {
+            "Video klasörden silindi"
+        }
+    }
+
+    fun removeSubtitleFromFolder(folderId: String, uriStr: String) {
+        val repository = repo ?: return
+        val updated = _folders.value.map { f ->
+            if (f.id == folderId) f.copy(subtitleUris = f.subtitleUris.filterNot { it == uriStr }) else f
+        }
+        _folders.value = updated
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { repository.saveFolders(updated) }
+        }
+        _statusMessage.value = if (_settings.value.languageCode == "en") {
+            "Subtitle removed from folder"
+        } else {
+            "Altyazı klasörden silindi"
+        }
+    }
+
+    fun extractEmbeddedSubtitle(
+        context: Context,
+        videoUri: Uri,
+        track: EmbeddedSubtitleTrack,
+        onComplete: (Result<String>) -> Unit = {}
+    ) {
+        val repository = repo ?: run {
+            onComplete(Result.failure(IllegalStateException("Repository hazır değil")))
+            return
+        }
+        viewModelScope.launch {
+            _isBusy.value = true
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val videoName = queryFileName(context, videoUri) ?: "video.mkv"
+                    val baseName = videoName.substringBeforeLast(".").ifBlank { "video" }
+                    val langPart = track.language.takeIf { it.isNotBlank() }?.let { ".$it" } ?: ""
+                    val outFileName = "$baseName$langPart.${track.extension}"
+
+                    val videoUriStr = videoUri.toString()
+                    val matchedFolder = _folders.value.firstOrNull { videoUriStr in it.videoUris }
+                        ?: _folders.value.firstOrNull { it.id == _activeFolderId.value }
+
+                    val customExtractUri = _settings.value.defaultExtractTreeUri.takeIf { it.isNotBlank() }?.let { Uri.parse(it) }
+                    val treeUriCandidates = listOfNotNull(
+                        customExtractUri,
+                        matchedFolder?.videoTreeUri?.takeIf { it.isNotBlank() }?.let { Uri.parse(it) },
+                        matchedFolder?.subtitleTreeUri?.takeIf { it.isNotBlank() }?.let { Uri.parse(it) }
+                    )
+
+                    var extractedCount = 0
+                    var savedUri: Uri? = null
+                    var savedToTreeFolder = false
+
+                    for (treeUri in treeUriCandidates) {
+                        val writeAttempt = runCatching {
+                            repository.writeFileToTreeUri(
+                                context = context,
+                                treeUri = treeUri,
+                                fileName = outFileName,
+                                mimeType = track.mimeType
+                            ) { out ->
+                                extractedCount = MkvSubtitleExtractor.extractTrack(context, videoUri, track, out).getOrThrow()
+                            }
+                        }
+                        if (writeAttempt.isSuccess) {
+                            savedUri = writeAttempt.getOrNull()
+                            savedToTreeFolder = true
+                            break
+                        }
+                    }
+
+                    if (savedUri == null) {
+                        val fallbackDir = java.io.File(context.filesDir, "extracted_subtitles").apply { mkdirs() }
+                        val fallbackFile = java.io.File(fallbackDir, outFileName)
+                        fallbackFile.outputStream().use { out ->
+                            extractedCount = MkvSubtitleExtractor.extractTrack(context, videoUri, track, out).getOrThrow()
+                        }
+                        savedUri = Uri.fromFile(fallbackFile)
+                    }
+
+                    if (matchedFolder != null && savedUri != null) {
+                        val savedUriStr = savedUri.toString()
+                        val updatedFolders = _folders.value.map { f ->
+                            if (f.id == matchedFolder.id) {
+                                f.copy(subtitleUris = (f.subtitleUris + savedUriStr).distinct())
+                            } else f
+                        }
+                        _folders.value = updatedFolders
+                        repository.saveFolders(updatedFolders)
+                    }
+
+                    if (_settings.value.languageCode == "en") {
+                        if (savedToTreeFolder) "Extracted to folder: $outFileName ($extractedCount lines)"
+                        else "Extracted: $outFileName ($extractedCount lines)"
+                    } else {
+                        if (savedToTreeFolder) "Klasöre ayıklandı: $outFileName ($extractedCount satır)"
+                        else "Ayıklandı: $outFileName ($extractedCount satır)"
+                    }
+                }
+            }
+            _isBusy.value = false
+            result.onSuccess { msg ->
+                _statusMessage.value = msg
+            }.onFailure { err ->
+                _statusMessage.value = if (_settings.value.languageCode == "en") {
+                    "Extract failed: ${err.localizedMessage ?: "Error"}"
+                } else {
+                    "Ayıklama hatası: ${err.localizedMessage ?: "Hata"}"
+                }
+            }
+            onComplete(result)
         }
     }
 
@@ -473,7 +676,9 @@ class MainViewModel : ViewModel() {
     private suspend fun openProjectInternal(repository: ProjectRepository, project: ProjectInfo) {
         val (meta, parsed) = withContext(Dispatchers.IO) { repository.loadWorkingCopy(project) }
         val orig = withContext(Dispatchers.IO) { repository.loadOriginalCues(project) }
-        val projGlossary = withContext(Dispatchers.IO) { repository.loadGlossary(project.id) }
+        val projGlossary = withContext(Dispatchers.IO) {
+            repository.loadGlossary(project.id).ifBlank { repository.loadGlobalGlossary() }
+        }
         val savedUndo = withContext(Dispatchers.IO) {
             val loaded = repository.loadUndoSnapshot(project)
             if (loaded != null && loaded != parsed) loaded else null
@@ -578,7 +783,7 @@ class MainViewModel : ViewModel() {
                         _metadata.value = SubtitleDocumentMetadata()
                         _cues.value = emptyList()
                         _originalCues.value = emptyList()
-                        _glossary.value = ""
+                        _glossary.value = withContext(Dispatchers.IO) { repository.loadGlobalGlossary() }
                         _searchQuery.value = ""
                         _diagnosticFilter.value = DiagnosticFilter.ALL
                         _filteredIndices.value = emptyList()
@@ -635,10 +840,13 @@ class MainViewModel : ViewModel() {
 
     fun saveGlossary(text: String) {
         val repository = repo ?: return
-        val project = _currentProject.value ?: return
+        val project = _currentProject.value
         _glossary.value = text
         viewModelScope.launch(Dispatchers.IO) {
-            repository.saveGlossary(project.id, text)
+            repository.saveGlobalGlossary(text)
+            if (project != null) {
+                repository.saveGlossary(project.id, text)
+            }
         }
         _statusMessage.value = if (_settings.value.languageCode == "en") {
             "Glossary saved"
@@ -1741,6 +1949,20 @@ class MainViewModel : ViewModel() {
                 val (meta, parsed) = withContext(Dispatchers.Default) {
                     SubtitleParser.parse(rawBytes.inputStream(), fileName)
                 }
+                val baseName = fileName.substringBeforeLast(".").ifBlank { "Yeni Proje" }
+                val existing = _projects.value.firstOrNull {
+                    it.sourceFileName.equals(fileName, ignoreCase = true) ||
+                        (it.name.equals(baseName, ignoreCase = true) && it.format == meta.format && it.cueCount == parsed.size)
+                }
+                if (_settings.value.preventDuplicateSubtitles && existing != null) {
+                    openProjectInternal(repository, existing)
+                    _statusMessage.value = if (_settings.value.languageCode == "en") {
+                        "Already added: ${existing.name} (opened existing project)"
+                    } else {
+                        "Bu altyazı zaten ekli: ${existing.name} (mevcut proje açıldı)"
+                    }
+                    return@launch
+                }
                 val now = System.currentTimeMillis()
                 val project = ProjectInfo(
                     id = UUID.randomUUID().toString(),
@@ -1767,7 +1989,13 @@ class MainViewModel : ViewModel() {
                 _metadata.value = meta
                 _cues.value = parsed
                 _originalCues.value = parsed
-                _glossary.value = ""
+                val preservedGlossary = withContext(Dispatchers.IO) {
+                    repository.loadGlobalGlossary().ifBlank { _glossary.value }
+                }
+                _glossary.value = preservedGlossary
+                if (preservedGlossary.isNotBlank()) {
+                    withContext(Dispatchers.IO) { repository.saveGlossary(project.id, preservedGlossary) }
+                }
                 aiTranslationCache.clear()
                 lastAiTranslatedIndex = -1
                 rebuildIntervalIndex(parsed)
@@ -1948,7 +2176,10 @@ class MainViewModel : ViewModel() {
                 _metadata.value = meta
                 _cues.value = parsed
                 _originalCues.value = parsed
-                _glossary.value = ""
+                val restoredGlossary = withContext(Dispatchers.IO) {
+                    repository.loadGlossary(info.id).ifBlank { repository.loadGlobalGlossary() }.ifBlank { _glossary.value }
+                }
+                _glossary.value = restoredGlossary
                 aiTranslationCache.clear()
                 lastAiTranslatedIndex = -1
                 undoStack.clear()

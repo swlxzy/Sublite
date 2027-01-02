@@ -13,5 +13,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "SubLite"
+rootProject.name = "Orisub"
 include(":app")

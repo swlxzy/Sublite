@@ -171,6 +171,7 @@ internal fun SubLiteApp(
 
     val projects by viewModel.projects.collectAsState()
     val folders by viewModel.folders.collectAsState()
+    val activeFolderId by viewModel.activeFolderId.collectAsState()
     val currentProject by viewModel.currentProject.collectAsState()
     val cues by viewModel.cues.collectAsState()
     val originalCues by viewModel.originalCues.collectAsState()
@@ -719,7 +720,15 @@ internal fun SubLiteApp(
                         onUpdateCueTiming = { idx, newStartMs, newEndMs ->
                             viewModel.updateCueTiming(idx, newStartMs, newEndMs)
                         },
-                        floatingBottomBar = useLiquidGlassBlur
+                        floatingBottomBar = useLiquidGlassBlur,
+                        onExtractEmbeddedSubtitle = { track, onComplete ->
+                            val currentVid = videoUri
+                            if (currentVid != null) {
+                                viewModel.extractEmbeddedSubtitle(context, currentVid, track, onComplete)
+                            } else {
+                                onComplete(Result.failure(IllegalStateException("Video seçili değil")))
+                            }
+                        }
                     )
                 }
 
@@ -847,8 +856,12 @@ internal fun SubLiteApp(
                         onDeleteProject = viewModel::deleteProject,
                         onCreateFolder = viewModel::createFolder,
                         onDeleteFolder = viewModel::deleteFolder,
+                        activeFolderId = activeFolderId,
+                        onActiveFolderChange = viewModel::setActiveFolderId,
                         onAddVideosToFolder = viewModel::addVideosToFolder,
-                        onAddSubtitlesToFolder = viewModel::addSubtitlesToFolder,
+                        onAddSubtitlesToFolder = { folderId, uris -> viewModel.addSubtitlesToFolder(context, folderId, uris) },
+                        onRemoveVideoFromFolder = viewModel::removeVideoFromFolder,
+                        onRemoveSubtitleFromFolder = viewModel::removeSubtitleFromFolder,
                         onLinkFolderVideoTree = { folderId, treeUri -> viewModel.setFolderVideoTree(context, folderId, treeUri) },
                         onLinkFolderSubtitleTree = { folderId, treeUri -> viewModel.setFolderSubtitleTree(context, folderId, treeUri) },
                         onOpenVideoFromFolder = { uri ->
@@ -877,6 +890,9 @@ internal fun SubLiteApp(
                         onUpdateSettings = viewModel::updateSettings,
                         onSelectDefaultExportFolder = { treeUri ->
                             viewModel.setDefaultExportFolder(context, treeUri)
+                        },
+                        onSelectDefaultExtractFolder = { treeUri ->
+                            viewModel.setDefaultExtractFolder(context, treeUri)
                         },
                         onTestAiConnection = viewModel::testAiConnection,
                         onExportFullBackup = viewModel::exportFullBackupJson,
